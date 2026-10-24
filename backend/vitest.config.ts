@@ -6,7 +6,8 @@ export default defineConfig({
     globalSetup: ['./tests/helpers/globalSetup.ts'],
     testTimeout: 30_000,
     hookTimeout: 120_000,
-    // One real mongod replica set is shared; files use separate databases.
-    fileParallelism: true,
+    // Files run one at a time: the crash test spawns worker processes and scenario 17
+    // drives 300 interviews; sharing the CPU makes their timing flaky, not their results.
+    fileParallelism: false,
   },
 })

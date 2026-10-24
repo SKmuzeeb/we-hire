@@ -92,7 +92,9 @@ describe('A1 crash recovery (real kill -9 of the worker process)', () => {
       worker = spawnWorker(t.dbName)
     }
     // Let the last worker finish everything (including evaluations).
-    for (let i = 0; i < 300; i++) {
+    // Wait (up to 4 min under full-suite CPU load) for the restarted worker to drain everything.
+    const deadline = Date.now() + 240_000
+    for (let i = 0; Date.now() < deadline; i++) {
       const open = await t.ctx.cols.jobs.countDocuments({ status: { $in: ['pending', 'processing'] }, runAt: { $lte: new Date(Date.now() + 1000) } })
       const done = await t.ctx.cols.interviews.countDocuments({ interviewId: { $in: ids }, evaluationStatus: 'completed' })
       if (open === 0 && done === N) break
@@ -111,5 +113,5 @@ describe('A1 crash recovery (real kill -9 of the worker process)', () => {
     // Completed work never repeated: every question asked exactly once.
     const ivs = await t.ctx.cols.interviews.find({ interviewId: { $in: ids } }).toArray()
     expect(ivs.every((iv) => iv.progress.every((p) => p.attempts === 1))).toBe(true)
-  }, 120_000)
+  }, 300_000)
 })

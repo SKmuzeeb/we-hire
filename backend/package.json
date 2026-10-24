@@ -1,25 +1,32 @@
 {
   "name": "exterview-backend",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "description": "Exterview backend: MongoDB persistence, idempotent answers, exactly-once review decisions, tenant isolation, Groq LLM.",
+  "description": "Exterview Resilient Interview Swarm backend: event-sourced interview workflow on MongoDB, evaluation, Inbox, simulator.",
   "engines": {
     "node": ">=20.19"
   },
   "scripts": {
     "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
     "start": "tsx --env-file-if-exists=.env src/index.ts",
+    "worker": "tsx --env-file-if-exists=.env src/worker.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest",
+    "test:scenarios": "vitest run tests/scenarios",
+    "test:acceptance": "vitest run tests/acceptance",
     "db:setup": "tsx --env-file-if-exists=.env scripts/db-setup.ts",
     "db:seed": "tsx --env-file-if-exists=.env scripts/db-seed.ts",
     "db:check": "tsx --env-file-if-exists=.env scripts/db-check.ts",
     "db:reset:DANGEROUS": "tsx --env-file-if-exists=.env scripts/db-reset.ts",
-    "dev:token": "tsx --env-file-if-exists=.env scripts/dev-token.ts",
+    "sim": "tsx --env-file-if-exists=.env scripts/sim.ts",
+    "sim:all": "tsx --env-file-if-exists=.env scripts/sim.ts",
+    "load": "tsx --env-file-if-exists=.env scripts/load.ts",
+    "demo:crash": "tsx --env-file-if-exists=.env scripts/crash-demo.ts",
+    "invariants": "tsx --env-file-if-exists=.env scripts/invariants.ts",
+    "replay": "tsx --env-file-if-exists=.env scripts/replay.ts",
     "dev:local-db": "tsx scripts/local-db.ts",
-    "smoke": "tsx --env-file-if-exists=.env scripts/smoke.ts"
+    "e2e": "tsx --env-file-if-exists=.env scripts/e2e.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.0.1",

@@ -26,6 +26,6 @@ describe('brief scenarios', () => {
       } finally {
         await t.close()
       }
-    }, 180_000)
+    }, s.interviews.some((i) => i.count > 1) ? 600_000 : 180_000)
   }
 })

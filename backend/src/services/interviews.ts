@@ -28,20 +28,41 @@ export interface CreateInterviewInput {
  * the interview is scheduled; the interviewer may phrase questions naturally
  * but only these question ids are ever asked or scored.
  */
+/** Normalise harmless model variations (casing, long key points, out-of-range weights) before strict validation. */
+function normalisePlan(raw: unknown, skills: string[], count: number): unknown {
+  const canon = new Map(skills.map((s) => [s.toLowerCase(), s]))
+  const qs = (raw as { questions?: Record<string, unknown>[] })?.questions
+  if (!Array.isArray(qs)) return raw
+  return {
+    questions: qs.slice(0, count).map((q) => ({
+      text: String(q.text ?? '').trim().slice(0, 600),
+      competency: canon.get(String(q.competency ?? '').trim().toLowerCase()) ?? String(q.competency ?? ''),
+      weight: Math.min(3, Math.max(1, Math.round(Number(q.weight) || 1))),
+      answerType: q.answerType === 'closed' ? 'closed' : 'open',
+      keyPoints: (Array.isArray(q.keyPoints) ? q.keyPoints : []).map((k) => String(k).trim().slice(0, 60)).filter((k) => k.length >= 2).slice(0, 5),
+    })),
+  }
+}
+
 async function buildPlan(ctx: AppContext, tenantId: string, interviewId: string, jd: { title: string; description: string; requiredSkills: string[]; seniority: 'junior' | 'mid' | 'senior' | 'staff' }, count: number) {
   const skills = new Set(jd.requiredSkills.map((s) => s.toLowerCase()))
-  try {
-    const r = await ctx.llm.generatePlan({ jd, count })
-    await recordLlmCall(ctx, { tenantId, interviewId, purpose: 'question_plan', pricedModel: ctx.llm.chatModel }, r)
-    const parsed = planSchema.safeParse(r.value)
-    if (parsed.success && parsed.data.questions.length === count && parsed.data.questions.every((q) => skills.has(q.competency.toLowerCase()))) {
-      return { questions: parsed.data.questions, source: { provider: ctx.llm.id, modelId: r.modelId, promptVersion: PLAN_PROMPT_VERSION } }
+  let reason = 'model unavailable'
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await ctx.llm.generatePlan({ jd, count })
+      await recordLlmCall(ctx, { tenantId, interviewId, purpose: 'question_plan', pricedModel: ctx.llm.chatModel }, r)
+      const parsed = planSchema.safeParse(normalisePlan(r.value, jd.requiredSkills, count))
+      if (!parsed.success) reason = `invalid plan: ${parsed.error.issues[0]?.path.join('.')} ${parsed.error.issues[0]?.message}`
+      else if (parsed.data.questions.length !== count) reason = `expected ${count} questions, got ${parsed.data.questions.length}`
+      else if (!parsed.data.questions.every((q) => skills.has(q.competency.toLowerCase()))) reason = 'competency outside the job description'
+      else return { questions: parsed.data.questions, source: { provider: ctx.llm.id, modelId: r.modelId, promptVersion: PLAN_PROMPT_VERSION } }
+    } catch (err) {
+      reason = err instanceof Error ? err.message : 'model error'
     }
-  } catch {
-    /* fall through to the deterministic plan */
   }
+  // Deterministic fallback so scheduling never fails; the reason is recorded on the interview.
   const r = await new StubProvider().generatePlan({ jd, count })
-  return { questions: planSchema.parse(r.value).questions, source: { provider: 'fallback', modelId: r.modelId, promptVersion: PLAN_PROMPT_VERSION } }
+  return { questions: planSchema.parse(r.value).questions, source: { provider: 'fallback', modelId: `${r.modelId} (${reason.slice(0, 120)})`, promptVersion: PLAN_PROMPT_VERSION } }
 }
 
 export async function createInterview(ctx: AppContext, p: Principal, correlationId: string, input: CreateInterviewInput) {

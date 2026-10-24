@@ -72,8 +72,12 @@ export async function tenantCosts(ctx: AppContext, tenantId: string) {
   const perInterview = new Map<string, number>()
   for (const r of rows) if (r.interviewId) perInterview.set(r.interviewId, (perInterview.get(r.interviewId) ?? 0) + r.costUsd)
   const values = [...perInterview.values()]
+  const top = [...perInterview.entries()].sort((a, b) => b[1] - a[1]).slice(0, 100)
+  const ivs = await ctx.cols.interviews.find({ tenantId, interviewId: { $in: top.map(([id]) => id) } }, { projection: { _id: 0, interviewId: 1, title: 1, status: 1, billable: 1 } }).toArray()
+  const meta = new Map(ivs.map((i) => [i.interviewId, i]))
   return {
     ...all,
+    perInterview: top.map(([interviewId, cost]) => ({ interviewId, costUsd: Math.round(cost * 1e6) / 1e6, title: meta.get(interviewId)?.title ?? '', status: meta.get(interviewId)?.status ?? null, billable: meta.get(interviewId)?.billable ?? null })),
     interviewsWithCost: values.length,
     avgCostPerInterviewUsd: values.length ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 1e6) / 1e6 : 0,
     maxCostPerInterviewUsd: values.length ? Math.round(Math.max(...values) * 1e6) / 1e6 : 0,
