@@ -1,0 +1,73 @@
+{
+  "number": 21,
+  "slug": "off-topic-one-relevant",
+  "title": "Off-topic answer with one relevant sentence",
+  "proves": [
+    "N5"
+  ],
+  "description": "Mostly off-topic: labelled partial and scored only on the one relevant sentence, which is quoted verbatim as evidence.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 2,
+      "style": "good"
+    },
+    {
+      "do": "ask",
+      "at": 30,
+      "i": "i1",
+      "q": 3
+    },
+    {
+      "do": "say",
+      "at": 36,
+      "i": "i1",
+      "q": 3,
+      "style": "off_topic_one_relevant"
+    },
+    {
+      "do": "complete_answer",
+      "at": 38,
+      "i": "i1",
+      "q": 3
+    },
+    {
+      "do": "answer_all",
+      "at": 40,
+      "i": "i1",
+      "from": 4,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 400
+    }
+  ],
+  "expected": {
+    "i1": {
+      "labels": {
+        "3": "partial"
+      },
+      "scores": {
+        "3": 1
+      },
+      "evidenceContains": {
+        "3": "The client sends an idempotency key"
+      }
+    }
+  }
+}

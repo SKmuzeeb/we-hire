@@ -1,0 +1,94 @@
+{
+  "number": 26,
+  "slug": "rescore-three-times",
+  "title": "Same interview re-scored three times",
+  "proves": [
+    "N5"
+  ],
+  "description": "Re-scoring reads the content-addressed cache (same text + question + rubric + prompt + model): identical labels, scores and band every time.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 2,
+      "style": "good"
+    },
+    {
+      "do": "ask",
+      "at": 30,
+      "i": "i1",
+      "q": 3
+    },
+    {
+      "do": "say",
+      "at": 36,
+      "i": "i1",
+      "q": 3,
+      "style": "off_topic_one_relevant"
+    },
+    {
+      "do": "complete_answer",
+      "at": 38,
+      "i": "i1",
+      "q": 3
+    },
+    {
+      "do": "ask",
+      "at": 40,
+      "i": "i1",
+      "q": 4
+    },
+    {
+      "do": "say",
+      "at": 46,
+      "i": "i1",
+      "q": 4,
+      "style": "dont_know"
+    },
+    {
+      "do": "complete_answer",
+      "at": 48,
+      "i": "i1",
+      "q": 4
+    },
+    {
+      "do": "answer_all",
+      "at": 50,
+      "i": "i1",
+      "from": 5,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 400
+    },
+    {
+      "do": "rescore",
+      "at": 500,
+      "i": "i1",
+      "times": 3
+    }
+  ],
+  "expected": {
+    "i1": {
+      "rescoreIdentical": true,
+      "labels": {
+        "3": "partial",
+        "4": "dont_know"
+      }
+    }
+  }
+}

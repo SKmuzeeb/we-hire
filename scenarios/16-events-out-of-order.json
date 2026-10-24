@@ -1,0 +1,70 @@
+{
+  "number": 16,
+  "slug": "events-out-of-order",
+  "title": "Events arrive out of order",
+  "proves": [
+    "N1",
+    "N5"
+  ],
+  "description": "All events (including a drop/restore) arrive late, in one shuffled batch. They are applied strictly in seq order; the final state equals the clean in-order run.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "faults": {
+    "shuffle": true,
+    "delayAll": true
+  },
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 4,
+      "style": "good"
+    },
+    {
+      "do": "drop",
+      "at": 45,
+      "i": "i1",
+      "reason": "network"
+    },
+    {
+      "do": "restore",
+      "at": 55,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 60,
+      "i": "i1",
+      "from": 5,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 400
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "completed",
+      "answered": 8,
+      "segments": 8,
+      "charges": 1,
+      "interruptionCount": 0
+    },
+    "_global": {
+      "invariants": true,
+      "sameAsClean": true
+    }
+  }
+}

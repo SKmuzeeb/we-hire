@@ -1,0 +1,70 @@
+{
+  "number": 6,
+  "slug": "drop-after-90-percent",
+  "title": "Drop after 90% of questions answered",
+  "proves": [
+    "N1",
+    "N3"
+  ],
+  "description": "7 of 8 answers captured, then the candidate drops. On return only Q8 is asked; all 8 answers kept; exactly one charge.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 7,
+      "style": "good"
+    },
+    {
+      "do": "drop",
+      "at": 80,
+      "i": "i1",
+      "reason": "device_off"
+    },
+    {
+      "do": "start",
+      "at": 300,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 305,
+      "i": "i1",
+      "from": 8,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 600
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "completed",
+      "answered": 8,
+      "segments": 8,
+      "charges": 1,
+      "continuationCount": 1,
+      "attempts": {
+        "1": 1,
+        "7": 1,
+        "8": 1
+      }
+    },
+    "_global": {
+      "invariants": true
+    }
+  }
+}

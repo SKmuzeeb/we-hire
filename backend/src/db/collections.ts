@@ -1,19 +1,21 @@
 import type { ClientSession, Collection, Db, MongoClient, TransactionOptions } from 'mongodb'
 import type {
-  AnswerDoc,
+  AnswerSegmentDoc,
   AuditLogDoc,
   BillingLedgerDoc,
   CandidateDoc,
+  ContactAttemptDoc,
   DecisionAttemptDoc,
   EvaluationDoc,
-  EvidenceDoc,
+  EventDoc,
+  InboxItemDoc,
   InterviewDoc,
-  InterviewTemplateDoc,
   JobDescriptionDoc,
-  OutboxDoc,
-  ProcessedMessageDoc,
-  QuestionDoc,
-  ReviewItemDoc,
+  JobDoc,
+  LlmCallDoc,
+  ReportDoc,
+  SideEffectDoc,
+  SystemStateDoc,
   TenantDoc,
   UserDoc,
 } from './types.ts'
@@ -23,17 +25,19 @@ export interface Collections {
   users: Collection<UserDoc>
   candidates: Collection<CandidateDoc>
   jobDescriptions: Collection<JobDescriptionDoc>
-  interviewTemplates: Collection<InterviewTemplateDoc>
   interviews: Collection<InterviewDoc>
-  questions: Collection<QuestionDoc>
-  answers: Collection<AnswerDoc>
+  events: Collection<EventDoc>
+  segments: Collection<AnswerSegmentDoc>
   evaluations: Collection<EvaluationDoc>
-  evidence: Collection<EvidenceDoc>
-  reviewInbox: Collection<ReviewItemDoc>
+  reports: Collection<ReportDoc>
+  inbox: Collection<InboxItemDoc>
   decisionAttempts: Collection<DecisionAttemptDoc>
   billingLedger: Collection<BillingLedgerDoc>
-  processedMessages: Collection<ProcessedMessageDoc>
-  outbox: Collection<OutboxDoc>
+  jobs: Collection<JobDoc>
+  sideEffects: Collection<SideEffectDoc>
+  contactAttempts: Collection<ContactAttemptDoc>
+  llmCalls: Collection<LlmCallDoc>
+  systemState: Collection<SystemStateDoc>
   auditLogs: Collection<AuditLogDoc>
 }
 
@@ -43,17 +47,19 @@ export function getCollections(db: Db): Collections {
     users: db.collection('users'),
     candidates: db.collection('candidates'),
     jobDescriptions: db.collection('job_descriptions'),
-    interviewTemplates: db.collection('interview_templates'),
     interviews: db.collection('interviews'),
-    questions: db.collection('interview_questions'),
-    answers: db.collection('answers'),
+    events: db.collection('events'),
+    segments: db.collection('answer_segments'),
     evaluations: db.collection('evaluations'),
-    evidence: db.collection('evidence'),
-    reviewInbox: db.collection('review_inbox'),
+    reports: db.collection('reports'),
+    inbox: db.collection('inbox_items'),
     decisionAttempts: db.collection('decision_attempts'),
     billingLedger: db.collection('billing_ledger'),
-    processedMessages: db.collection('processed_messages'),
-    outbox: db.collection('outbox'),
+    jobs: db.collection('jobs'),
+    sideEffects: db.collection('side_effects'),
+    contactAttempts: db.collection('contact_attempts'),
+    llmCalls: db.collection('llm_calls'),
+    systemState: db.collection('system_state'),
     auditLogs: db.collection('audit_logs'),
   }
 }
@@ -67,7 +73,7 @@ const txnOptions: TransactionOptions = {
 /**
  * Run `fn` in a multi-document transaction. The driver retries the whole
  * callback on TransientTransactionError (e.g. a write conflict between two
- * concurrent reviewers) and retries the commit on UnknownTransactionCommitResult.
+ * concurrent writers) and retries the commit on UnknownTransactionCommitResult.
  * Requires a replica set (Atlas clusters are replica sets).
  */
 export async function withTransaction<T>(client: MongoClient, fn: (session: ClientSession) => Promise<T>): Promise<T> {

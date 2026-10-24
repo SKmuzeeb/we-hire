@@ -1,54 +1,78 @@
 import { z } from 'zod'
 import type { JobDescriptionDoc } from '../db/types.ts'
 
-export const QUESTION_PROMPT_VERSION = 'qgen@1.0.0'
-export const EVAL_PROMPT_VERSION = 'eval@1.0.0'
-export const RUBRIC_VERSION = 'rubric-competency@1.0.0'
+export const PLAN_PROMPT_VERSION = 'plan@2.0.0'
+export const EVAL_PROMPT_VERSION = 'eval@2.0.0'
+export const TURN_PROMPT_VERSION = 'turn@2.0.0'
+export const RUBRIC_VERSION = 'rubric-keypoints@2.0.0'
+export const SCORING_POLICY_VERSION = 'scoring@2.0.0'
 export const MAX_SCORE = 4
 
-export interface QuestionContext {
-  jd: Pick<JobDescriptionDoc, 'title' | 'description' | 'requiredSkills' | 'seniority'>
-  competency: string
-  sequenceNumber: number
-  maxQuestions: number
-  /** Earlier turns. Answer excerpts are UNTRUSTED candidate input. */
-  previous: { competency: string; questionText: string; answerExcerpt: string | null; nonAnswer: boolean }[]
+export interface Usage {
+  inputTokens: number
+  outputTokens: number
+  audioSeconds: number
+  /** True when token counts are estimated locally (stub) rather than reported by the provider. */
+  estimated: boolean
 }
-
-export const generatedQuestionSchema = z.object({
-  questionText: z.string().min(10).max(600),
-  competency: z.string().min(1).max(80),
-  questionPurpose: z.string().min(3).max(300),
-})
-export type GeneratedQuestion = z.infer<typeof generatedQuestionSchema>
-
-export interface EvaluationContext {
-  questionText: string
-  competency: string
-  /** Answer text with instruction-like sentences already removed. */
-  answerText: string
-}
-
-export const evaluationOutputSchema = z.object({
-  classification: z.enum(['answered', 'partial', 'off_topic']),
-  score: z.number().int().min(0).max(MAX_SCORE),
-  reasoning: z.string().min(3).max(1500),
-  confidence: z.number().min(0).max(1),
-  evidence: z
-    .array(z.object({ quote: z.string().min(3).max(500), type: z.enum(['supporting', 'gap']) }))
-    .min(1)
-    .max(5),
-})
-export type EvaluationOutput = z.infer<typeof evaluationOutputSchema>
 
 export interface LLMResult<T> {
   value: T
   modelId: string
+  usage: Usage
+  latencyMs: number
 }
+
+// ---- question plan (configured questions, generated once at scheduling) ----
+export const planQuestionSchema = z.object({
+  text: z.string().min(10).max(600),
+  competency: z.string().min(1).max(80),
+  weight: z.number().int().min(1).max(3),
+  answerType: z.enum(['open', 'closed']),
+  keyPoints: z.array(z.string().min(2).max(60)).min(2).max(5),
+})
+export const planSchema = z.object({ questions: z.array(planQuestionSchema).min(8).max(10) })
+export type PlanQuestion = z.infer<typeof planQuestionSchema>
+
+export interface PlanContext {
+  jd: Pick<JobDescriptionDoc, 'title' | 'description' | 'requiredSkills' | 'seniority'>
+  count: number
+}
+
+// ---- evaluation ----
+export interface EvaluationContext {
+  questionText: string
+  competency: string
+  answerType: 'open' | 'closed'
+  keyPoints: string[]
+  /** Merged answer text with instruction-like sentences removed. Untrusted. */
+  answerText: string
+}
+
+export const evaluationOutputSchema = z.object({
+  label: z.enum(['answered', 'partial', 'off_topic']),
+  score: z.number().int().min(0).max(MAX_SCORE),
+  reasoning: z.string().min(3).max(1500),
+  confidence: z.number().min(0).max(1),
+  evidence: z.array(z.object({ quote: z.string().min(2).max(500), type: z.enum(['supporting', 'gap']) })).min(1).max(5),
+})
+export type EvaluationOutput = z.infer<typeof evaluationOutputSchema>
+
+// ---- interviewer turn ----
+export interface TurnContext {
+  kind: 'greeting' | 'present_question' | 'acknowledge' | 'closing'
+  title: string
+  questionCount: number
+  question?: { questionId: string; ordinal: number; text: string }
+  language: 'en' | 'hi' | 'te'
+  resumed: boolean
+}
+export const turnOutputSchema = z.object({ say: z.string().min(1).max(800), questionId: z.string().nullable() })
+export type TurnOutput = z.infer<typeof turnOutputSchema>
 
 export class LLMError extends Error {
   constructor(
-    readonly code: 'timeout' | 'unavailable' | 'rate_limited' | 'unauthorized' | 'invalid_output',
+    readonly code: 'timeout' | 'unavailable' | 'rate_limited' | 'unauthorized' | 'invalid_output' | 'unsupported',
     message: string,
   ) {
     super(message)
@@ -56,11 +80,18 @@ export class LLMError extends Error {
   }
 }
 
-/** Backend-only LLM interface. Never makes hire/reject decisions. */
+/** Backend-only LLM interface. It phrases, plans and scores; it never makes a hire/reject decision. */
 export interface LLMProvider {
   readonly id: 'stub' | 'groq'
-  generateQuestion(ctx: QuestionContext): Promise<LLMResult<GeneratedQuestion>>
-  /** Returns raw model output; callers validate it (including evidence spans) before persisting. */
+  readonly chatModel: string
+  readonly evalModel: string
+  generatePlan(ctx: PlanContext): Promise<LLMResult<unknown>>
+  /** Raw model output; the caller validates it (schema + verbatim evidence) before persisting. */
   evaluateAnswer(ctx: EvaluationContext): Promise<LLMResult<unknown>>
+  interviewerTurn(ctx: TurnContext): Promise<LLMResult<unknown>>
+  transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te'): Promise<LLMResult<{ text: string }>>
   health(): Promise<{ ok: boolean; detail: string }>
 }
+
+/** Rough token estimate (≈4 chars/token) used for the stub and for load-run cost projections. */
+export const estimateTokens = (text: string) => Math.ceil(text.length / 4)

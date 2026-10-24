@@ -1,173 +1,256 @@
 import type { AppContext, Principal } from '../app/context.ts'
+import { notFound } from '../app/errors.ts'
 import { requireUser } from '../auth/devAuth.ts'
-import { isDuplicateKeyError, withTransaction } from '../db/collections.ts'
-import type { AnswerClassification, EvaluationDoc, EvidenceDoc, IntegrityFlag } from '../db/types.ts'
-import { newId, normalizeText } from '../domain/ids.ts'
+import { withTransaction } from '../db/collections.ts'
+import type { AnswerLabel, AnswerSegmentDoc, Band, ConfiguredQuestion, EvaluationDoc, EvidenceRef, InterviewDoc, QuestionProgress, ReportDoc } from '../db/types.ts'
+import { newId, normalizeText, sha256 } from '../domain/ids.ts'
 import { detectInjection } from '../domain/injection.ts'
 import { classifyNonAnswer } from '../domain/nonAnswer.ts'
-import { EVAL_PROMPT_VERSION, evaluationOutputSchema, MAX_SCORE, RUBRIC_VERSION, type EvaluationOutput } from '../llm/types.ts'
+import { DECISIONS_BY_KIND } from '../domain/reducer.ts'
+import { EVAL_PROMPT_VERSION, evaluationOutputSchema, MAX_SCORE, RUBRIC_VERSION, SCORING_POLICY_VERSION, type EvaluationOutput } from '../llm/types.ts'
 import { audit } from './audit.ts'
-import { loadInterview } from './interviews.ts'
+import { recordLlmCall } from './costs.ts'
+import { createInboxItemTx } from './effects.ts'
 
 const hide = { projection: { _id: 0 } } as const
 
-/**
- * Locate a model-provided quote in the transcript. Returns its offsets, or
- * {-1,-1} when it matches only after whitespace normalisation, or null when
- * it is not in the answer at all (fabricated evidence).
- */
-export function locateQuote(transcript: string, quote: string): { start: number; end: number } | null {
-  const exact = transcript.indexOf(quote)
-  if (exact >= 0) return { start: exact, end: exact + quote.length }
-  const norm = normalizeText(quote)
-  const idx = normalizeText(transcript).indexOf(norm)
-  return idx >= 0 ? { start: -1, end: -1 } : null
+/** Offsets of a verbatim quote in the text, or null if the model invented it. */
+export function locateQuote(text: string, quote: string): { start: number; end: number } | null {
+  const i = text.indexOf(quote)
+  if (i >= 0) return { start: i, end: i + quote.length }
+  const j = normalizeText(text).indexOf(normalizeText(quote))
+  return j >= 0 ? { start: -1, end: -1 } : null
 }
 
-/** Validate structured model output, including that every evidence quote exists in the answer. */
 export function validateEvaluation(raw: unknown, answerText: string): { ok: true; value: EvaluationOutput } | { ok: false; reason: string } {
   const parsed = evaluationOutputSchema.safeParse(raw)
   if (!parsed.success) return { ok: false, reason: 'schema validation failed' }
-  for (const e of parsed.data.evidence) {
-    if (!locateQuote(answerText, e.quote)) return { ok: false, reason: 'evidence quote not found verbatim in the answer' }
-  }
+  for (const e of parsed.data.evidence) if (!locateQuote(answerText, e.quote)) return { ok: false, reason: 'evidence quote not found verbatim in the answer' }
   return { ok: true, value: parsed.data }
 }
 
-export type EvaluateOutcome = 'evaluated' | 'non_answer' | 'needs_human_review' | 'already_processed'
+/** The text that is scored for one question: all included segments, in seq order (follow-ups merge in). */
+export function mergedAnswer(segments: AnswerSegmentDoc[], questionId: string) {
+  const own = segments.filter((s) => s.questionId === questionId && s.excludedReason === null).sort((a, b) => a.seq - b.seq)
+  return {
+    text: own.map((s) => s.transcript.trim()).filter(Boolean).join(' '),
+    segmentIds: own.map((s) => s.segmentId),
+    language: own.find((s) => s.language !== 'en')?.language ?? 'en',
+    // The lowest ASR confidence across segments decides "unintelligible".
+    asrConfidence: own.reduce<number | null>((m, s) => (s.asrConfidence === null ? m : m === null ? s.asrConfidence : Math.min(m, s.asrConfidence)), null),
+  }
+}
+
+interface QuestionVerdict extends Omit<EvaluationDoc, 'evaluationId' | 'tenantId' | 'interviewId' | 'createdAt' | 'modelId'> {
+  modelId: string
+}
 
 /**
- * Evaluate one persisted answer. Safe to call any number of times for the
- * same message: the final transaction records the message in
- * processed_messages and inserts the evaluation under a unique
- * (answer, rubric, prompt) key, so effects happen exactly once.
+ * Score one question. Order matters and is fixed:
+ *   1. never asked / unheard   → not_asked (excluded, not a non-answer, not wrong)
+ *   2. rules                   → silence / dont_know / filler / unintelligible (score null, model never called) — N4
+ *   3. injection removal        → instruction sentences flagged and removed BEFORE scoring — N6
+ *   4. model (temp 0) + checks  → schema + verbatim evidence; one retry, then a human — N5
  */
-export async function evaluateAnswer(ctx: AppContext, msg: { messageId: string; tenantId: string; answerId: string }): Promise<EvaluateOutcome> {
-  const { tenantId, answerId, messageId } = msg
-  if (await ctx.cols.processedMessages.findOne({ tenantId, messageId })) return 'already_processed'
-  const answer = await ctx.cols.answers.findOne({ tenantId, answerId }, hide)
-  if (!answer) throw new Error(`answer ${answerId} not found for evaluation`)
-  const question = await ctx.cols.questions.findOne({ tenantId, questionId: answer.questionId }, hide)
-  if (!question) throw new Error(`question ${answer.questionId} not found for evaluation`)
+export async function evaluateQuestion(
+  ctx: AppContext,
+  iv: Pick<InterviewDoc, 'tenantId' | 'interviewId'>,
+  q: ConfiguredQuestion,
+  progress: QuestionProgress | undefined,
+  segments: AnswerSegmentDoc[],
+  opts: { record: boolean },
+): Promise<QuestionVerdict> {
+  const merged = mergedAnswer(segments, q.questionId)
+  const base = { questionId: q.questionId, competency: q.competency, weight: q.weight, maxScore: MAX_SCORE, language: merged.language, segmentIds: merged.segmentIds, rubricVersion: RUBRIC_VERSION, promptVersion: EVAL_PROMPT_VERSION }
+  const nonScored = (label: AnswerLabel, reasoning: string, status: EvaluationDoc['status'], evidence: EvidenceRef[] = [], flags: 'prompt_injection'[] = []): QuestionVerdict => ({
+    ...base,
+    label,
+    score: null,
+    reasoning,
+    confidence: null,
+    evidence,
+    integrityFlags: flags,
+    cacheKey: sha256(`${label}|${q.questionId}|${normalizeText(merged.text)}|${RUBRIC_VERSION}`),
+    modelId: 'rules@2',
+    status,
+  })
 
-  const evaluationId = newId('eval')
-  const now = ctx.now()
-  const evidence: EvidenceDoc[] = []
-  const flags: IntegrityFlag[] = []
-  let classification: AnswerClassification
-  let score: number | null = null
-  let reasoning: string
-  let confidence: number | null = null
-  let status: EvaluationDoc['status']
-  let modelId = 'rules@1'
+  const asked = progress && progress.status !== 'not_asked' && progress.status !== 'unheard'
+  if (!asked && merged.text === '') return nonScored('not_asked', progress?.status === 'unheard' ? 'Question audio never finished playing; not counted.' : 'Question was not asked.', 'excluded')
 
-  const addEvidence = (text: string, type: EvidenceDoc['evidenceType'], ref: EvidenceDoc['sourceReference']) =>
-    evidence.push({ evidenceId: newId('evd'), tenantId, interviewId: answer.interviewId, answerId, evaluationId, evidenceText: text.slice(0, 2000), evidenceType: type, sourceReference: ref, createdAt: now })
+  const rule = classifyNonAnswer(merged.text, merged.asrConfidence)
+  if (rule) return nonScored(rule.classification, rule.reason, 'non_answer', [{ text: rule.reason, type: 'non_answer', start: -1, end: -1 }])
 
-  const nonAnswer = classifyNonAnswer(answer.transcript, answer.asrConfidence)
-  if (nonAnswer) {
-    // N4: labelled, never scored, never "wrong".
-    classification = nonAnswer.classification
-    reasoning = nonAnswer.reason
-    status = 'non_answer'
-    addEvidence(nonAnswer.reason, 'non_answer', null)
-  } else {
-    const injection = detectInjection(answer.transcript)
-    if (injection.flagged) {
-      flags.push('prompt_injection')
-      for (const s of injection.removed) addEvidence(s, 'integrity', { answerId, start: answer.transcript.indexOf(s), end: answer.transcript.indexOf(s) + s.length })
-    }
-    if (!injection.sanitized.trim()) {
-      classification = 'off_topic'
-      reasoning = 'The answer contained only instructions addressed to the evaluator; nothing to score.'
-      status = 'needs_human_review'
-    } else {
-      let validated: EvaluationOutput | null = null
-      let failure = ''
-      for (let attempt = 0; attempt < 2 && !validated; attempt++) {
-        try {
-          const out = await ctx.llm.evaluateAnswer({ questionText: question.questionText, competency: question.competency, answerText: injection.sanitized })
-          modelId = out.modelId
-          const v = validateEvaluation(out.value, injection.sanitized)
-          if (v.ok) validated = v.value
-          else failure = v.reason
-        } catch (err) {
-          failure = err instanceof Error ? err.name : 'model error'
-        }
-      }
-      if (validated) {
-        classification = validated.classification
-        score = validated.score
-        reasoning = validated.reasoning
-        confidence = validated.confidence
-        status = 'completed'
-        for (const e of validated.evidence) {
-          const at = locateQuote(answer.transcript, e.quote)
-          addEvidence(e.quote, e.type, at && at.start >= 0 ? { answerId, ...at } : { answerId, start: -1, end: -1 })
-        }
-      } else {
-        // Never invent a score: route to a human.
-        classification = 'partial'
-        reasoning = `Automatic evaluation unavailable (${failure}). A human reviewer must assess this answer.`
-        status = 'needs_human_review'
-      }
+  const injection = detectInjection(merged.text)
+  const flags: 'prompt_injection'[] = injection.flagged ? ['prompt_injection'] : []
+  const integrityEvidence: EvidenceRef[] = injection.removed.map((s) => ({ text: s, type: 'integrity', ...(locateQuote(merged.text, s) ?? { start: -1, end: -1 }) }))
+  if (!injection.sanitized.trim()) return nonScored('needs_human_review', 'The answer contained only instructions addressed to the evaluator; nothing to score.', 'needs_human_review', integrityEvidence, flags)
+
+  const modelId = ctx.llm.id === 'stub' ? 'stub-deterministic@2' : `groq:${ctx.llm.evalModel}`
+  // Repeatability (N5): same sanitized text + question + rubric + prompt + model ⇒ same key ⇒ stored result reused.
+  const cacheKey = sha256([normalizeText(injection.sanitized), q.questionId, q.text, q.keyPoints.join('|'), RUBRIC_VERSION, EVAL_PROMPT_VERSION, modelId].join('␟'))
+  const cached = await ctx.cols.evaluations.findOne({ tenantId: iv.tenantId, cacheKey }, hide)
+  if (cached) return { ...cached, segmentIds: merged.segmentIds, integrityFlags: flags, evidence: [...cached.evidence.filter((e) => e.type !== 'integrity'), ...integrityEvidence] }
+
+  let out: EvaluationOutput | null = null
+  let failure = ''
+  for (let attempt = 0; attempt < 2 && !out; attempt++) {
+    try {
+      const r = await ctx.llm.evaluateAnswer({ questionText: q.text, competency: q.competency, answerType: q.answerType, keyPoints: q.keyPoints, answerText: injection.sanitized })
+      if (opts.record) await recordLlmCall(ctx, { tenantId: iv.tenantId, interviewId: iv.interviewId, purpose: 'evaluation', pricedModel: ctx.llm.evalModel }, r)
+      const v = validateEvaluation(r.value, injection.sanitized)
+      if (v.ok) out = v.value
+      else failure = v.reason
+    } catch (err) {
+      failure = err instanceof Error ? err.name : 'model error'
     }
   }
+  if (!out) return { ...nonScored('needs_human_review', `Automatic scoring unavailable (${failure}). A human must assess this answer.`, 'needs_human_review', integrityEvidence, flags), cacheKey: `${cacheKey}:failed`, modelId }
 
-  const evaluation: EvaluationDoc = {
-    evaluationId,
-    tenantId,
-    interviewId: answer.interviewId,
-    questionId: answer.questionId,
-    answerId,
-    competency: question.competency,
-    classification,
-    score,
-    maxScore: MAX_SCORE,
-    reasoning,
-    confidence,
-    evidenceIds: evidence.map((e) => e.evidenceId),
+  return {
+    ...base,
+    label: out.label,
+    score: out.score,
+    reasoning: out.reasoning,
+    confidence: out.confidence,
+    evidence: [...out.evidence.map((e) => ({ text: e.quote, type: e.type, ...(locateQuote(merged.text, e.quote) ?? { start: -1, end: -1 }) })), ...integrityEvidence],
     integrityFlags: flags,
+    cacheKey,
+    modelId,
+    status: 'scored',
+  }
+}
+
+/**
+ * Scoring policy (scoring@2):
+ *  - competency score = weight-averaged question score (0–4) over SCORED questions only;
+ *  - non-answers and not-asked questions are excluded from the denominator (never 0) and lower coverage;
+ *  - overall = weight-averaged score as 0–100; coverage = scored weight / asked weight;
+ *  - band: coverage < 0.6 → insufficient_evidence; ≥ 75 strong; ≥ 50 consider; else weak.
+ * The band is advisory: a human decides every outcome.
+ */
+export function aggregate(verdicts: Pick<QuestionVerdict, 'competency' | 'weight' | 'score' | 'label' | 'status' | 'integrityFlags'>[]) {
+  const comps = new Map<string, { sum: number; w: number; scored: number; total: number }>()
+  let sum = 0
+  let w = 0
+  let askedW = 0
+  const labelCounts: Record<string, number> = {}
+  for (const v of verdicts) {
+    labelCounts[v.label] = (labelCounts[v.label] ?? 0) + 1
+    const c = comps.get(v.competency) ?? { sum: 0, w: 0, scored: 0, total: 0 }
+    c.total++
+    if (v.status !== 'excluded') askedW += v.weight
+    if (v.score !== null) {
+      c.sum += v.score * v.weight
+      c.w += v.weight
+      c.scored++
+      sum += v.score * v.weight
+      w += v.weight
+    }
+    comps.set(v.competency, c)
+  }
+  const overall = w ? Math.round((sum / w / MAX_SCORE) * 1000) / 10 : null
+  const coverage = askedW ? Math.round((w / askedW) * 1000) / 1000 : 0
+  const band: Band = overall === null || coverage < 0.6 ? 'insufficient_evidence' : overall >= 75 ? 'strong' : overall >= 50 ? 'consider' : 'weak'
+  return {
+    competencyScores: [...comps.entries()].map(([competency, c]) => ({ competency, score: c.w ? Math.round((c.sum / c.w) * 100) / 100 : null, weight: c.w, scored: c.scored, total: c.total })),
+    overall,
+    coverage,
+    band,
+    labelCounts,
+    integrityFlagCount: verdicts.filter((v) => v.integrityFlags.length > 0).length,
+  }
+}
+
+/** Job handler: evaluate a finalised interview, write evaluations + report, and raise the report-review Inbox item. */
+export async function evaluateInterview(ctx: AppContext, tenantId: string, interviewId: string) {
+  const iv = await ctx.cols.interviews.findOne({ tenantId, interviewId }, hide)
+  if (!iv || !iv.outcome) return { skipped: true }
+  const segments = await ctx.cols.segments.find({ tenantId, interviewId }, hide).toArray()
+  const verdicts: QuestionVerdict[] = []
+  for (const q of iv.questions) verdicts.push(await evaluateQuestion(ctx, iv, q, iv.progress.find((p) => p.questionId === q.questionId), segments, { record: true }))
+  const agg = aggregate(verdicts)
+  const now = ctx.now()
+  const modelId = verdicts.find((v) => v.status === 'scored')?.modelId ?? 'rules@2'
+  const report: ReportDoc = {
+    tenantId,
+    interviewId,
+    ...agg,
+    scoringPolicyVersion: SCORING_POLICY_VERSION,
     rubricVersion: RUBRIC_VERSION,
     promptVersion: EVAL_PROMPT_VERSION,
     modelId,
-    status,
+    reportHash: sha256(JSON.stringify({ v: verdicts.map((x) => [x.questionId, x.label, x.score]), b: agg.band, o: agg.overall })),
+    decisionStatus: 'pending_human_review',
     createdAt: now,
   }
-  const system: Principal = { kind: 'system', actorId: 'system:evaluator', tenantId }
-
-  try {
-    await withTransaction(ctx.database.client, async (session) => {
-      await ctx.cols.processedMessages.insertOne({ messageId, tenantId, messageType: 'answer.persisted', status: 'processed', processedAt: now, createdAt: now }, { session })
-      await ctx.cols.evaluations.insertOne({ ...evaluation }, { session })
-      if (evidence.length) await ctx.cols.evidence.insertMany(evidence.map((e) => ({ ...e })), { session })
-      await ctx.cols.answers.updateOne(
-        { tenantId, answerId },
-        { $set: { processingStatus: status === 'completed' ? 'evaluated' : status, updatedAt: now } },
-        { session },
+  await withTransaction(ctx.database.client, async (session) => {
+    for (const v of verdicts) {
+      const { modelId: vModel, ...rest } = v
+      await ctx.cols.evaluations.updateOne(
+        { tenantId, interviewId, questionId: v.questionId, rubricVersion: v.rubricVersion, promptVersion: v.promptVersion, modelId: vModel },
+        { $setOnInsert: { ...rest, modelId: vModel, evaluationId: newId('eval'), tenantId, interviewId, createdAt: now } },
+        { upsert: true, session },
       )
-      await audit(
-        ctx,
-        system,
-        `eval:${messageId}`,
-        { action: 'evaluation.recorded', resourceType: 'evaluation', resourceId: evaluationId, interviewId: answer.interviewId, metadata: { answerId, status, flagged: flags.length > 0 } },
-        session,
-      )
-    })
-  } catch (err) {
-    // Message already processed, or an evaluation for this answer/version already exists.
-    if (isDuplicateKeyError(err)) return 'already_processed'
-    throw err
-  }
-  return status === 'completed' ? 'evaluated' : status
+    }
+    await ctx.cols.reports.updateOne({ tenantId, interviewId }, { $setOnInsert: report }, { upsert: true, session })
+    await ctx.cols.interviews.updateOne({ tenantId, interviewId }, { $set: { evaluationStatus: 'completed', updatedAt: now } }, { session })
+    if (iv.outcome === 'completed') {
+      await createInboxItemTx(ctx, session, iv, 'report_review', `Fit report ready: band ${agg.band}, overall ${agg.overall ?? 'n/a'}, coverage ${Math.round(agg.coverage * 100)}%${agg.integrityFlagCount ? `, ${agg.integrityFlagCount} integrity flag(s)` : ''}. Review and decide.`, DECISIONS_BY_KIND.report_review)
+    }
+    await audit(ctx, { kind: 'system', actorId: 'system:evaluator', tenantId }, `evaluate:${interviewId}`, { action: 'report.generated', resourceType: 'report', resourceId: interviewId, interviewId, metadata: { band: agg.band, coverage: agg.coverage } }, session)
+  })
+  return { skipped: false, band: agg.band }
 }
 
-export async function listEvaluations(ctx: AppContext, p: Principal, interviewId: string) {
-  requireUser(p, ['admin', 'reviewer', 'recruiter'])
-  await loadInterview(ctx, p.tenantId, interviewId)
-  const [evaluations, evidence] = await Promise.all([
+export async function getReport(ctx: AppContext, p: Principal, interviewId: string) {
+  requireUser(p, ['admin', 'recruiter', 'reviewer'])
+  const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, hide)
+  if (!iv) throw notFound('Interview')
+  const [report, evaluations] = await Promise.all([
+    ctx.cols.reports.findOne({ tenantId: p.tenantId, interviewId }, hide),
     ctx.cols.evaluations.find({ tenantId: p.tenantId, interviewId }, hide).toArray(),
-    ctx.cols.evidence.find({ tenantId: p.tenantId, interviewId }, hide).toArray(),
   ])
-  return evaluations.map((e) => ({ ...e, evidence: evidence.filter((x) => x.evaluationId === e.evaluationId) }))
+  const order = new Map(iv.questions.map((q) => [q.questionId, q.ordinal]))
+  return { interview: { interviewId, title: iv.title, status: iv.status, outcome: iv.outcome, decision: iv.decision }, report, evaluations: evaluations.sort((a, b) => (order.get(a.questionId) ?? 0) - (order.get(b.questionId) ?? 0)), questions: iv.questions }
+}
+
+export async function listReports(ctx: AppContext, p: Principal) {
+  requireUser(p, ['admin', 'recruiter', 'reviewer'])
+  return ctx.cols.reports.find({ tenantId: p.tenantId }, hide).sort({ createdAt: -1 }).limit(200).toArray()
+}
+
+/**
+ * Re-score (N5, A6). `rescore` re-runs the pipeline; because results are
+ * cache-keyed, the model is not called again and the report must be identical.
+ * `replay` recomputes WITHOUT the cache (fresh model calls, nothing written)
+ * and diffs against what is stored, to detect model drift.
+ */
+export async function rescoreInterview(ctx: AppContext, p: Principal, interviewId: string, opts: { bypassCache: boolean }) {
+  requireUser(p, ['admin', 'reviewer'])
+  const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, hide)
+  if (!iv || !iv.outcome) throw notFound('Finalised interview')
+  const stored = await ctx.cols.evaluations.find({ tenantId: p.tenantId, interviewId }, hide).toArray()
+  const storedReport = await ctx.cols.reports.findOne({ tenantId: p.tenantId, interviewId }, hide)
+  const segments = await ctx.cols.segments.find({ tenantId: p.tenantId, interviewId }, hide).toArray()
+  const llm = ctx.llm
+  const verdicts: QuestionVerdict[] = []
+  for (const q of iv.questions) {
+    const scratch: AppContext = opts.bypassCache
+      ? { ...ctx, cols: { ...ctx.cols, evaluations: { findOne: async () => null } as unknown as AppContext['cols']['evaluations'] } }
+      : ctx
+    verdicts.push(await evaluateQuestion({ ...scratch, llm }, iv, q, iv.progress.find((x) => x.questionId === q.questionId), segments, { record: opts.bypassCache }))
+  }
+  const agg = aggregate(verdicts)
+  const diffs = verdicts.flatMap((v) => {
+    const s = stored.find((x) => x.questionId === v.questionId)
+    return s && (s.label !== v.label || s.score !== v.score) ? [{ questionId: v.questionId, stored: { label: s.label, score: s.score }, now: { label: v.label, score: v.score } }] : []
+  })
+  return {
+    identical: diffs.length === 0 && storedReport?.band === agg.band && storedReport?.overall === agg.overall,
+    diffs,
+    stored: storedReport ? { band: storedReport.band, overall: storedReport.overall, coverage: storedReport.coverage } : null,
+    recomputed: { band: agg.band, overall: agg.overall, coverage: agg.coverage },
+    labels: verdicts.map((v) => ({ questionId: v.questionId, label: v.label, score: v.score })),
+  }
 }

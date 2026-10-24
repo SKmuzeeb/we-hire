@@ -1,0 +1,66 @@
+{
+  "number": 24,
+  "slug": "interviewer-invents-question",
+  "title": "AI interviewer invents a question that was not configured",
+  "proves": [
+    "N5"
+  ],
+  "description": "The AI asks an unconfigured question and the candidate answers it. It is logged and kept, but excluded from scoring; the report contains only the 8 configured questions.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 3,
+      "style": "good"
+    },
+    {
+      "do": "ask_unconfigured",
+      "at": 40,
+      "i": "i1",
+      "text": "Tell me about your favourite JavaScript framework."
+    },
+    {
+      "do": "say",
+      "at": 45,
+      "i": "i1",
+      "q": 1,
+      "style": "good",
+      "unconfiguredId": "invented"
+    },
+    {
+      "do": "answer_all",
+      "at": 50,
+      "i": "i1",
+      "from": 4,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 400
+    }
+  ],
+  "expected": {
+    "i1": {
+      "unconfiguredQuestionCount": 1,
+      "excluded": {
+        "unconfigured_question": 1
+      },
+      "evaluations": 8,
+      "status": "completed",
+      "overall": 100
+    }
+  }
+}

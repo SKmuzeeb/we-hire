@@ -1,0 +1,55 @@
+{
+  "number": 13,
+  "slug": "deadline-passes-while-interrupted",
+  "title": "The deadline passes while the interview is interrupted",
+  "proves": [
+    "expiry policy"
+  ],
+  "description": "Resumable until min(deadline, interruptedAt + 48 h). Here the 2 h deadline passes: the interview expires, answers are kept, nothing is charged, and a human decides.",
+  "interviews": [
+    {
+      "key": "i1",
+      "deadlineHours": 2
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 3,
+      "style": "good"
+    },
+    {
+      "do": "drop",
+      "at": 40,
+      "i": "i1",
+      "reason": "device_off"
+    },
+    {
+      "do": "advance",
+      "at": 10800
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "expired",
+      "outcome": "expired",
+      "answered": 3,
+      "segments": 3,
+      "charges": 0,
+      "inbox": {
+        "expiry": 1
+      }
+    },
+    "_global": {
+      "invariants": true
+    }
+  }
+}

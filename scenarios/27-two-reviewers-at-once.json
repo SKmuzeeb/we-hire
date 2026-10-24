@@ -1,0 +1,63 @@
+{
+  "number": 27,
+  "slug": "two-reviewers-at-once",
+  "title": "Two reviewers answer the same Inbox item at once",
+  "proves": [
+    "N8"
+  ],
+  "description": "Concurrent decisions: exactly one wins (200), the other gets a clear 409 naming who decided. One decision recorded.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 300
+    },
+    {
+      "do": "decide",
+      "at": 400,
+      "i": "i1",
+      "kind": "report_review",
+      "concurrent": true,
+      "attempts": [
+        {
+          "reviewer": "reviewer1",
+          "key": "k1",
+          "decision": "advance"
+        },
+        {
+          "reviewer": "reviewer2",
+          "key": "k2",
+          "decision": "reject"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "i1": {
+      "decisionStatuses": [
+        200,
+        409
+      ],
+      "decisionsApplied": 1,
+      "status": "decided",
+      "inboxPending": 0
+    }
+  }
+}

@@ -1,11 +1,12 @@
-import { evaluationPrompt, questionPrompt, type ChatMessage } from './prompts.ts'
-import { generatedQuestionSchema, LLMError, type EvaluationContext, type GeneratedQuestion, type LLMProvider, type LLMResult, type QuestionContext } from './types.ts'
+import { evaluationPrompt, planPrompt, turnPrompt, type ChatMessage } from './prompts.ts'
+import { LLMError, type EvaluationContext, type LLMProvider, type LLMResult, type PlanContext, type TurnContext, type Usage } from './types.ts'
 
 export interface GroqConfig {
   apiKey: string
   baseUrl: string
   chatModel: string
   evalModel: string
+  sttModel: string
   timeoutMs: number
   fetchImpl?: typeof fetch
 }
@@ -13,88 +14,115 @@ export interface GroqConfig {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /**
- * Groq's OpenAI-compatible chat API. The key is only ever placed in the
- * Authorization header — it is never logged or returned. Prompts and answers
- * are not logged either.
+ * Groq's OpenAI-compatible API. The key only ever goes in the Authorization
+ * header; it is never logged or returned. Prompts and answers are not logged.
+ * Token usage is taken from the provider's `usage` field for exact costing.
  */
 export class GroqProvider implements LLMProvider {
   readonly id = 'groq' as const
+  readonly chatModel: string
+  readonly evalModel: string
   private readonly fetch: typeof fetch
 
   constructor(private readonly cfg: GroqConfig) {
     this.fetch = cfg.fetchImpl ?? fetch
+    this.chatModel = cfg.chatModel
+    this.evalModel = cfg.evalModel
   }
 
-  private async chat(model: string, messages: ChatMessage[], temperature: number): Promise<string> {
-    let lastError: LLMError | null = null
+  private async request(path: string, init: RequestInit): Promise<Response> {
+    let last: LLMError | null = null
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (attempt > 0) await sleep(500 * 2 ** (attempt - 1) + Math.floor(Math.random() * 200))
+      if (attempt > 0) await sleep(500 * 2 ** (attempt - 1) + Math.floor(Math.random() * 250))
       let res: Response
       try {
-        res = await this.fetch(`${this.cfg.baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.cfg.apiKey}` },
-          body: JSON.stringify({
-            model,
-            messages,
-            temperature,
-            seed: 7,
-            max_tokens: 1200,
-            response_format: { type: 'json_object' },
-            ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
-          }),
+        res = await this.fetch(`${this.cfg.baseUrl}${path}`, {
+          ...init,
+          headers: { Authorization: `Bearer ${this.cfg.apiKey}`, ...init.headers },
           signal: AbortSignal.timeout(this.cfg.timeoutMs),
         })
       } catch (err) {
-        lastError = new LLMError((err as Error).name === 'TimeoutError' ? 'timeout' : 'unavailable', 'Groq request failed')
+        last = new LLMError((err as Error).name === 'TimeoutError' ? 'timeout' : 'unavailable', 'Groq request failed')
         continue
       }
       if (res.status === 401 || res.status === 403) throw new LLMError('unauthorized', `Groq rejected the API key (${res.status})`)
       if (res.status === 429 || res.status >= 500) {
-        lastError = new LLMError(res.status === 429 ? 'rate_limited' : 'unavailable', `Groq responded ${res.status}`)
+        last = new LLMError(res.status === 429 ? 'rate_limited' : 'unavailable', `Groq responded ${res.status}`)
         continue
       }
       if (!res.ok) throw new LLMError('invalid_output', `Groq responded ${res.status}`)
-      const data = (await res.json()) as { choices?: { message?: { content?: string } }[] }
-      const content = data.choices?.[0]?.message?.content
-      if (!content) throw new LLMError('invalid_output', 'Groq returned an empty message')
-      return content
+      return res
     }
-    throw lastError ?? new LLMError('unavailable', 'Groq request failed')
+    throw last ?? new LLMError('unavailable', 'Groq request failed')
   }
 
-  private parseJson(text: string): unknown {
+  private async chat(model: string, messages: ChatMessage[], temperature: number): Promise<LLMResult<unknown>> {
+    const started = performance.now()
+    const res = await this.request('/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature,
+        seed: 7,
+        max_tokens: 2000,
+        response_format: { type: 'json_object' },
+        ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
+      }),
+    })
+    const data = (await res.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } }
+    const content = data.choices?.[0]?.message?.content
+    if (!content) throw new LLMError('invalid_output', 'Groq returned an empty message')
+    let value: unknown
     try {
-      return JSON.parse(text)
+      value = JSON.parse(content)
     } catch {
       throw new LLMError('invalid_output', 'Model output was not valid JSON')
     }
+    const usage: Usage = { inputTokens: data.usage?.prompt_tokens ?? 0, outputTokens: data.usage?.completion_tokens ?? 0, audioSeconds: 0, estimated: false }
+    return { value, modelId: `groq:${model}`, usage, latencyMs: Math.round(performance.now() - started) }
   }
 
-  async generateQuestion(ctx: QuestionContext): Promise<LLMResult<GeneratedQuestion>> {
-    const raw = await this.chat(this.cfg.chatModel, questionPrompt(ctx), 0.4)
-    const parsed = generatedQuestionSchema.safeParse(this.parseJson(raw))
-    if (!parsed.success) throw new LLMError('invalid_output', 'Generated question failed validation')
-    return { value: parsed.data, modelId: `groq:${this.cfg.chatModel}` }
+  generatePlan(ctx: PlanContext) {
+    return this.chat(this.cfg.chatModel, planPrompt(ctx), 0.3)
   }
 
-  async evaluateAnswer(ctx: EvaluationContext): Promise<LLMResult<unknown>> {
-    // Temperature 0 + fixed seed for repeatability; output is validated by the caller.
-    const raw = await this.chat(this.cfg.evalModel, evaluationPrompt(ctx), 0)
-    return { value: this.parseJson(raw), modelId: `groq:${this.cfg.evalModel}` }
+  evaluateAnswer(ctx: EvaluationContext) {
+    // Temperature 0 + fixed seed; results are cached by content hash so re-scoring never calls the model again.
+    return this.chat(this.cfg.evalModel, evaluationPrompt(ctx), 0)
+  }
+
+  interviewerTurn(ctx: TurnContext) {
+    return this.chat(this.cfg.chatModel, turnPrompt(ctx), 0.3)
+  }
+
+  async transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te'): Promise<LLMResult<{ text: string }>> {
+    const started = performance.now()
+    const form = new FormData()
+    const ext = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('mp4') ? 'm4a' : mimeType.includes('wav') ? 'wav' : 'webm'
+    form.append('file', new Blob([new Uint8Array(audio)], { type: mimeType }), `chunk.${ext}`)
+    form.append('model', this.cfg.sttModel)
+    form.append('language', language)
+    form.append('response_format', 'verbose_json')
+    const res = await this.request('/audio/transcriptions', { method: 'POST', body: form })
+    const data = (await res.json()) as { text?: string; duration?: number }
+    return {
+      value: { text: (data.text ?? '').trim() },
+      modelId: `groq:${this.cfg.sttModel}`,
+      usage: { inputTokens: 0, outputTokens: 0, audioSeconds: data.duration ?? 0, estimated: data.duration === undefined },
+      latencyMs: Math.round(performance.now() - started),
+    }
   }
 
   async health() {
     try {
-      const res = await this.fetch(`${this.cfg.baseUrl}/models`, {
-        headers: { Authorization: `Bearer ${this.cfg.apiKey}` },
-        signal: AbortSignal.timeout(5000),
-      })
+      const res = await this.fetch(`${this.cfg.baseUrl}/models`, { headers: { Authorization: `Bearer ${this.cfg.apiKey}` }, signal: AbortSignal.timeout(5000) })
       if (!res.ok) return { ok: false, detail: `Groq responded ${res.status}` }
       const data = (await res.json()) as { data?: { id: string }[] }
       const ids = new Set(data.data?.map((m) => m.id))
-      const missing = [this.cfg.chatModel, this.cfg.evalModel].filter((m) => !ids.has(m))
-      return missing.length ? { ok: false, detail: `Model(s) not available to this key: ${missing.join(', ')}` } : { ok: true, detail: `${this.cfg.chatModel}, ${this.cfg.evalModel}` }
+      const missing = [this.cfg.chatModel, this.cfg.evalModel, this.cfg.sttModel].filter((m) => !ids.has(m))
+      return missing.length ? { ok: false, detail: `Not available to this key: ${missing.join(', ')}` } : { ok: true, detail: `${this.cfg.chatModel}, ${this.cfg.evalModel}, ${this.cfg.sttModel}` }
     } catch {
       return { ok: false, detail: 'Groq not reachable' }
     }

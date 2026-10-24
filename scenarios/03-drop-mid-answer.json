@@ -1,0 +1,107 @@
+{
+  "number": 3,
+  "slug": "drop-mid-answer",
+  "title": "Drop while the candidate is mid-answer",
+  "proves": [
+    "N1",
+    "N2"
+  ],
+  "description": "A 60 s drop (an interruption) arrives while an answer is half captured. The partial transcript is kept and never overwritten; the rest is appended after continuation.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 2,
+      "style": "good"
+    },
+    {
+      "do": "ask",
+      "at": 30,
+      "i": "i1",
+      "q": 3
+    },
+    {
+      "do": "say",
+      "at": 36,
+      "i": "i1",
+      "q": 3,
+      "style": "partial_first_half",
+      "final": false
+    },
+    {
+      "do": "drop",
+      "at": 40,
+      "i": "i1",
+      "reason": "network"
+    },
+    {
+      "do": "restore",
+      "at": 100,
+      "i": "i1"
+    },
+    {
+      "do": "ask",
+      "at": 105,
+      "i": "i1",
+      "q": 3
+    },
+    {
+      "do": "say",
+      "at": 110,
+      "i": "i1",
+      "q": 3,
+      "style": "partial_second_half"
+    },
+    {
+      "do": "complete_answer",
+      "at": 115,
+      "i": "i1",
+      "q": 3
+    },
+    {
+      "do": "answer_all",
+      "at": 120,
+      "i": "i1",
+      "from": 4,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 400
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "completed",
+      "interruptionCount": 1,
+      "continuationCount": 1,
+      "segments": 9,
+      "segmentsForQuestion": {
+        "3": 2
+      },
+      "attempts": {
+        "3": 2
+      },
+      "scores": {
+        "3": 4
+      },
+      "charges": 1
+    },
+    "_global": {
+      "invariants": true
+    }
+  }
+}

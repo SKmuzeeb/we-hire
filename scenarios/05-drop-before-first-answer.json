@@ -1,0 +1,90 @@
+{
+  "number": 5,
+  "slug": "drop-before-first-answer",
+  "title": "Drop before the first answer",
+  "proves": [
+    "N2",
+    "N3"
+  ],
+  "description": "i1 drops before answering and returns: it continues from Q1 and is charged once on completion. i2 never returns and expires: never charged.",
+  "interviews": [
+    {
+      "key": "i1"
+    },
+    {
+      "key": "i2",
+      "deadlineHours": 1
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i2"
+    },
+    {
+      "do": "ask",
+      "at": 2,
+      "i": "i1",
+      "q": 1
+    },
+    {
+      "do": "ask",
+      "at": 2,
+      "i": "i2",
+      "q": 1
+    },
+    {
+      "do": "drop",
+      "at": 10,
+      "i": "i1",
+      "reason": "device_off"
+    },
+    {
+      "do": "drop",
+      "at": 10,
+      "i": "i2",
+      "reason": "device_off"
+    },
+    {
+      "do": "start",
+      "at": 300,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 305,
+      "i": "i1",
+      "from": 1,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 7300
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "completed",
+      "continuationCount": 1,
+      "answered": 8,
+      "charges": 1
+    },
+    "i2": {
+      "status": "expired",
+      "charges": 0,
+      "inbox": {
+        "expiry": 1
+      }
+    },
+    "_global": {
+      "invariants": true
+    }
+  }
+}

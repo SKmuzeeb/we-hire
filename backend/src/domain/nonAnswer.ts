@@ -1,4 +1,4 @@
-import type { AnswerClassification } from '../db/types.ts'
+import type { AnswerLabel as AnswerClassification } from '../db/types.ts'
 
 /**
  * Rule-based non-answer detection, run BEFORE any model call. Non-answers are

@@ -1,0 +1,165 @@
+{
+  "number": 23,
+  "slug": "answer-in-hindi-or-telugu",
+  "title": "Answer in Hindi or Telugu",
+  "proves": [
+    "N5",
+    "language"
+  ],
+  "description": "Answers in Hindi (i1) and Telugu (i2) are scored on content exactly like English — no language penalty.",
+  "interviews": [
+    {
+      "key": "i1"
+    },
+    {
+      "key": "i2"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i2"
+    },
+    {
+      "do": "ask",
+      "at": 2,
+      "i": "i1",
+      "q": 1
+    },
+    {
+      "do": "say",
+      "at": 8,
+      "i": "i1",
+      "q": 1,
+      "style": "hindi",
+      "lang": "hi"
+    },
+    {
+      "do": "complete_answer",
+      "at": 10,
+      "i": "i1",
+      "q": 1
+    },
+    {
+      "do": "ask",
+      "at": 2,
+      "i": "i2",
+      "q": 1
+    },
+    {
+      "do": "say",
+      "at": 8,
+      "i": "i2",
+      "q": 1,
+      "style": "good"
+    },
+    {
+      "do": "complete_answer",
+      "at": 10,
+      "i": "i2",
+      "q": 1
+    },
+    {
+      "do": "answer_all",
+      "at": 20,
+      "i": "i1",
+      "from": 2,
+      "to": 2,
+      "style": "good"
+    },
+    {
+      "do": "answer_all",
+      "at": 20,
+      "i": "i2",
+      "from": 2,
+      "to": 2,
+      "style": "good"
+    },
+    {
+      "do": "ask",
+      "at": 40,
+      "i": "i1",
+      "q": 3
+    },
+    {
+      "do": "say",
+      "at": 46,
+      "i": "i1",
+      "q": 3,
+      "style": "hindi",
+      "lang": "hi"
+    },
+    {
+      "do": "complete_answer",
+      "at": 48,
+      "i": "i1",
+      "q": 3
+    },
+    {
+      "do": "ask",
+      "at": 40,
+      "i": "i2",
+      "q": 3
+    },
+    {
+      "do": "say",
+      "at": 46,
+      "i": "i2",
+      "q": 3,
+      "style": "telugu",
+      "lang": "te"
+    },
+    {
+      "do": "complete_answer",
+      "at": 48,
+      "i": "i2",
+      "q": 3
+    },
+    {
+      "do": "answer_all",
+      "at": 60,
+      "i": "i1",
+      "from": 4,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "answer_all",
+      "at": 60,
+      "i": "i2",
+      "from": 4,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 400
+    }
+  ],
+  "expected": {
+    "i1": {
+      "labels": {
+        "1": "answered",
+        "3": "answered"
+      },
+      "scores": {
+        "1": 4,
+        "3": 4
+      }
+    },
+    "i2": {
+      "labels": {
+        "3": "answered"
+      },
+      "scores": {
+        "3": 4
+      }
+    }
+  }
+}

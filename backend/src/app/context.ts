@@ -3,12 +3,13 @@ import type { Collections } from '../db/collections.ts'
 import type { Database } from '../db/client.ts'
 import type { LLMProvider } from '../llm/types.ts'
 
-/** Everything a service needs. Built once at startup; nothing authoritative lives in process memory. */
+/** Everything a service needs. Nothing authoritative lives in process memory. */
 export interface AppContext {
-  config: Pick<AppConfig, 'BILLING_UNIT_AMOUNT' | 'BILLING_CURRENCY' | 'OUTBOX_LEASE_MS' | 'DEV_AUTH_SECRET'>
+  config: Pick<AppConfig, 'BILLING_UNIT_AMOUNT' | 'BILLING_CURRENCY' | 'JOB_LEASE_MS' | 'DEV_AUTH_SECRET' | 'FRONTEND_URL' | 'DEV_LOGIN_ENABLED'>
   database: Database
   cols: Collections
   llm: LLMProvider
+  /** Injectable clock: real time in production, virtual time in the simulator. */
   now: () => Date
 }
 
@@ -20,3 +21,5 @@ export type Principal =
 export function actorId(p: Principal): string {
   return p.kind === 'user' ? p.userId : p.kind === 'candidate' ? `candidate:${p.candidateId}` : p.actorId
 }
+
+export const systemPrincipal = (tenantId: string, actor = 'system:worker'): Principal => ({ kind: 'system', actorId: actor, tenantId })

@@ -1,0 +1,45 @@
+{
+  "number": 30,
+  "slug": "cross-tenant-inbox-read",
+  "title": "Reviewer from customer A reads customer B’s Inbox",
+  "proves": [
+    "N9"
+  ],
+  "description": "A reviewer from another tenant lists, reads and tries to decide this tenant’s Inbox item: listing excludes it, read and write return 404.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 300
+    },
+    {
+      "do": "cross_tenant_probe",
+      "at": 400,
+      "i": "i1",
+      "asUser": "other_tenant"
+    }
+  ],
+  "expected": {
+    "i1": {
+      "crossTenantRefused": true,
+      "inboxPending": 1
+    }
+  }
+}

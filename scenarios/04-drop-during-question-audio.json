@@ -1,0 +1,99 @@
+{
+  "number": 4,
+  "slug": "drop-during-question-audio",
+  "title": "Drop while the question audio is still playing",
+  "proves": [
+    "N2",
+    "N4"
+  ],
+  "description": "The question was never fully heard, so it is \"unheard\": re-asked on continuation and never counted as a non-answer.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 3,
+      "style": "good"
+    },
+    {
+      "do": "ask",
+      "at": 40,
+      "i": "i1",
+      "q": 4,
+      "audioDone": false
+    },
+    {
+      "do": "drop",
+      "at": 42,
+      "i": "i1",
+      "reason": "device_off"
+    },
+    {
+      "do": "start",
+      "at": 200,
+      "i": "i1"
+    },
+    {
+      "do": "ask",
+      "at": 205,
+      "i": "i1",
+      "q": 4
+    },
+    {
+      "do": "say",
+      "at": 211,
+      "i": "i1",
+      "q": 4,
+      "style": "good"
+    },
+    {
+      "do": "complete_answer",
+      "at": 213,
+      "i": "i1",
+      "q": 4
+    },
+    {
+      "do": "answer_all",
+      "at": 220,
+      "i": "i1",
+      "from": 5,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 500
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "completed",
+      "attempts": {
+        "4": 2
+      },
+      "labels": {
+        "4": "answered"
+      },
+      "scores": {
+        "4": 4
+      },
+      "noNonAnswerScoredZero": true,
+      "continuationCount": 1,
+      "charges": 1
+    },
+    "_global": {
+      "invariants": true
+    }
+  }
+}

@@ -1,58 +1,98 @@
-import { createHash } from 'node:crypto'
-import type { EvaluationContext, GeneratedQuestion, LLMProvider, LLMResult, QuestionContext } from './types.ts'
+import { evaluationPrompt, planPrompt, turnPrompt } from './prompts.ts'
+import { estimateTokens, LLMError, type EvaluationContext, type LLMProvider, type LLMResult, type PlanContext, type PlanQuestion, type TurnContext, type Usage } from './types.ts'
 
-const templates = [
-  'Walk me through a real situation where you applied {c}. What trade-offs did you make, and what would you change now?',
-  'How would you design a solution that depends heavily on {c} for a {s}-level {t} role? Explain the main failure modes.',
-  'What is a common mistake engineers make with {c}, and how do you detect and prevent it in production?',
-]
+const usageFor = (messages: { content: string }[], output: unknown): Usage => ({
+  inputTokens: estimateTokens(messages.map((m) => m.content).join('\n')),
+  outputTokens: estimateTokens(JSON.stringify(output)),
+  audioSeconds: 0,
+  estimated: true,
+})
 
-function hashInt(text: string) {
-  return parseInt(createHash('sha256').update(text).digest('hex').slice(0, 8), 16)
+const lower = (s: string) => s.toLowerCase()
+
+/** Split into sentences, keeping the exact original text of each sentence. */
+export function sentences(text: string): string[] {
+  return text.split(/(?<=[.!?।])\s+|\n+/).map((s) => s.trim()).filter(Boolean)
 }
 
 /**
- * Deterministic, offline provider. Same input → same output, always. Used in
- * tests and as the default so the system runs with no API key. Output is
- * template-based and labelled `stub-deterministic` wherever it is stored.
+ * Deterministic, offline provider: same input → same output, always. Default
+ * in tests and load runs, and the fallback when no key is configured. Its
+ * scoring is a transparent rubric check — how many key points the answer
+ * mentions — and its evidence is always a verbatim sentence from the answer.
  */
 export class StubProvider implements LLMProvider {
   readonly id = 'stub' as const
-  readonly modelId = 'stub-deterministic@1'
+  readonly modelId = 'stub-deterministic@2'
+  constructor(
+    readonly chatModel = 'openai/gpt-oss-20b',
+    readonly evalModel = 'openai/gpt-oss-120b',
+  ) {}
 
-  async generateQuestion(ctx: QuestionContext): Promise<LLMResult<GeneratedQuestion>> {
-    const prev = ctx.previous.at(-1)
-    const template = templates[hashInt(`${ctx.jd.title}:${ctx.competency}:${ctx.sequenceNumber}`) % templates.length]!
-    let questionText = template.replace('{c}', ctx.competency).replace('{s}', ctx.jd.seniority).replace('{t}', ctx.jd.title)
-    let purpose = `Assess ${ctx.competency} for the ${ctx.jd.title} role.`
-    // Adaptive behaviour: after a non-answer, simplify; after a long answer, go deeper.
-    if (prev?.nonAnswer) {
-      questionText = `Let's try a more concrete angle. ${questionText}`
-      purpose += ' Simplified because the previous answer was a non-answer.'
-    } else if (prev?.answerExcerpt && prev.answerExcerpt.split(/\s+/).length > 60) {
-      questionText = `Building on your previous answer, go one level deeper: ${questionText}`
-      purpose += ' Deeper follow-on because the previous answer was detailed.'
-    }
-    return { value: { questionText, competency: ctx.competency, questionPurpose: purpose }, modelId: this.modelId }
+  async generatePlan(ctx: PlanContext): Promise<LLMResult<unknown>> {
+    const skills = ctx.jd.requiredSkills.length ? ctx.jd.requiredSkills : ['Problem solving']
+    const questions: PlanQuestion[] = Array.from({ length: ctx.count }, (_, i) => {
+      const skill = skills[i % skills.length]!
+      const words = skill.toLowerCase().split(/[^a-z0-9.+#]+/).filter((w) => w.length > 2)
+      const closed = i % 4 === 3
+      return {
+        text: closed
+          ? `In one sentence: what is the single most important practice for ${skill} in a ${ctx.jd.seniority} ${ctx.jd.title} role?`
+          : [
+              `Walk me through a real situation where you applied ${skill}. What trade-offs did you make?`,
+              `How would you design a reliable solution that depends on ${skill}? Explain the main failure modes.`,
+              `What is a common mistake engineers make with ${skill}, and how do you detect and prevent it?`,
+            ][i % 3]!,
+        competency: skill,
+        weight: closed ? 1 : 2,
+        answerType: closed ? 'closed' : 'open',
+        keyPoints: [...new Set([...words, 'trade-off', 'failure', 'test'])].slice(0, 4),
+      }
+    })
+    const value = { questions }
+    return { value, modelId: this.modelId, usage: usageFor(planPrompt(ctx), value), latencyMs: 0 }
   }
 
   async evaluateAnswer(ctx: EvaluationContext): Promise<LLMResult<unknown>> {
-    const words = ctx.answerText.split(/\s+/).filter(Boolean)
-    const firstSentence = ctx.answerText.split(/(?<=[.!?])\s+/)[0]?.trim() ?? ctx.answerText
-    const score = Math.min(4, Math.floor(words.length / 20))
-    return {
-      value: {
-        classification: score >= 2 ? 'answered' : 'partial',
-        score,
-        reasoning: `Deterministic stub score based on answer length (${words.length} words). Not a real assessment.`,
-        confidence: 0.5,
-        evidence: [{ quote: firstSentence.slice(0, 300), type: score >= 2 ? 'supporting' : 'gap' }],
-      },
-      modelId: this.modelId,
+    const sents = sentences(ctx.answerText)
+    const kps = ctx.keyPoints.map(lower)
+    const matched = kps.filter((kp) => lower(ctx.answerText).includes(kp))
+    const relevant = sents.filter((s) => kps.some((kp) => lower(s).includes(kp)))
+    const score = ctx.answerType === 'closed' ? (matched.length > 0 ? 4 : 0) : Math.min(4, Math.round((4 * matched.length) / Math.max(1, kps.length)))
+    const label = matched.length === 0 ? 'off_topic' : relevant.length / Math.max(1, sents.length) < 0.5 ? 'partial' : 'answered'
+    const evidence = relevant.length
+      ? relevant.slice(0, 3).map((quote) => ({ quote, type: 'supporting' as const }))
+      : [{ quote: sents[0] ?? ctx.answerText, type: 'gap' as const }]
+    const value = {
+      label,
+      score,
+      reasoning: `Rubric check: mentions ${matched.length} of ${kps.length} key points${matched.length ? ` (${matched.join(', ')})` : ''}. ${relevant.length} of ${sents.length} sentences are relevant.`,
+      confidence: 0.6,
+      evidence,
     }
+    return { value, modelId: this.modelId, usage: usageFor(evaluationPrompt(ctx), value), latencyMs: 0 }
+  }
+
+  async interviewerTurn(ctx: TurnContext): Promise<LLMResult<unknown>> {
+    const say =
+      ctx.kind === 'greeting'
+        ? ctx.resumed
+          ? 'Welcome back. Your earlier answers are kept; we will continue where you left off.'
+          : `Welcome to the ${ctx.title} interview. There are ${ctx.questionCount} questions. You can answer in English, Hindi or Telugu, and it is fine to say you don't know.`
+        : ctx.kind === 'present_question'
+          ? `Question ${ctx.question!.ordinal} of ${ctx.questionCount}. ${ctx.question!.text}`
+          : ctx.kind === 'acknowledge'
+            ? 'Thank you. Your answer has been saved.'
+            : 'Thank you. The interview is complete. A human reviewer will make the decision.'
+    const value = { say, questionId: ctx.kind === 'present_question' ? ctx.question!.questionId : null }
+    return { value, modelId: this.modelId, usage: usageFor(turnPrompt(ctx), value), latencyMs: 0 }
+  }
+
+  async transcribe(): Promise<LLMResult<{ text: string }>> {
+    throw new LLMError('unsupported', 'Server transcription needs LLM_PROVIDER=groq; the browser recogniser or typed answers are used instead.')
   }
 
   async health() {
-    return { ok: true, detail: 'Deterministic stub (no network)' }
+    return { ok: true, detail: 'Deterministic stub (no network). Costs are projected at Groq prices.' }
   }
 }

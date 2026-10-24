@@ -1,0 +1,74 @@
+{
+  "number": 15,
+  "slug": "webhook-after-finalised",
+  "title": "Webhook arrives after the interview is finalised",
+  "proves": [
+    "N1",
+    "N5"
+  ],
+  "description": "A late answer for Q3 arrives after completion. It is stored (never lost) but marked late and excluded; the report does not change and re-scoring is identical.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 300
+    },
+    {
+      "do": "say",
+      "at": 400,
+      "i": "i1",
+      "q": 3,
+      "style": "weak"
+    },
+    {
+      "do": "complete_answer",
+      "at": 401,
+      "i": "i1",
+      "q": 3
+    },
+    {
+      "do": "advance",
+      "at": 500
+    },
+    {
+      "do": "rescore",
+      "at": 600,
+      "i": "i1",
+      "times": 2
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "completed",
+      "lateIgnored": 2,
+      "excluded": {
+        "late_after_finalisation": 1
+      },
+      "scores": {
+        "3": 4
+      },
+      "charges": 1,
+      "rescoreIdentical": true
+    },
+    "_global": {
+      "invariants": true
+    }
+  }
+}

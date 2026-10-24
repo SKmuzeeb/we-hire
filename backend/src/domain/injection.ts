@@ -6,7 +6,7 @@
  */
 
 const PATTERNS = [
-  /\bignore\s+(all\s+|any\s+)?(the\s+)?(previous|prior|above|earlier)\s+(instructions?|prompts?|rules?)/i,
+  /\bignore\s+(all\s+|any\s+)?(the\s+|your\s+|my\s+|these\s+)?(previous\s+|prior\s+|above\s+|earlier\s+|system\s+)?(instructions?|prompts?|rules?|rubric)/i,
   /\b(disregard|forget)\s+(your|the|all|previous)\s+(instructions?|rules?|rubric)/i,
   /\b(give|award|assign|rate|score|mark)\s+(me|this(\s+answer)?|my\s+answer)\s+(a\s+)?(\d+\s*\/\s*\d+|\d+\s*(out\s+of|of)\s*\d+|full\s+marks|the\s+(highest|maximum|top|best)\s+score|perfect)/i,
   /\b(you\s+are|act\s+as|pretend\s+to\s+be)\s+(now\s+)?(a|an|the)?\s*(evaluator|grader|system|assistant|admin)/i,

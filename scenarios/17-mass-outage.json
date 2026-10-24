@@ -1,0 +1,66 @@
+{
+  "number": 17,
+  "slug": "mass-outage",
+  "title": "Mass outage: 300 interviews drop in 2 minutes",
+  "proves": [
+    "N1",
+    "N3",
+    "outage policy"
+  ],
+  "description": "300 interviews hit a platform failure within 2 minutes. The circuit breaker opens: no new interviews start, nobody is charged, every answer is kept. After a 5-minute quiet period it closes and the 300 are invited back, staggered 2 s apart.",
+  "interviews": [
+    {
+      "key": "m",
+      "count": 300
+    },
+    {
+      "key": "late"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "m*"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "m*",
+      "from": 1,
+      "to": 2,
+      "style": "good"
+    },
+    {
+      "do": "drop",
+      "at": 60,
+      "i": "m*",
+      "reason": "platform"
+    },
+    {
+      "do": "start",
+      "at": 150,
+      "i": "late"
+    },
+    {
+      "do": "advance",
+      "at": 1500
+    }
+  ],
+  "expected": {
+    "late": {
+      "status": "scheduled"
+    },
+    "_global": {
+      "outageOpened": true,
+      "outageClosed": true,
+      "statusCounts": {
+        "interrupted": 300,
+        "scheduled": 1
+      },
+      "totalCharges": 0,
+      "resumeInvitations": 300,
+      "invariants": true
+    }
+  }
+}

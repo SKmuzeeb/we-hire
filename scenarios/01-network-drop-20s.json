@@ -1,0 +1,88 @@
+{
+  "number": 1,
+  "slug": "network-drop-20s",
+  "title": "Network drop for 20 seconds",
+  "proves": [
+    "N1",
+    "N2"
+  ],
+  "description": "A 20 s network drop mid-interview is a pause (< 30 s): the same question resumes, nothing is repeated, every answer is kept.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 3,
+      "style": "good"
+    },
+    {
+      "do": "ask",
+      "at": 40,
+      "i": "i1",
+      "q": 4
+    },
+    {
+      "do": "drop",
+      "at": 45,
+      "i": "i1",
+      "reason": "network"
+    },
+    {
+      "do": "restore",
+      "at": 65,
+      "i": "i1"
+    },
+    {
+      "do": "say",
+      "at": 70,
+      "i": "i1",
+      "q": 4,
+      "style": "good"
+    },
+    {
+      "do": "complete_answer",
+      "at": 72,
+      "i": "i1",
+      "q": 4
+    },
+    {
+      "do": "answer_all",
+      "at": 80,
+      "i": "i1",
+      "from": 5,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 400
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "completed",
+      "interruptionCount": 0,
+      "continuationCount": 0,
+      "answered": 8,
+      "segments": 8,
+      "charges": 1,
+      "attempts": {
+        "4": 1
+      }
+    },
+    "_global": {
+      "invariants": true
+    }
+  }
+}

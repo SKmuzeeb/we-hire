@@ -1,10 +1,12 @@
 /**
  * Document shapes for every collection. Identifiers are application-generated
- * strings (never client-trusted ObjectIds); every tenant-owned document
- * carries `tenantId` and every query filters on it.
+ * strings; every tenant-owned document carries `tenantId` and every query on
+ * tenant data filters on it.
  */
 
 export type UserRole = 'admin' | 'recruiter' | 'reviewer'
+export type Channel = 'phone' | 'voice' | 'avatar'
+export type Language = 'en' | 'hi' | 'te'
 
 export interface TenantDoc {
   tenantId: string
@@ -32,6 +34,7 @@ export interface CandidateDoc {
   name: string
   email: string
   emailNormalized: string
+  doNotContact: boolean
   createdAt: Date
   updatedAt: Date
 }
@@ -48,152 +51,231 @@ export interface JobDescriptionDoc {
   updatedAt: Date
 }
 
-export interface InterviewTemplateDoc {
-  templateId: string
-  tenantId: string
-  name: string
-  configuration: { maxQuestions: number; minQuestions: number; languages: string[] }
-  promptVersion: string
-  createdAt: Date
-  updatedAt: Date
+// ---------------------------------------------------------------- interview
+
+export type AnswerType = 'open' | 'closed'
+
+/** A configured question. Fixed when the interview is scheduled; only these are ever scored. */
+export interface ConfiguredQuestion {
+  questionId: string
+  ordinal: number
+  competency: string
+  weight: number
+  answerType: AnswerType
+  text: string
+  /** Rubric key points the evaluator looks for (evidence must quote the answer). */
+  keyPoints: string[]
+  expectedSeconds: number
 }
 
-export type InterviewStatus = 'scheduled' | 'in_progress' | 'interrupted' | 'completed' | 'platform_failed' | 'withdrawn' | 'decided'
-export type InterviewStage = 'not_started' | 'awaiting_question' | 'awaiting_answer' | 'finished'
+export type QuestionStatus = 'not_asked' | 'asked' | 'unheard' | 'partially_answered' | 'answered'
 
-export interface InterviewPlan {
-  competencies: string[]
-  maxQuestions: number
-  seniority: JobDescriptionDoc['seniority']
+export interface QuestionProgress {
+  questionId: string
+  status: QuestionStatus
+  attempts: number
+  audioCompleted: boolean
+  followUps: number
+  answeredAt: Date | null
 }
+
+export type InterviewStatus = 'scheduled' | 'in_progress' | 'paused' | 'interrupted' | 'completed' | 'withdrawn' | 'expired' | 'platform_failed' | 'decided'
+export type InterruptionCause = 'candidate' | 'platform' | 'vendor'
+export type Outcome = 'completed' | 'withdrawn' | 'expired' | 'platform_failed'
+export type HumanDecision = 'advance' | 'reject' | 'hold' | 'extend'
 
 export interface InterviewDoc {
   interviewId: string
   tenantId: string
   candidateId: string
   jobDescriptionId: string
+  title: string
+  channel: Channel
+  timezone: string
+  plannedDurationS: number
+  deadlineAt: Date
   status: InterviewStatus
-  currentStage: InterviewStage
+  questions: ConfiguredQuestion[]
+  progress: QuestionProgress[]
   currentQuestionId: string | null
-  /** Number of persisted questions; the next question gets sequenceNumber = questionCount + 1. */
-  questionCount: number
-  answerCount: number
-  interviewPlan: InterviewPlan
-  promptVersion: string
+  questionPlanSource: { provider: string; modelId: string; promptVersion: string }
   rubricVersion: string
-  /** Optimistic-concurrency version, incremented on every state change. */
+  /** Highest event seq applied, in order. */
+  lastAppliedSeq: number
   stateVersion: number
   startedAt: Date | null
-  completedAt: Date | null
-  endReason: string | null
+  lastActiveAt: Date | null
+  timeUsedS: number
+  droppedAt: Date | null
+  dropReason: string | null
+  interruptedAt: Date | null
+  interruptionCause: InterruptionCause | null
+  interruptionCount: number
+  continuationCount: number
+  /** Extra continuations granted by a human via the Inbox. */
+  continuationAllowance: number
+  platformFaultCount: number
+  unconfiguredQuestionCount: number
+  outageAffected: boolean
+  contactAttempts: number
+  outcome: Outcome | null
+  finalisedAt: Date | null
+  billable: boolean | null
+  evaluationStatus: 'not_started' | 'queued' | 'completed' | 'failed'
+  /** Set ONLY by a human Inbox decision. */
+  decision: HumanDecision | null
+  decidedBy: string | null
+  decidedAt: Date | null
+  createdBy: string
   createdAt: Date
   updatedAt: Date
 }
 
-export interface QuestionDoc {
-  questionId: string
-  tenantId: string
-  interviewId: string
-  sequenceNumber: number
-  competency: string
-  questionText: string
-  questionPurpose: string
-  generationStatus: 'generated' | 'fallback_template'
-  promptVersion: string
-  modelId: string
-  createdAt: Date
-}
+// ---------------------------------------------------------------- events & answers
 
-export type AnswerProcessingStatus = 'pending' | 'processing' | 'evaluated' | 'non_answer' | 'needs_human_review' | 'failed'
+export type EventApplyStatus = 'pending' | 'applied' | 'buffered' | 'late_ignored' | 'rejected'
 
-export interface AnswerDoc {
-  answerId: string
+export interface EventDoc {
   tenantId: string
+  eventId: string
   interviewId: string
-  questionId: string
-  sequenceNumber: number
-  transcript: string
-  /** sha256 of the normalised transcript — detects conflicting retries. */
-  contentHash: string
-  language: 'en' | 'hi' | 'te'
-  source: 'voice' | 'text'
-  asrConfidence: number | null
-  answerStatus: 'persisted'
-  processingStatus: AnswerProcessingStatus
-  idempotencyKey: string
+  type: string
+  seq: number
+  occurredAt: Date
   receivedAt: Date
-  persistedAt: Date
-  createdAt: Date
-  updatedAt: Date
+  source: 'vendor' | 'client' | 'simulator' | 'system'
+  payload: Record<string, unknown>
+  applyStatus: EventApplyStatus
+  applyNote: string | null
+  appliedAt: Date | null
 }
 
-export type AnswerClassification = 'answered' | 'partial' | 'off_topic' | 'dont_know' | 'silence' | 'filler' | 'unintelligible'
-export type IntegrityFlag = 'prompt_injection'
+export type SegmentExclusion = 'late_after_finalisation' | 'unconfigured_question' | 'not_in_session' | null
+
+/** Append-only. Never updated except `excludedReason`; never deleted. */
+export interface AnswerSegmentDoc {
+  segmentId: string
+  tenantId: string
+  interviewId: string
+  questionId: string
+  seq: number
+  kind: 'answer' | 'follow_up'
+  transcript: string
+  contentHash: string
+  language: Language
+  asrConfidence: number | null
+  final: boolean
+  sourceEventId: string
+  capturedAt: Date
+  persistedAt: Date
+  excludedReason: SegmentExclusion
+}
+
+// ---------------------------------------------------------------- evaluation
+
+export type AnswerLabel =
+  | 'answered'
+  | 'partial'
+  | 'off_topic'
+  | 'dont_know'
+  | 'filler'
+  | 'silence'
+  | 'unintelligible'
+  | 'not_asked'
+  | 'needs_human_review'
+
+export interface EvidenceRef {
+  text: string
+  type: 'supporting' | 'gap' | 'non_answer' | 'integrity'
+  /** Offsets into the merged answer text, or -1 when not applicable. */
+  start: number
+  end: number
+}
 
 export interface EvaluationDoc {
   evaluationId: string
   tenantId: string
   interviewId: string
   questionId: string
-  answerId: string
   competency: string
-  classification: AnswerClassification
-  /** Null for non-answers and for evaluations needing human review — never 0 for a non-answer. */
+  weight: number
+  label: AnswerLabel
+  /** 0–4, or null for non-answers and items needing a human. Never 0 for a non-answer. */
   score: number | null
   maxScore: number
   reasoning: string
   confidence: number | null
-  evidenceIds: string[]
-  integrityFlags: IntegrityFlag[]
+  evidence: EvidenceRef[]
+  integrityFlags: 'prompt_injection'[]
+  language: Language
+  segmentIds: string[]
+  cacheKey: string
   rubricVersion: string
   promptVersion: string
   modelId: string
-  status: 'completed' | 'non_answer' | 'needs_human_review'
+  status: 'scored' | 'non_answer' | 'excluded' | 'needs_human_review'
   createdAt: Date
 }
 
-export interface EvidenceDoc {
-  evidenceId: string
+export type Band = 'strong' | 'consider' | 'weak' | 'insufficient_evidence'
+
+export interface ReportDoc {
   tenantId: string
   interviewId: string
-  answerId: string
-  evaluationId: string
-  evidenceText: string
-  evidenceType: 'supporting' | 'gap' | 'non_answer' | 'integrity'
-  sourceReference: { answerId: string; start: number; end: number } | null
+  competencyScores: { competency: string; score: number | null; weight: number; scored: number; total: number }[]
+  /** 0–100 over scored questions, or null with no evidence. */
+  overall: number | null
+  band: Band
+  coverage: number
+  labelCounts: Record<string, number>
+  integrityFlagCount: number
+  scoringPolicyVersion: string
+  rubricVersion: string
+  promptVersion: string
+  modelId: string
+  reportHash: string
+  decisionStatus: 'pending_human_review'
   createdAt: Date
 }
 
-export type ReviewDecision = 'advance' | 'hold' | 'reject'
+// ---------------------------------------------------------------- inbox & decisions
 
-export interface ReviewItemDoc {
-  reviewItemId: string
+export type InboxKind = 'report_review' | 'withdrawal' | 'expiry' | 'continuation_limit' | 'contact_exhausted'
+
+export interface InboxItemDoc {
+  itemId: string
   tenantId: string
   interviewId: string
-  status: 'pending' | 'decided'
-  assignedReviewerId: string | null
-  decision: ReviewDecision | null
+  kind: InboxKind
+  summary: string
+  allowedDecisions: HumanDecision[]
+  deadlineAt: Date
+  status: 'pending' | 'resolved'
+  decision: HumanDecision | null
   decisionReason: string | null
-  decidedBy: string | null
-  decidedAt: Date | null
+  resolvedBy: string | null
+  resolvedAt: Date | null
+  reminderCount: number
+  lastReminderAt: Date | null
   createdAt: Date
   updatedAt: Date
 }
 
 export interface DecisionAttemptDoc {
-  decisionAttemptId: string
+  attemptId: string
   tenantId: string
   interviewId: string
-  reviewItemId: string
+  itemId: string
   idempotencyKey: string
   requestHash: string
-  requestedDecision: ReviewDecision
+  requestedDecision: HumanDecision
   requestedBy: string
   status: 'applied' | 'conflict'
   result: { httpStatus: number; body: Record<string, unknown> }
   createdAt: Date
-  completedAt: Date
 }
+
+// ---------------------------------------------------------------- reliability, billing, cost
 
 export interface BillingLedgerDoc {
   ledgerEntryId: string
@@ -207,28 +289,76 @@ export interface BillingLedgerDoc {
   createdAt: Date
 }
 
-export interface ProcessedMessageDoc {
-  messageId: string
-  tenantId: string
-  messageType: string
-  status: 'processed'
-  processedAt: Date
-  createdAt: Date
-}
+export type JobKind =
+  | 'apply_events'
+  | 'pause_timeout'
+  | 'expiry'
+  | 'contact_call'
+  | 'evaluate'
+  | 'inbox_reminder'
+  | 'resume'
+  | 'outage_check'
 
-export interface OutboxDoc {
-  eventId: string
+/** Durable job queue (transactional outbox). jobId is the deterministic effect key. */
+export interface JobDoc {
+  jobId: string
   tenantId: string
-  aggregateType: 'answer' | 'interview'
-  aggregateId: string
-  eventType: 'answer.persisted' | 'interview.completed'
+  kind: JobKind
+  interviewId: string | null
   payload: Record<string, string | number | boolean | null>
   status: 'pending' | 'processing' | 'done' | 'failed'
   attempts: number
+  runAt: Date
   lockedUntil: Date | null
   lastError: string | null
   createdAt: Date
-  processedAt: Date | null
+  doneAt: Date | null
+}
+
+/** Record of an executed external side effect. Unique effectKey ⇒ never executed twice. */
+export interface SideEffectDoc {
+  effectKey: string
+  tenantId: string
+  interviewId: string | null
+  kind: 'contact_call' | 'inbox_reminder' | 'resume' | 'notification'
+  detail: Record<string, string | number | boolean | null>
+  createdAt: Date
+}
+
+export interface ContactAttemptDoc {
+  tenantId: string
+  interviewId: string
+  attemptNo: number
+  scheduledFor: Date
+  localTime: string
+  outcome: 'answered' | 'voicemail' | 'no_answer' | null
+  createdAt: Date
+}
+
+export interface LlmCallDoc {
+  callId: string
+  tenantId: string
+  interviewId: string | null
+  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription'
+  provider: 'stub' | 'groq'
+  model: string
+  inputTokens: number
+  outputTokens: number
+  audioSeconds: number
+  costUsd: number
+  /** True when tokens/cost are estimated (stub) rather than reported by the provider. */
+  estimated: boolean
+  latencyMs: number
+  createdAt: Date
+}
+
+export interface SystemStateDoc {
+  key: 'outage'
+  status: 'open' | 'closed'
+  openedAt: Date | null
+  closedAt: Date | null
+  triggerCount: number
+  updatedAt: Date
 }
 
 export interface AuditLogDoc {

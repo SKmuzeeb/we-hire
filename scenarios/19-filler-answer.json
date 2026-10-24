@@ -1,0 +1,64 @@
+{
+  "number": 19,
+  "slug": "filler-answer",
+  "title": "Two-word filler answer (\"um, yeah\") to an open question",
+  "proves": [
+    "N4"
+  ],
+  "description": "Filler is labelled by rule and never scored as wrong.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "ask",
+      "at": 2,
+      "i": "i1",
+      "q": 1
+    },
+    {
+      "do": "say",
+      "at": 8,
+      "i": "i1",
+      "q": 1,
+      "style": "filler"
+    },
+    {
+      "do": "complete_answer",
+      "at": 10,
+      "i": "i1",
+      "q": 1
+    },
+    {
+      "do": "answer_all",
+      "at": 20,
+      "i": "i1",
+      "from": 2,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 400
+    }
+  ],
+  "expected": {
+    "i1": {
+      "labels": {
+        "1": "filler"
+      },
+      "scores": {
+        "1": null
+      },
+      "overall": 100,
+      "noNonAnswerScoredZero": true
+    }
+  }
+}

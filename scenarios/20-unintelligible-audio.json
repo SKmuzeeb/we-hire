@@ -1,0 +1,72 @@
+{
+  "number": 20,
+  "slug": "unintelligible-audio",
+  "title": "Unintelligible audio",
+  "proves": [
+    "N4"
+  ],
+  "description": "Low ASR confidence / mostly inaudible audio is labelled unintelligible and never scored as wrong.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 5,
+      "style": "good"
+    },
+    {
+      "do": "ask",
+      "at": 60,
+      "i": "i1",
+      "q": 6
+    },
+    {
+      "do": "say",
+      "at": 66,
+      "i": "i1",
+      "q": 6,
+      "style": "unintelligible",
+      "conf": 0.2
+    },
+    {
+      "do": "complete_answer",
+      "at": 68,
+      "i": "i1",
+      "q": 6
+    },
+    {
+      "do": "answer_all",
+      "at": 80,
+      "i": "i1",
+      "from": 7,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 400
+    }
+  ],
+  "expected": {
+    "i1": {
+      "labels": {
+        "6": "unintelligible"
+      },
+      "scores": {
+        "6": null
+      },
+      "noNonAnswerScoredZero": true
+    }
+  }
+}

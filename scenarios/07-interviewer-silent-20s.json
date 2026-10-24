@@ -1,0 +1,93 @@
+{
+  "number": 7,
+  "slug": "interviewer-silent-20s",
+  "title": "AI interviewer goes silent for 20 seconds",
+  "proves": [
+    "N3"
+  ],
+  "description": "Silence ≥ 20 s from OUR interviewer is a platform fault. i1 recovers and completes (one charge, for the completed interview). i2 never recovers and expires: a platform-caused failure is never charged.",
+  "interviews": [
+    {
+      "key": "i1"
+    },
+    {
+      "key": "i2",
+      "deadlineHours": 1
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i2"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 3,
+      "style": "good"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i2",
+      "from": 1,
+      "to": 2,
+      "style": "good"
+    },
+    {
+      "do": "silent",
+      "at": 40,
+      "i": "i1",
+      "seconds": 20
+    },
+    {
+      "do": "silent",
+      "at": 40,
+      "i": "i2",
+      "seconds": 25
+    },
+    {
+      "do": "start",
+      "at": 200,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 205,
+      "i": "i1",
+      "from": 4,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 7300
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "completed",
+      "interruptionCause": "platform",
+      "charges": 1
+    },
+    "i2": {
+      "status": "expired",
+      "interruptionCause": "platform",
+      "charges": 0,
+      "inbox": {
+        "expiry": 1
+      }
+    },
+    "_global": {
+      "invariants": true
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "number": 18,
+  "slug": "answer-i-dont-know",
+  "title": "\"I don’t know\"",
+  "proves": [
+    "N4"
+  ],
+  "description": "\"I don’t know\" is labelled dont_know by rule (no model call), scored null, and excluded from the denominator — the other answers still give 100.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 2,
+      "style": "good"
+    },
+    {
+      "do": "ask",
+      "at": 30,
+      "i": "i1",
+      "q": 3
+    },
+    {
+      "do": "say",
+      "at": 36,
+      "i": "i1",
+      "q": 3,
+      "style": "dont_know"
+    },
+    {
+      "do": "complete_answer",
+      "at": 38,
+      "i": "i1",
+      "q": 3
+    },
+    {
+      "do": "answer_all",
+      "at": 40,
+      "i": "i1",
+      "from": 4,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 400
+    }
+  ],
+  "expected": {
+    "i1": {
+      "labels": {
+        "3": "dont_know"
+      },
+      "scores": {
+        "3": null
+      },
+      "overall": 100,
+      "noNonAnswerScoredZero": true,
+      "status": "completed"
+    }
+  }
+}

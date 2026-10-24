@@ -1,0 +1,63 @@
+{
+  "number": 28,
+  "slug": "inbox-answer-twice-after-restart",
+  "title": "Inbox answer arrives twice after a restart",
+  "proves": [
+    "N8"
+  ],
+  "description": "The same decision (same Idempotency-Key) is delivered again after a process restart: the stored result is replayed; nothing happens twice.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 300
+    },
+    {
+      "do": "decide",
+      "at": 400,
+      "i": "i1",
+      "kind": "report_review",
+      "restartBetween": true,
+      "attempts": [
+        {
+          "reviewer": "reviewer1",
+          "key": "k1",
+          "decision": "advance"
+        },
+        {
+          "reviewer": "reviewer1",
+          "key": "k1",
+          "decision": "advance"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "i1": {
+      "decisionStatuses": [
+        200,
+        200
+      ],
+      "decisionsApplied": 1,
+      "status": "decided",
+      "decision": "advance"
+    }
+  }
+}

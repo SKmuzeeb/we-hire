@@ -1,210 +1,241 @@
 import type { AppContext, Principal } from '../app/context.ts'
-import { badRequest, conflict, notFound } from '../app/errors.ts'
-import { requireInterviewAccess, requireUser } from '../auth/devAuth.ts'
-import { isDuplicateKeyError, withTransaction } from '../db/collections.ts'
-import type { InterviewDoc, InterviewStatus } from '../db/types.ts'
-import { chargeIdempotencyKey, isBillable } from '../domain/billing.ts'
-import { newId } from '../domain/ids.ts'
-import { sourcesFor } from '../domain/interviewState.ts'
-import { QUESTION_PROMPT_VERSION, RUBRIC_VERSION } from '../llm/types.ts'
+import { conflict, notFound } from '../app/errors.ts'
+import { issueDevToken, requireInterviewAccess, requireUser } from '../auth/devAuth.ts'
+import { isDuplicateKeyError } from '../db/collections.ts'
+import type { CandidateDoc, Channel, ConfiguredQuestion, InterviewDoc, InterviewStatus } from '../db/types.ts'
+import { newId, normalizeEmail } from '../domain/ids.ts'
+import { StubProvider } from '../llm/StubProvider.ts'
+import { PLAN_PROMPT_VERSION, planSchema, RUBRIC_VERSION, type PlanQuestion } from '../llm/types.ts'
 import { audit } from './audit.ts'
+import { interviewCost, recordLlmCall } from './costs.ts'
 
 const hide = { projection: { _id: 0 } } as const
 
-export async function loadInterview(ctx: AppContext, tenantId: string, interviewId: string): Promise<InterviewDoc> {
-  const doc = await ctx.cols.interviews.findOne({ tenantId, interviewId }, hide)
-  if (!doc) throw notFound('Interview')
-  return doc
+export interface CreateInterviewInput {
+  candidate: { name: string; email: string }
+  jobDescriptionId: string
+  channel: Channel
+  timezone: string
+  plannedDurationMin: number
+  deadlineHours: number
+  questionCount: number
+  /** Explicit configured questions (simulator/question bank). Otherwise generated from the JD. */
+  questions?: PlanQuestion[]
 }
 
-export async function createInterview(
-  ctx: AppContext,
-  p: Principal,
-  correlationId: string,
-  input: { candidateId: string; jobDescriptionId: string; maxQuestions?: number },
-): Promise<InterviewDoc> {
-  requireUser(p, ['admin', 'recruiter'])
-  // Both references must exist IN THIS TENANT. A foreign id simply reads as "not found".
-  const [candidate, jd] = await Promise.all([
-    ctx.cols.candidates.findOne({ tenantId: p.tenantId, candidateId: input.candidateId }, { projection: { _id: 0, candidateId: 1 } }),
-    ctx.cols.jobDescriptions.findOne({ tenantId: p.tenantId, jobDescriptionId: input.jobDescriptionId }, hide),
-  ])
-  if (!candidate) throw notFound('Candidate')
-  if (!jd) throw notFound('Job description')
-  const competencies = [...new Set(jd.requiredSkills.map((s) => s.trim()).filter(Boolean))].slice(0, 8)
-  if (competencies.length === 0) throw badRequest('The job description has no required skills to interview on')
+/**
+ * Generate the configured question plan from the JD. The plan is fixed when
+ * the interview is scheduled; the interviewer may phrase questions naturally
+ * but only these question ids are ever asked or scored.
+ */
+async function buildPlan(ctx: AppContext, tenantId: string, interviewId: string, jd: { title: string; description: string; requiredSkills: string[]; seniority: 'junior' | 'mid' | 'senior' | 'staff' }, count: number) {
+  const skills = new Set(jd.requiredSkills.map((s) => s.toLowerCase()))
+  try {
+    const r = await ctx.llm.generatePlan({ jd, count })
+    await recordLlmCall(ctx, { tenantId, interviewId, purpose: 'question_plan', pricedModel: ctx.llm.chatModel }, r)
+    const parsed = planSchema.safeParse(r.value)
+    if (parsed.success && parsed.data.questions.length === count && parsed.data.questions.every((q) => skills.has(q.competency.toLowerCase()))) {
+      return { questions: parsed.data.questions, source: { provider: ctx.llm.id, modelId: r.modelId, promptVersion: PLAN_PROMPT_VERSION } }
+    }
+  } catch {
+    /* fall through to the deterministic plan */
+  }
+  const r = await new StubProvider().generatePlan({ jd, count })
+  return { questions: planSchema.parse(r.value).questions, source: { provider: 'fallback', modelId: r.modelId, promptVersion: PLAN_PROMPT_VERSION } }
+}
 
+export async function createInterview(ctx: AppContext, p: Principal, correlationId: string, input: CreateInterviewInput) {
+  requireUser(p, ['admin', 'recruiter'])
+  const jd = await ctx.cols.jobDescriptions.findOne({ tenantId: p.tenantId, jobDescriptionId: input.jobDescriptionId }, hide)
+  if (!jd) throw notFound('Job description')
   const now = ctx.now()
+  const emailNormalized = normalizeEmail(input.candidate.email)
+  let candidate: CandidateDoc | null = await ctx.cols.candidates.findOne({ tenantId: p.tenantId, emailNormalized }, hide)
+  if (!candidate) {
+    const fresh: CandidateDoc = { candidateId: newId('cand'), tenantId: p.tenantId, name: input.candidate.name, email: input.candidate.email, emailNormalized, doNotContact: false, createdAt: now, updatedAt: now }
+    try {
+      await ctx.cols.candidates.insertOne({ ...fresh })
+      candidate = fresh
+    } catch (err) {
+      if (!isDuplicateKeyError(err)) throw err
+      candidate = await ctx.cols.candidates.findOne({ tenantId: p.tenantId, emailNormalized }, hide)
+    }
+  }
+  if (!candidate) throw conflict('Candidate could not be created')
+
+  const interviewId = newId('int')
+  const plan = input.questions
+    ? { questions: input.questions, source: { provider: 'question_bank', modelId: 'configured', promptVersion: PLAN_PROMPT_VERSION } }
+    : await buildPlan(ctx, p.tenantId, interviewId, jd, input.questionCount)
+  const questions: ConfiguredQuestion[] = plan.questions.map((q, i) => ({
+    questionId: `${interviewId}_q${i + 1}`,
+    ordinal: i + 1,
+    competency: q.competency,
+    weight: q.weight,
+    answerType: q.answerType,
+    text: q.text,
+    keyPoints: q.keyPoints,
+    expectedSeconds: q.answerType === 'closed' ? 60 : Math.round((input.plannedDurationMin * 60) / plan.questions.length),
+  }))
   const doc: InterviewDoc = {
-    interviewId: newId('int'),
+    interviewId,
     tenantId: p.tenantId,
-    candidateId: input.candidateId,
-    jobDescriptionId: input.jobDescriptionId,
+    candidateId: candidate.candidateId,
+    jobDescriptionId: jd.jobDescriptionId,
+    title: jd.title,
+    channel: input.channel,
+    timezone: input.timezone,
+    plannedDurationS: input.plannedDurationMin * 60,
+    deadlineAt: new Date(now.getTime() + input.deadlineHours * 3_600_000),
     status: 'scheduled',
-    currentStage: 'not_started',
+    questions,
+    progress: questions.map((q) => ({ questionId: q.questionId, status: 'not_asked', attempts: 0, audioCompleted: false, followUps: 0, answeredAt: null })),
     currentQuestionId: null,
-    questionCount: 0,
-    answerCount: 0,
-    interviewPlan: { competencies, maxQuestions: input.maxQuestions ?? 6, seniority: jd.seniority },
-    promptVersion: QUESTION_PROMPT_VERSION,
+    questionPlanSource: plan.source,
     rubricVersion: RUBRIC_VERSION,
+    lastAppliedSeq: 0,
     stateVersion: 0,
     startedAt: null,
-    completedAt: null,
-    endReason: null,
+    lastActiveAt: null,
+    timeUsedS: 0,
+    droppedAt: null,
+    dropReason: null,
+    interruptedAt: null,
+    interruptionCause: null,
+    interruptionCount: 0,
+    continuationCount: 0,
+    continuationAllowance: 0,
+    platformFaultCount: 0,
+    unconfiguredQuestionCount: 0,
+    outageAffected: false,
+    contactAttempts: 0,
+    outcome: null,
+    finalisedAt: null,
+    billable: null,
+    evaluationStatus: 'not_started',
+    decision: null,
+    decidedBy: null,
+    decidedAt: null,
+    createdBy: p.kind === 'user' ? p.userId : 'system',
     createdAt: now,
     updatedAt: now,
   }
   await ctx.cols.interviews.insertOne({ ...doc })
-  await audit(ctx, p, correlationId, { action: 'interview.created', resourceType: 'interview', resourceId: doc.interviewId, interviewId: doc.interviewId })
-  return doc
+  await audit(ctx, p, correlationId, { action: 'interview.scheduled', resourceType: 'interview', resourceId: interviewId, interviewId, metadata: { channel: input.channel, questions: questions.length, planSource: plan.source.provider } })
+  return { interview: doc, candidateLink: candidateLink(ctx, doc) }
 }
 
-export async function getInterview(ctx: AppContext, p: Principal, interviewId: string) {
-  requireInterviewAccess(p, interviewId, ['admin', 'recruiter', 'reviewer'])
-  return loadInterview(ctx, p.tenantId, interviewId)
+export function candidateLink(ctx: AppContext, iv: Pick<InterviewDoc, 'tenantId' | 'interviewId' | 'candidateId' | 'deadlineAt'>) {
+  const ttl = Math.max(3600, Math.round((iv.deadlineAt.getTime() - Date.now()) / 1000) + 7 * 86_400)
+  const token = issueDevToken(ctx.config.DEV_AUTH_SECRET, { kind: 'candidate', sub: iv.candidateId, tid: iv.tenantId, iid: iv.interviewId }, ttl)
+  return { url: `${ctx.config.FRONTEND_URL}/interview/${iv.interviewId}#token=${token}`, token }
 }
 
-export type NextAction = 'start' | 'generate_question' | 'answer_question' | 'complete' | 'none'
+export async function issueCandidateLink(ctx: AppContext, p: Principal, interviewId: string) {
+  requireUser(p, ['admin', 'recruiter'])
+  const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, hide)
+  if (!iv) throw notFound('Interview')
+  return candidateLink(ctx, iv)
+}
 
-/**
- * Reconstruct progress purely from persisted documents. This is what a client
- * calls after any crash/reload — no process memory is involved.
- */
-export async function getProgress(ctx: AppContext, p: Principal, interviewId: string) {
-  const interview = await getInterview(ctx, p, interviewId)
-  const filter = { tenantId: p.tenantId, interviewId }
-  const [questions, answers] = await Promise.all([
-    ctx.cols.questions.find(filter, hide).sort({ sequenceNumber: 1 }).toArray(),
-    ctx.cols.answers.find(filter, { projection: { _id: 0, answerId: 1, questionId: 1, sequenceNumber: 1, answerStatus: 1, processingStatus: 1, persistedAt: 1 } }).sort({ sequenceNumber: 1 }).toArray(),
+export async function listInterviews(ctx: AppContext, p: Principal, q: { status?: InterviewStatus; search?: string; page: number; pageSize: number }) {
+  requireUser(p, ['admin', 'recruiter', 'reviewer'])
+  const filter: Record<string, unknown> = { tenantId: p.tenantId }
+  if (q.status) filter.status = q.status
+  if (q.search) {
+    const rx = new RegExp(q.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+    const cands = await ctx.cols.candidates.find({ tenantId: p.tenantId, name: rx }, { projection: { candidateId: 1 } }).limit(200).toArray()
+    filter.$or = [{ interviewId: rx }, { title: rx }, { candidateId: { $in: cands.map((c) => c.candidateId) } }]
+  }
+  const [total, rows] = await Promise.all([
+    ctx.cols.interviews.countDocuments(filter),
+    ctx.cols.interviews
+      .find(filter, { projection: { _id: 0, questions: 0 } })
+      .sort({ updatedAt: -1 })
+      .skip((q.page - 1) * q.pageSize)
+      .limit(q.pageSize)
+      .toArray(),
   ])
-  const answered = new Set(answers.map((a) => a.questionId))
-  const currentQuestion = questions.find((q) => q.questionId === interview.currentQuestionId && !answered.has(q.questionId)) ?? null
-  let nextAction: NextAction = 'none'
-  if (interview.status === 'scheduled') nextAction = 'start'
-  else if (interview.status === 'in_progress') {
-    if (currentQuestion) nextAction = 'answer_question'
-    else if (interview.questionCount < interview.interviewPlan.maxQuestions) nextAction = 'generate_question'
-    else nextAction = 'complete'
+  const cands = await ctx.cols.candidates.find({ tenantId: p.tenantId, candidateId: { $in: rows.map((r) => r.candidateId) } }, { projection: { _id: 0, candidateId: 1, name: 1 } }).toArray()
+  const names = new Map(cands.map((c) => [c.candidateId, c.name]))
+  return {
+    total,
+    page: q.page,
+    pageSize: q.pageSize,
+    items: rows.map((r) => ({
+      interviewId: r.interviewId,
+      candidateId: r.candidateId,
+      candidateName: names.get(r.candidateId) ?? r.candidateId,
+      title: r.title,
+      channel: r.channel,
+      status: r.status,
+      outcome: r.outcome,
+      evaluationStatus: r.evaluationStatus,
+      answered: r.progress.filter((x) => x.status === 'answered').length,
+      total: r.progress.length,
+      interruptionCount: r.interruptionCount,
+      billable: r.billable,
+      decision: r.decision,
+      updatedAt: r.updatedAt,
+    })),
   }
-  return { interview, questions, answers, currentQuestion, nextAction }
 }
 
-/** Conditional status change. Returns the updated doc, or the unchanged doc when already in `to` (idempotent retry). */
-async function transition(ctx: AppContext, p: Principal, correlationId: string, interviewId: string, to: InterviewStatus, extra: Partial<InterviewDoc> = {}) {
-  const now = ctx.now()
-  const updated = await ctx.cols.interviews.findOneAndUpdate(
-    { tenantId: p.tenantId, interviewId, status: { $in: sourcesFor(to) } },
-    { $set: { status: to, updatedAt: now, ...extra }, $inc: { stateVersion: 1 } },
-    { returnDocument: 'after', projection: { _id: 0 } },
-  )
-  if (updated) {
-    await audit(ctx, p, correlationId, { action: `interview.${to}`, resourceType: 'interview', resourceId: interviewId, interviewId, metadata: { stateVersion: updated.stateVersion } })
-    return updated
+export async function interviewDetail(ctx: AppContext, p: Principal, interviewId: string) {
+  requireUser(p, ['admin', 'recruiter', 'reviewer'])
+  const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, hide)
+  if (!iv) throw notFound('Interview')
+  const f = { tenantId: p.tenantId, interviewId }
+  const [candidate, segments, events, charge, inbox, contacts, cost, report] = await Promise.all([
+    ctx.cols.candidates.findOne({ tenantId: p.tenantId, candidateId: iv.candidateId }, { projection: { _id: 0, name: 1, email: 1, doNotContact: 1 } }),
+    ctx.cols.segments.find(f, hide).sort({ seq: 1 }).toArray(),
+    ctx.cols.events.find(f, { projection: { _id: 0, payload: 0, payloadHash: 0 } }).sort({ seq: 1, receivedAt: 1 }).limit(500).toArray(),
+    ctx.cols.billingLedger.findOne(f, hide),
+    ctx.cols.inbox.find(f, hide).toArray(),
+    ctx.cols.contactAttempts.find(f, hide).sort({ attemptNo: 1 }).toArray(),
+    interviewCost(ctx, p.tenantId, interviewId),
+    ctx.cols.reports.findOne(f, { projection: { _id: 0, band: 1, overall: 1, coverage: 1 } }),
+  ])
+  return { interview: iv, candidate, segments, events, charge, inbox, contacts, cost, report, remainingS: Math.max(0, iv.plannedDurationS - iv.timeUsedS) }
+}
+
+/** What the candidate's browser needs to resume: configured questions, progress and the last seq it sent. */
+export async function candidateSession(ctx: AppContext, p: Principal, interviewId: string) {
+  requireInterviewAccess(p, interviewId)
+  const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, hide)
+  if (!iv) throw notFound('Interview')
+  const [last, partials] = await Promise.all([
+    ctx.cols.events.find({ tenantId: p.tenantId, interviewId }, { projection: { seq: 1 } }).sort({ seq: -1 }).limit(1).toArray(),
+    ctx.cols.segments.find({ tenantId: p.tenantId, interviewId, excludedReason: null }, { projection: { _id: 0, questionId: 1, transcript: 1, seq: 1 } }).sort({ seq: 1 }).toArray(),
+  ])
+  const answered = new Set(iv.progress.filter((x) => x.status === 'answered').map((x) => x.questionId))
+  const drafts: Record<string, string> = {}
+  for (const s of partials) if (!answered.has(s.questionId)) drafts[s.questionId] = `${drafts[s.questionId] ?? ''} ${s.transcript}`.trim()
+  return {
+    interviewId: iv.interviewId,
+    title: iv.title,
+    channel: iv.channel,
+    status: iv.status,
+    deadlineAt: iv.deadlineAt,
+    remainingS: Math.max(0, iv.plannedDurationS - iv.timeUsedS),
+    lastSeq: last[0]?.seq ?? 0,
+    questions: iv.questions.map((q) => ({ questionId: q.questionId, ordinal: q.ordinal, competency: q.competency, answerType: q.answerType, text: q.text, expectedSeconds: q.expectedSeconds })),
+    progress: iv.progress.map((x) => ({ questionId: x.questionId, status: x.status })),
+    currentQuestionId: iv.currentQuestionId,
+    drafts,
+    finalised: iv.outcome !== null,
   }
-  const current = await loadInterview(ctx, p.tenantId, interviewId)
-  if (current.status === to) return current
-  throw conflict(`Interview cannot move from ${current.status} to ${to}`, { status: current.status })
 }
 
-export async function startInterview(ctx: AppContext, p: Principal, correlationId: string, interviewId: string) {
-  requireInterviewAccess(p, interviewId)
-  const current = await loadInterview(ctx, p.tenantId, interviewId)
-  if (current.status === 'interrupted') return transition(ctx, p, correlationId, interviewId, 'in_progress')
-  return transition(ctx, p, correlationId, interviewId, 'in_progress', current.startedAt ? {} : { startedAt: ctx.now(), currentStage: 'awaiting_question' })
-}
-
-export async function interruptInterview(ctx: AppContext, p: Principal, correlationId: string, interviewId: string) {
-  requireInterviewAccess(p, interviewId)
-  return transition(ctx, p, correlationId, interviewId, 'interrupted')
-}
-
-/** Mark a platform failure (staff/system only). Never creates a charge. */
 export async function markPlatformFailure(ctx: AppContext, p: Principal, correlationId: string, interviewId: string, reason: string) {
   requireUser(p, ['admin'])
-  return transition(ctx, p, correlationId, interviewId, 'platform_failed', { endReason: `platform_failure: ${reason}`, currentStage: 'finished' })
-}
-
-/**
- * Complete an interview. In ONE transaction: status → completed, exactly one
- * billing ledger entry, one review-inbox item, one outbox event, audit.
- * Unique indexes make every part safe under retries and concurrency.
- */
-export async function completeInterview(ctx: AppContext, p: Principal, correlationId: string, interviewId: string) {
-  requireInterviewAccess(p, interviewId)
-  const current = await loadInterview(ctx, p.tenantId, interviewId)
-  if (current.status === 'completed' || current.status === 'decided') return { interview: current, alreadyCompleted: true }
-  if (current.status !== 'in_progress') throw conflict(`Interview cannot be completed from ${current.status}`, { status: current.status })
-  if (current.currentStage === 'awaiting_answer') throw conflict('The current question has not been answered yet')
-  if (current.answerCount < 1) throw conflict('An interview needs at least one persisted answer to complete')
-
-  const result = await withTransaction(ctx.database.client, async (session) => {
-    const now = ctx.now()
-    const updated = await ctx.cols.interviews.findOneAndUpdate(
-      { tenantId: p.tenantId, interviewId, status: 'in_progress', stateVersion: current.stateVersion },
-      { $set: { status: 'completed', currentStage: 'finished', completedAt: now, endReason: 'completed', updatedAt: now }, $inc: { stateVersion: 1 } },
-      { returnDocument: 'after', projection: { _id: 0 }, session },
-    )
-    if (!updated) return null // concurrent change; resolved below
-    if (isBillable(updated.status)) {
-      await ctx.cols.billingLedger.insertOne(
-        {
-          ledgerEntryId: newId('led'),
-          tenantId: p.tenantId,
-          interviewId,
-          idempotencyKey: chargeIdempotencyKey(interviewId),
-          entryType: 'interview_charge',
-          amount: ctx.config.BILLING_UNIT_AMOUNT,
-          currency: ctx.config.BILLING_CURRENCY,
-          status: 'recorded',
-          createdAt: now,
-        },
-        { session },
-      )
-    }
-    await ctx.cols.reviewInbox.insertOne(
-      {
-        reviewItemId: newId('rev'),
-        tenantId: p.tenantId,
-        interviewId,
-        status: 'pending',
-        assignedReviewerId: null,
-        decision: null,
-        decisionReason: null,
-        decidedBy: null,
-        decidedAt: null,
-        createdAt: now,
-        updatedAt: now,
-      },
-      { session },
-    )
-    await ctx.cols.outbox.insertOne(
-      {
-        eventId: newId('evt'),
-        tenantId: p.tenantId,
-        aggregateType: 'interview',
-        aggregateId: interviewId,
-        eventType: 'interview.completed',
-        payload: { interviewId },
-        status: 'pending',
-        attempts: 0,
-        lockedUntil: null,
-        lastError: null,
-        createdAt: now,
-        processedAt: null,
-      },
-      { session },
-    )
-    await audit(ctx, p, correlationId, { action: 'interview.completed', resourceType: 'interview', resourceId: interviewId, interviewId, metadata: { billed: true } }, session)
-    return updated
-  }).catch((err) => {
-    // A duplicate charge/review item means another completion already committed — the transaction was rolled back.
-    if (isDuplicateKeyError(err)) return null
-    throw err
-  })
-
-  if (result) return { interview: result, alreadyCompleted: false }
-  const after = await loadInterview(ctx, p.tenantId, interviewId)
-  if (after.status === 'completed' || after.status === 'decided') return { interview: after, alreadyCompleted: true }
-  throw conflict('Interview changed concurrently; reload and retry', { status: after.status })
+  const now = ctx.now()
+  const r = await ctx.cols.interviews.findOneAndUpdate(
+    { tenantId: p.tenantId, interviewId, status: { $in: ['scheduled', 'in_progress', 'paused', 'interrupted'] } },
+    { $set: { status: 'platform_failed', outcome: 'platform_failed', billable: false, finalisedAt: now, updatedAt: now }, $inc: { stateVersion: 1 } },
+    { returnDocument: 'after', projection: { _id: 0 } },
+  )
+  if (!r) throw conflict('Interview is already finalised')
+  await audit(ctx, p, correlationId, { action: 'interview.platform_failed', resourceType: 'interview', resourceId: interviewId, interviewId, metadata: { reason } })
+  return r
 }

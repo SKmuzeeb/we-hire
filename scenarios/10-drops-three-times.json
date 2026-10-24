@@ -1,0 +1,183 @@
+{
+  "number": 10,
+  "slug": "drops-three-times",
+  "title": "Same candidate drops three times",
+  "proves": [
+    "N2",
+    "N3"
+  ],
+  "description": "i1 drops 3 times and continues each time; no question is asked twice; one charge. i2 drops a 4th time: the continuation limit (3) sends it to a human instead of continuing.",
+  "interviews": [
+    {
+      "key": "i1"
+    },
+    {
+      "key": "i2"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 2,
+      "style": "good"
+    },
+    {
+      "do": "drop",
+      "at": 25,
+      "i": "i1",
+      "reason": "device_off"
+    },
+    {
+      "do": "start",
+      "at": 100,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 105,
+      "i": "i1",
+      "from": 3,
+      "to": 4,
+      "style": "good"
+    },
+    {
+      "do": "drop",
+      "at": 130,
+      "i": "i1",
+      "reason": "device_off"
+    },
+    {
+      "do": "start",
+      "at": 200,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 205,
+      "i": "i1",
+      "from": 5,
+      "to": 6,
+      "style": "good"
+    },
+    {
+      "do": "drop",
+      "at": 230,
+      "i": "i1",
+      "reason": "device_off"
+    },
+    {
+      "do": "start",
+      "at": 300,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 305,
+      "i": "i1",
+      "from": 7,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i2"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i2",
+      "from": 1,
+      "to": 1,
+      "style": "good"
+    },
+    {
+      "do": "drop",
+      "at": 20,
+      "i": "i2",
+      "reason": "device_off"
+    },
+    {
+      "do": "start",
+      "at": 50,
+      "i": "i2"
+    },
+    {
+      "do": "drop",
+      "at": 60,
+      "i": "i2",
+      "reason": "device_off"
+    },
+    {
+      "do": "start",
+      "at": 90,
+      "i": "i2"
+    },
+    {
+      "do": "drop",
+      "at": 100,
+      "i": "i2",
+      "reason": "device_off"
+    },
+    {
+      "do": "start",
+      "at": 130,
+      "i": "i2"
+    },
+    {
+      "do": "drop",
+      "at": 140,
+      "i": "i2",
+      "reason": "device_off"
+    },
+    {
+      "do": "start",
+      "at": 170,
+      "i": "i2"
+    },
+    {
+      "do": "advance",
+      "at": 600
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "completed",
+      "interruptionCount": 3,
+      "continuationCount": 3,
+      "answered": 8,
+      "segments": 8,
+      "charges": 1,
+      "attempts": {
+        "1": 1,
+        "2": 1,
+        "3": 1,
+        "4": 1,
+        "5": 1,
+        "6": 1,
+        "7": 1,
+        "8": 1
+      }
+    },
+    "i2": {
+      "status": "interrupted",
+      "interruptionCount": 4,
+      "continuationCount": 3,
+      "charges": 0,
+      "inbox": {
+        "continuation_limit": 1
+      }
+    },
+    "_global": {
+      "invariants": true
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "number": 9,
+  "slug": "candidate-says-stop",
+  "title": "Candidate says \"I want to stop\"",
+  "proves": [
+    "N1",
+    "N7"
+  ],
+  "description": "Withdrawal finalises the interview with every answer kept. It is NOT a rejection: a human decides via the Inbox. Not charged.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 3,
+      "style": "good"
+    },
+    {
+      "do": "stop",
+      "at": 40,
+      "i": "i1"
+    },
+    {
+      "do": "advance",
+      "at": 200
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "withdrawn",
+      "answered": 3,
+      "segments": 3,
+      "charges": 0,
+      "inbox": {
+        "withdrawal": 1
+      },
+      "decision": null,
+      "evaluations": 8
+    },
+    "_global": {
+      "invariants": true
+    }
+  }
+}

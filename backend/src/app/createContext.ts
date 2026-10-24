@@ -13,18 +13,13 @@ export function createLLM(cfg: AppConfig): LLMProvider {
       baseUrl: cfg.GROQ_BASE_URL,
       chatModel: cfg.GROQ_CHAT_MODEL,
       evalModel: cfg.GROQ_EVAL_MODEL,
+      sttModel: cfg.GROQ_STT_MODEL,
       timeoutMs: cfg.LLM_TIMEOUT_MS,
     })
   }
-  return new StubProvider()
+  return new StubProvider(cfg.GROQ_CHAT_MODEL, cfg.GROQ_EVAL_MODEL)
 }
 
 export function createContext(cfg: AppConfig, database: Database, llm: LLMProvider = createLLM(cfg)): AppContext {
-  return {
-    config: cfg,
-    database,
-    cols: getCollections(database.db),
-    llm,
-    now: () => new Date(),
-  }
+  return { config: cfg, database, cols: getCollections(database.db), llm, now: () => new Date() }
 }

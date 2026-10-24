@@ -1,90 +1,185 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { AppContext, Principal } from '../app/context.ts'
+import { AppError, notFound } from '../app/errors.ts'
 import { requireUser } from '../auth/devAuth.ts'
-import { listAnswers, submitAnswer } from '../services/answers.ts'
+import { checkDatabase } from '../db/setup.ts'
+import { interviewerTurn, transcribe } from '../services/ai.ts'
 import { listAudit } from '../services/audit.ts'
-import { createCandidate, createJobDescription, getJobDescription } from '../services/catalog.ts'
-import { listEvaluations } from '../services/evaluation.ts'
-import { completeInterview, createInterview, getInterview, getProgress, interruptInterview, markPlatformFailure, startInterview } from '../services/interviews.ts'
-import { generateNextQuestion, listQuestions } from '../services/questions.ts'
-import { getReviewItem, listReviewItems, recordDecision } from '../services/review.ts'
+import { createJobDescription, getJobDescription, listJobDescriptions } from '../services/catalog.ts'
+import { interviewCost, tenantCosts } from '../services/costs.ts'
+import { dashboard } from '../services/dashboard.ts'
+import { getReport, listReports, rescoreInterview } from '../services/evaluation.ts'
+import { decide, getInboxItem, listInbox } from '../services/inbox.ts'
+import { candidateSession, createInterview, interviewDetail, issueCandidateLink, listInterviews, markPlatformFailure } from '../services/interviews.ts'
+import { checkInvariants } from '../services/invariants.ts'
+import { isOutageOpen } from '../services/outage.ts'
+import { ingestEvents } from '../services/pipeline.ts'
+import { loadScenarios } from '../simulator/catalog.ts'
+import { runScenario } from '../simulator/runner.ts'
 import {
-  createCandidateBody,
   createInterviewBody,
   createJobDescriptionBody,
   decisionBody,
+  eventsBody,
   idempotencyKeyHeader,
   idSchema,
   parse,
   platformFailureBody,
-  submitAnswerBody,
+  turnBody,
 } from './validation.ts'
 
 const principal = (req: FastifyRequest): Principal => req.principal!
 const param = (req: FastifyRequest, name: string) => parse(idSchema, (req.params as Record<string, unknown>)[name], `path parameter "${name}"`)
+const candidateOnly = (p: Principal) => {
+  if (p.kind !== 'candidate') throw new AppError(403, 'forbidden', 'Candidate token required')
+  return p
+}
 
 export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
-  app.get('/me', async (req) => principal(req))
-
-  // Job descriptions & candidates
-  app.post('/job-descriptions', async (req, reply) => {
-    const jd = await createJobDescription(ctx, principal(req), req.correlationId, parse(createJobDescriptionBody, req.body))
-    return reply.status(201).send(jd)
-  })
-  app.get('/job-descriptions/:jobDescriptionId', async (req) => getJobDescription(ctx, principal(req), param(req, 'jobDescriptionId')))
-  app.post('/candidates', async (req, reply) => {
-    const c = await createCandidate(ctx, principal(req), req.correlationId, parse(createCandidateBody, req.body))
-    return reply.status(201).send({ candidateId: c.candidateId, createdAt: c.createdAt })
+  app.get('/me', async (req) => {
+    const p = principal(req)
+    if (p.kind !== 'user') return p
+    const [user, tenant] = await Promise.all([
+      ctx.cols.users.findOne({ userId: p.userId }, { projection: { _id: 0, displayName: 1, email: 1, role: 1 } }),
+      ctx.cols.tenants.findOne({ tenantId: p.tenantId }, { projection: { _id: 0, name: 1 } }),
+    ])
+    return { ...p, displayName: user?.displayName, email: user?.email, tenantName: tenant?.name }
   })
 
-  // Interviews
-  app.post('/interviews', async (req, reply) => reply.status(201).send(await createInterview(ctx, principal(req), req.correlationId, parse(createInterviewBody, req.body))))
-  app.get('/interviews/:interviewId', async (req) => getInterview(ctx, principal(req), param(req, 'interviewId')))
-  app.get('/interviews/:interviewId/progress', async (req) => getProgress(ctx, principal(req), param(req, 'interviewId')))
-  app.post('/interviews/:interviewId/start', async (req) => startInterview(ctx, principal(req), req.correlationId, param(req, 'interviewId')))
-  app.post('/interviews/:interviewId/interrupt', async (req) => interruptInterview(ctx, principal(req), req.correlationId, param(req, 'interviewId')))
-  app.post('/interviews/:interviewId/complete', async (req, reply) => {
-    const r = await completeInterview(ctx, principal(req), req.correlationId, param(req, 'interviewId'))
-    return reply.status(r.alreadyCompleted ? 200 : 201).send(r)
-  })
-  app.post('/interviews/:interviewId/platform-failure', async (req) =>
-    markPlatformFailure(ctx, principal(req), req.correlationId, param(req, 'interviewId'), parse(platformFailureBody, req.body).reason),
-  )
+  // ---- Job descriptions
+  app.get('/job-descriptions', async (req) => listJobDescriptions(ctx, principal(req)))
+  app.post('/job-descriptions', async (req, reply) => reply.status(201).send(await createJobDescription(ctx, principal(req), req.correlationId, parse(createJobDescriptionBody, req.body))))
+  app.get('/job-descriptions/:id', async (req) => getJobDescription(ctx, principal(req), param(req, 'id')))
 
-  // Questions & answers
-  app.post('/interviews/:interviewId/questions/next', async (req, reply) => {
-    const r = await generateNextQuestion(ctx, principal(req), req.correlationId, param(req, 'interviewId'))
-    return reply.status(r.done || r.reused ? 200 : 201).send(r)
+  // ---- Interviews (recruiter side)
+  app.post('/interviews', async (req, reply) => {
+    const r = await createInterview(ctx, principal(req), req.correlationId, parse(createInterviewBody, req.body))
+    return reply.status(201).send({ interview: r.interview, candidateLink: r.candidateLink.url })
   })
-  app.get('/interviews/:interviewId/questions', async (req) => listQuestions(ctx, principal(req), param(req, 'interviewId')))
-  app.post('/interviews/:interviewId/answers', async (req, reply) => {
-    const r = await submitAnswer(ctx, principal(req), req.correlationId, param(req, 'interviewId'), parse(submitAnswerBody, req.body))
-    // 201 only after the transaction committed; 200 for an identical retry.
-    return reply.status(r.outcome === 'persisted' ? 201 : 200).send({ status: r.outcome, answer: { ...r.answer, transcript: undefined } })
+  app.get('/interviews', async (req) => {
+    const q = parse(
+      z.object({ status: z.enum(['scheduled', 'in_progress', 'paused', 'interrupted', 'completed', 'withdrawn', 'expired', 'platform_failed', 'decided']).optional(), q: z.string().max(100).optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) }).strict(),
+      req.query,
+      'query',
+    )
+    return listInterviews(ctx, principal(req), { status: q.status, search: q.q, page: q.page, pageSize: q.pageSize })
   })
-  app.get('/interviews/:interviewId/answers', async (req) => listAnswers(ctx, principal(req), param(req, 'interviewId')))
-  app.get('/interviews/:interviewId/evaluations', async (req) => listEvaluations(ctx, principal(req), param(req, 'interviewId')))
+  app.get('/interviews/:id', async (req) => interviewDetail(ctx, principal(req), param(req, 'id')))
+  app.post('/interviews/:id/candidate-link', async (req) => ({ url: (await issueCandidateLink(ctx, principal(req), param(req, 'id'))).url }))
+  app.post('/interviews/:id/platform-failure', async (req) => markPlatformFailure(ctx, principal(req), req.correlationId, param(req, 'id'), parse(platformFailureBody, req.body).reason))
+  app.get('/interviews/:id/cost', async (req) => {
+    const p = principal(req)
+    requireUser(p, ['admin', 'recruiter', 'reviewer'])
+    if (!(await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId: param(req, 'id') }))) throw notFound('Interview')
+    return interviewCost(ctx, p.tenantId, param(req, 'id'))
+  })
 
-  // Review inbox (human decisions)
-  app.get('/review-inbox', async (req) => {
-    const { status } = parse(z.object({ status: z.enum(['pending', 'decided']).optional() }).strict(), req.query, 'query')
-    return listReviewItems(ctx, principal(req), status)
+  // ---- Events (vendor webhooks, simulator, candidate client). Store first, apply after.
+  app.post('/events', async (req, reply) => {
+    const p = principal(req)
+    if (p.kind === 'user') requireUser(p, ['admin'])
+    const body = parse(eventsBody, req.body)
+    const raw = 'events' in body && Array.isArray(body.events) ? body.events : [body]
+    const results = await ingestEvents(ctx, p, raw, { applyInline: true })
+    return reply.status(202).send({ results })
   })
-  app.get('/review-inbox/:reviewItemId', async (req) => getReviewItem(ctx, principal(req), param(req, 'reviewItemId')))
-  app.post('/review-inbox/:reviewItemId/decision', async (req, reply) => {
+
+  // ---- Candidate
+  app.get('/candidate/session', async (req) => {
+    const p = candidateOnly(principal(req))
+    return candidateSession(ctx, p, p.interviewId)
+  })
+  app.post('/candidate/turn', async (req) => {
+    const p = candidateOnly(principal(req))
+    return interviewerTurn(ctx, p, p.interviewId, parse(turnBody, req.body))
+  })
+  app.post('/candidate/transcribe', { bodyLimit: 10 * 1024 * 1024 }, async (req) => {
+    const p = candidateOnly(principal(req))
+    const { language } = parse(z.object({ language: z.enum(['en', 'hi', 'te']).default('en') }).strict(), req.query, 'query')
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new AppError(400, 'bad_request', 'Expected a non-empty audio/* body')
+    return transcribe(ctx, p, p.interviewId, req.body, String(req.headers['content-type'] ?? 'audio/webm').split(';')[0]!, language)
+  })
+
+  // ---- Reports
+  app.get('/reports', async (req) => listReports(ctx, principal(req)))
+  app.get('/reports/:id', async (req) => getReport(ctx, principal(req), param(req, 'id')))
+  app.post('/reports/:id/rescore', async (req) => {
+    const { mode } = parse(z.object({ mode: z.enum(['cached', 'replay']).default('cached') }).strict(), req.query, 'query')
+    return rescoreInterview(ctx, principal(req), param(req, 'id'), { bypassCache: mode === 'replay' })
+  })
+
+  // ---- Inbox (human decisions)
+  app.get('/inbox', async (req) => {
+    const q = parse(z.object({ status: z.enum(['pending', 'resolved']).optional(), kind: z.enum(['report_review', 'withdrawal', 'expiry', 'continuation_limit', 'contact_exhausted']).optional() }).strict(), req.query, 'query')
+    return listInbox(ctx, principal(req), q)
+  })
+  app.get('/inbox/:id', async (req) => getInboxItem(ctx, principal(req), param(req, 'id')))
+  app.post('/inbox/:id/decision', async (req, reply) => {
     const key = parse(idempotencyKeyHeader, req.headers['idempotency-key'], 'Idempotency-Key header')
-    const r = await recordDecision(ctx, principal(req), req.correlationId, param(req, 'reviewItemId'), key, parse(decisionBody, req.body))
+    const r = await decide(ctx, principal(req), req.correlationId, param(req, 'id'), key, parse(decisionBody, req.body))
     if (r.replayed) reply.header('Idempotent-Replayed', 'true')
-    if (r.httpStatus === 409) return reply.status(409).type('application/problem+json').send({ type: 'https://exterview.dev/problems/already_decided', title: 'This review item was already decided', status: 409, ...r.body })
+    if (r.httpStatus === 409) return reply.status(409).type('application/problem+json').send({ type: 'https://exterview.dev/problems/already_resolved', title: 'This Inbox item was already resolved', status: 409, ...r.body })
     return reply.status(200).send(r.body)
   })
 
-  // Audit
+  // ---- Reliability, costs, dashboard, audit
+  app.get('/dashboard', async (req) => dashboard(ctx, principal(req)))
+  app.get('/costs', async (req) => {
+    const p = principal(req)
+    requireUser(p, ['admin', 'recruiter', 'reviewer'])
+    return tenantCosts(ctx, p.tenantId)
+  })
+  app.get('/reliability/events', async (req) => {
+    const p = principal(req)
+    requireUser(p, ['admin', 'recruiter', 'reviewer'])
+    const q = parse(
+      z.object({ interviewId: idSchema.optional(), type: z.string().regex(/^[a-z_.]{1,40}$/).optional(), status: z.enum(['pending', 'applied', 'buffered', 'late_ignored', 'rejected']).optional(), limit: z.coerce.number().int().min(1).max(500).default(200) }).strict(),
+      req.query,
+      'query',
+    )
+    return ctx.cols.events
+      .find({ tenantId: p.tenantId, ...(q.interviewId ? { interviewId: q.interviewId } : {}), ...(q.type ? { type: q.type } : {}), ...(q.status ? { applyStatus: q.status } : {}) }, { projection: { _id: 0, payloadHash: 0 } })
+      .sort({ receivedAt: -1 })
+      .limit(q.limit)
+      .toArray()
+  })
+  app.get('/reliability/jobs', async (req) => {
+    const p = principal(req)
+    requireUser(p, ['admin', 'reviewer'])
+    const [jobs, effects, outage] = await Promise.all([
+      ctx.cols.jobs.find({ tenantId: p.tenantId }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(200).toArray(),
+      ctx.cols.sideEffects.find({ tenantId: p.tenantId }, { projection: { _id: 0 } }).sort({ createdAt: -1 }).limit(100).toArray(),
+      isOutageOpen(ctx),
+    ])
+    return { jobs, sideEffects: effects, outageOpen: outage }
+  })
+  app.get('/admin/invariants', async (req) => {
+    const p = principal(req)
+    requireUser(p, ['admin'])
+    return checkInvariants(ctx, p.tenantId)
+  })
+  app.get('/admin/schema', async (req) => {
+    requireUser(principal(req), ['admin'])
+    return checkDatabase(ctx.database.db)
+  })
   app.get('/audit-logs', async (req) => {
     const p = principal(req)
     requireUser(p, ['admin', 'reviewer'])
-    const q = parse(z.object({ interviewId: idSchema.optional(), resourceId: idSchema.optional() }).strict(), req.query, 'query')
-    return listAudit(ctx, p.tenantId, q)
+    return listAudit(ctx, p.tenantId, parse(z.object({ interviewId: idSchema.optional(), resourceId: idSchema.optional() }).strict(), req.query, 'query'))
+  })
+
+  // ---- Simulation Lab: run brief scenarios against the real pipeline in the caller's tenant.
+  app.get('/simulations', async (req) => {
+    requireUser(principal(req), ['admin', 'reviewer', 'recruiter'])
+    return loadScenarios().map((s) => ({ number: s.number, slug: s.slug, title: s.title, proves: s.proves, description: s.description, interviews: s.interviews.reduce((n, i) => n + i.count, 0), expected: s.expected }))
+  })
+  app.post('/simulations/:number/run', async (req) => {
+    const p = principal(req)
+    requireUser(p, ['admin'])
+    const n = parse(z.coerce.number().int().min(1).max(99), (req.params as { number: string }).number, 'scenario number')
+    const scenario = loadScenarios().find((s) => s.number === n)
+    if (!scenario) throw notFound('Scenario')
+    return runScenario(ctx, scenario, { tenantId: p.tenantId })
   })
 }

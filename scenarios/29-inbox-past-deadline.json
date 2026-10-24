@@ -1,0 +1,42 @@
+{
+  "number": 29,
+  "slug": "inbox-past-deadline",
+  "title": "Inbox item unanswered past its deadline",
+  "proves": [
+    "N7",
+    "N8"
+  ],
+  "description": "Past the 48 h deadline a reminder is sent (one per 24 h) and nothing else changes: no automated decision, the item stays pending.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 270000
+    }
+  ],
+  "expected": {
+    "i1": {
+      "reminders": 2,
+      "inboxPending": 1,
+      "status": "completed",
+      "decision": null
+    }
+  }
+}

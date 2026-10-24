@@ -1,0 +1,104 @@
+{
+  "number": 2,
+  "slug": "laptop-shutdown-minute-9",
+  "title": "Laptop shuts down at minute 9 of 10",
+  "proves": [
+    "N1",
+    "N2",
+    "N3"
+  ],
+  "description": "Device powers off while the last answer is half-spoken. The half answer is kept; on continuation only Q8 is re-asked; the merged answer is scored; one charge.",
+  "interviews": [
+    {
+      "key": "i1",
+      "plannedDurationMin": 10
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 7,
+      "style": "good"
+    },
+    {
+      "do": "ask",
+      "at": 520,
+      "i": "i1",
+      "q": 8
+    },
+    {
+      "do": "say",
+      "at": 530,
+      "i": "i1",
+      "q": 8,
+      "style": "partial_first_half",
+      "final": false
+    },
+    {
+      "do": "drop",
+      "at": 540,
+      "i": "i1",
+      "reason": "device_off"
+    },
+    {
+      "do": "start",
+      "at": 900,
+      "i": "i1"
+    },
+    {
+      "do": "ask",
+      "at": 905,
+      "i": "i1",
+      "q": 8
+    },
+    {
+      "do": "say",
+      "at": 920,
+      "i": "i1",
+      "q": 8,
+      "style": "partial_second_half"
+    },
+    {
+      "do": "complete_answer",
+      "at": 925,
+      "i": "i1",
+      "q": 8
+    },
+    {
+      "do": "advance",
+      "at": 1200
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "completed",
+      "interruptionCount": 1,
+      "continuationCount": 1,
+      "interruptionCause": "candidate",
+      "answered": 8,
+      "charges": 1,
+      "segmentsForQuestion": {
+        "8": 2
+      },
+      "attempts": {
+        "1": 1,
+        "7": 1,
+        "8": 2
+      },
+      "scores": {
+        "8": 4
+      }
+    },
+    "_global": {
+      "invariants": true
+    }
+  }
+}

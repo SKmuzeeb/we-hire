@@ -1,0 +1,70 @@
+{
+  "number": 8,
+  "slug": "process-killed-mid-interview",
+  "title": "Our own process killed mid-interview",
+  "proves": [
+    "N1",
+    "N2",
+    "N3"
+  ],
+  "description": "The worker dies holding a job lease after events were stored. A new process takes over; the lease expires; nothing is lost or applied twice. (A real kill -9 is in acceptance test A1.)",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 4,
+      "style": "good"
+    },
+    {
+      "do": "answer_all",
+      "at": 50,
+      "i": "i1",
+      "from": 5,
+      "to": 6,
+      "style": "good"
+    },
+    {
+      "do": "crash",
+      "at": 50
+    },
+    {
+      "do": "answer_all",
+      "at": 70,
+      "i": "i1",
+      "from": 7,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 400
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "completed",
+      "answered": 8,
+      "segments": 8,
+      "charges": 1,
+      "attempts": {
+        "5": 1,
+        "6": 1
+      }
+    },
+    "_global": {
+      "invariants": true
+    }
+  }
+}

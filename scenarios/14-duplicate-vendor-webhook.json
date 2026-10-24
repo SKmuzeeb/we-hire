@@ -1,0 +1,49 @@
+{
+  "number": 14,
+  "slug": "duplicate-vendor-webhook",
+  "title": "Duplicate vendor webhook",
+  "proves": [
+    "N1",
+    "N3"
+  ],
+  "description": "Every event is delivered twice. Duplicates are no-ops (unique eventId): one copy of each answer, one charge, same final state as a clean run.",
+  "interviews": [
+    {
+      "key": "i1"
+    }
+  ],
+  "faults": {
+    "duplicateEvery": 1
+  },
+  "steps": [
+    {
+      "do": "start",
+      "at": 0,
+      "i": "i1"
+    },
+    {
+      "do": "answer_all",
+      "at": 2,
+      "i": "i1",
+      "from": 1,
+      "to": 8,
+      "style": "good"
+    },
+    {
+      "do": "advance",
+      "at": 400
+    }
+  ],
+  "expected": {
+    "i1": {
+      "status": "completed",
+      "segments": 8,
+      "charges": 1,
+      "duplicatesIgnored": 33
+    },
+    "_global": {
+      "invariants": true,
+      "sameAsClean": true
+    }
+  }
+}
