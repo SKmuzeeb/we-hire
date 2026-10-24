@@ -4,6 +4,7 @@ import type {
   Costs,
   Dashboard,
   DevUser,
+  EmailProvider,
   HealthDb,
   HealthLlm,
   HumanDecision,
@@ -15,6 +16,7 @@ import type {
   InterviewListItem,
   InterviewStatus,
   Invariants,
+  InviteEmail,
   JobDescription,
   JobRecord,
   EventRecord,
@@ -101,8 +103,10 @@ export class ApiClient {
     for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v))
     return this.request<Paged<InterviewListItem>>('GET', `/interviews?${p}`)
   }
-  createInterview = (body: { candidate: { name: string; email: string }; jobDescriptionId: string; channel: string; timezone: string; plannedDurationMin: number; deadlineHours: number; questionCount: number }) =>
-    this.request<{ interview: Interview; candidateLink: string }>('POST', '/interviews', { body })
+  createInterview = (body: { candidate: { name: string; email: string }; jobDescriptionId: string; channel: string; timezone: string; plannedDurationMin: number; deadlineHours: number; questionCount: number; sendInvite?: boolean }) =>
+    this.request<{ interview: Interview; candidateLink: string; invite: InviteEmail | null; emailProvider: EmailProvider }>('POST', '/interviews', { body })
+  sendInvite = (id: string) => this.request<{ invite: InviteEmail | null; emails: InviteEmail[]; emailProvider: EmailProvider }>('POST', `/interviews/${encodeURIComponent(id)}/invite`)
+  inviteEmails = (id: string) => this.request<{ emails: InviteEmail[]; emailProvider: EmailProvider }>('GET', `/interviews/${encodeURIComponent(id)}/emails`)
   interview = (id: string) => this.request<InterviewDetail>('GET', `/interviews/${encodeURIComponent(id)}`)
   candidateLink = (id: string) => this.request<{ url: string }>('POST', `/interviews/${encodeURIComponent(id)}/candidate-link`)
   platformFailure = (id: string, reason: string) => this.request<Interview>('POST', `/interviews/${encodeURIComponent(id)}/platform-failure`, { body: { reason } })

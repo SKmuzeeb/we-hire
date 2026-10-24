@@ -1,5 +1,6 @@
 import type { AppConfig } from '../config/env.ts'
 import { getCollections } from '../db/collections.ts'
+import { createEmailSender, type EmailSender } from '../email/sender.ts'
 import type { Database } from '../db/client.ts'
 import { GroqProvider } from '../llm/GroqProvider.ts'
 import { StubProvider } from '../llm/StubProvider.ts'
@@ -20,6 +21,6 @@ export function createLLM(cfg: AppConfig): LLMProvider {
   return new StubProvider(cfg.GROQ_CHAT_MODEL, cfg.GROQ_EVAL_MODEL)
 }
 
-export function createContext(cfg: AppConfig, database: Database, llm: LLMProvider = createLLM(cfg)): AppContext {
-  return { config: cfg, database, cols: getCollections(database.db), llm, now: () => new Date() }
+export function createContext(cfg: AppConfig, database: Database, llm: LLMProvider = createLLM(cfg), email: EmailSender = createEmailSender(cfg)): AppContext {
+  return { config: cfg, database, cols: getCollections(database.db), llm, email, now: () => new Date() }
 }

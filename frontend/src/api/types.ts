@@ -187,7 +187,25 @@ export interface InterviewDetail {
   contacts: { attemptNo: number; scheduledFor: string; localTime: string; outcome: string | null }[]
   cost: CostBreakdown
   report: { band: Band; overall: number | null; coverage: number } | null
+  emails: InviteEmail[]
+  emailProvider: EmailProvider
   remainingS: number
+}
+
+export type EmailProvider = 'smtp' | 'log'
+
+/** Candidate invite email. `logged` = recorded without delivery (EMAIL_PROVIDER=log). */
+export interface InviteEmail {
+  emailId: string
+  interviewId: string
+  to: string
+  subject: string
+  status: 'queued' | 'sent' | 'logged' | 'failed' | 'skipped'
+  provider: EmailProvider | null
+  error: string | null
+  attempts: number
+  createdAt: string
+  sentAt: string | null
 }
 
 export interface EvidenceRef {

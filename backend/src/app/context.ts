@@ -1,6 +1,7 @@
 import type { AppConfig } from '../config/env.ts'
 import type { Collections } from '../db/collections.ts'
 import type { Database } from '../db/client.ts'
+import type { EmailSender } from '../email/sender.ts'
 import type { LLMProvider } from '../llm/types.ts'
 
 /** Everything a service needs. Nothing authoritative lives in process memory. */
@@ -9,6 +10,8 @@ export interface AppContext {
   database: Database
   cols: Collections
   llm: LLMProvider
+  /** Candidate invite delivery (SMTP, or log-only by default). */
+  email: EmailSender
   /** Injectable clock: real time in production, virtual time in the simulator. */
   now: () => Date
 }

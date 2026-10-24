@@ -207,7 +207,7 @@ export async function interviewDetail(ctx: AppContext, p: Principal, interviewId
   const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, hide)
   if (!iv) throw notFound('Interview')
   const f = { tenantId: p.tenantId, interviewId }
-  const [candidate, segments, events, charge, inbox, contacts, cost, report] = await Promise.all([
+  const [candidate, segments, events, charge, inbox, contacts, cost, report, emails] = await Promise.all([
     ctx.cols.candidates.findOne({ tenantId: p.tenantId, candidateId: iv.candidateId }, { projection: { _id: 0, name: 1, email: 1, doNotContact: 1 } }),
     ctx.cols.segments.find(f, hide).sort({ seq: 1 }).toArray(),
     ctx.cols.events.find(f, { projection: { _id: 0, payload: 0, payloadHash: 0 } }).sort({ seq: 1, receivedAt: 1 }).limit(500).toArray(),
@@ -216,8 +216,9 @@ export async function interviewDetail(ctx: AppContext, p: Principal, interviewId
     ctx.cols.contactAttempts.find(f, hide).sort({ attemptNo: 1 }).toArray(),
     interviewCost(ctx, p.tenantId, interviewId),
     ctx.cols.reports.findOne(f, { projection: { _id: 0, band: 1, overall: 1, coverage: 1 } }),
+    ctx.cols.emails.find(f, hide).sort({ createdAt: -1 }).toArray(),
   ])
-  return { interview: iv, candidate, segments, events, charge, inbox, contacts, cost, report, remainingS: Math.max(0, iv.plannedDurationS - iv.timeUsedS) }
+  return { interview: iv, candidate, segments, events, charge, inbox, contacts, cost, report, emails, emailProvider: ctx.email.provider, remainingS: Math.max(0, iv.plannedDurationS - iv.timeUsedS) }
 }
 
 /** What the candidate's browser needs to resume: configured questions, progress and the last seq it sent. */

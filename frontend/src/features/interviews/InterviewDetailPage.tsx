@@ -14,6 +14,7 @@ import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
 import { channelLabel, decisionLabel, inboxKindLabel, purposeLabel } from '@/config/labels'
 import { formatDateTime, formatDuration, formatUsd } from '@/utils/format'
+import { InviteEmailList, SendInviteButton } from './InviteEmails'
 
 const statusIcon = { answered: CheckCircle2, partially_answered: CircleDot, asked: CircleDot, unheard: PauseCircle, not_asked: Circle } as const
 
@@ -60,6 +61,7 @@ export function InterviewDetailPage() {
                       Candidate link
                     </Button>
                   )}
+                  {!iv.outcome && me?.role !== 'reviewer' && <SendInviteButton interviewId={iv.interviewId} onSent={() => void detail.reload()} />}
                   {iv.evaluationStatus === 'completed' && (
                     <Button asChild variant="secondary">
                       <Link to={`/reports/${iv.interviewId}`}>
@@ -218,6 +220,17 @@ export function InterviewDetailPage() {
                       ))}
                       {Object.keys(d.cost.byPurpose).length === 0 && <li className="text-ink-muted">No model calls yet.</li>}
                     </ul>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader>
+                    <div>
+                      <CardTitle>Invite emails</CardTitle>
+                      <CardDescription>{d.emailProvider === 'smtp' ? 'Delivered over SMTP' : 'Log mode — recorded, not delivered'}</CardDescription>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <InviteEmailList emails={d.emails ?? []} />
                   </CardContent>
                 </Card>
                 {(d.inbox.length > 0 || d.contacts.length > 0) && (

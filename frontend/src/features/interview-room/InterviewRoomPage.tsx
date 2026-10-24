@@ -13,6 +13,7 @@ import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
 import { ApiError } from '@/api/client'
 import type { Interview } from '@/api/types'
+import { InviteEmailStatus, inviteToast } from '@/features/interviews/InviteEmails'
 
 const TIMEZONES = ['Asia/Kolkata', 'Asia/Singapore', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles', 'Australia/Sydney', 'UTC']
 
@@ -25,6 +26,7 @@ export function InterviewRoomPage() {
   const { api } = useServices()
   const jds = useAsync(() => api.jobDescriptions(), [])
   const [form, setForm] = useState({ name: '', email: '', jobDescriptionId: '', channel: 'voice', timezone: 'Asia/Kolkata', plannedDurationMin: 30, deadlineHours: 72, questionCount: 8 })
+  const [sendInvite, setSendInvite] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<{ interview: Interview; candidateLink: string } | null>(null)
@@ -40,9 +42,10 @@ export function InterviewRoomPage() {
     setBusy(true)
     setError(null)
     try {
-      const r = await api.createInterview({ candidate: { name: form.name.trim(), email: form.email.trim() }, jobDescriptionId, channel: form.channel, timezone: form.timezone, plannedDurationMin: Number(form.plannedDurationMin), deadlineHours: Number(form.deadlineHours), questionCount: Number(form.questionCount) })
+      const r = await api.createInterview({ candidate: { name: form.name.trim(), email: form.email.trim() }, jobDescriptionId, channel: form.channel, timezone: form.timezone, plannedDurationMin: Number(form.plannedDurationMin), deadlineHours: Number(form.deadlineHours), questionCount: Number(form.questionCount), sendInvite })
       setCreated(r)
       toast.success('Interview scheduled', { description: `${r.interview.questions.length} configured questions saved.` })
+      inviteToast(r.invite, r.emailProvider)
     } catch (err) {
       setError(err instanceof ApiError ? `${err.message}${Array.isArray(err.body.issues) ? `: ${(err.body.issues as { path: string; message: string }[]).map((i) => `${i.path} ${i.message}`).join('; ')}` : ''}` : 'Could not schedule the interview')
     } finally {
@@ -121,6 +124,10 @@ export function InterviewRoomPage() {
                       <Input id="c-dl" type="number" min={1} max={720} value={form.deadlineHours} onChange={(e) => set('deadlineHours', Number(e.target.value))} />
                     </div>
                   </div>
+                  <label className="flex items-center gap-2 text-sm text-ink sm:col-span-2">
+                    <input type="checkbox" className="size-4 accent-[var(--color-primary)]" checked={sendInvite} onChange={(e) => setSendInvite(e.target.checked)} />
+                    Email the interview link to the candidate
+                  </label>
                   {error && (
                     <p role="alert" className="text-sm text-danger sm:col-span-2">
                       {error}
@@ -128,7 +135,7 @@ export function InterviewRoomPage() {
                   )}
                   <Button type="submit" className="sm:col-span-2" disabled={busy}>
                     <PlayCircle aria-hidden />
-                    {busy ? 'Generating questions…' : 'Schedule interview'}
+                    {busy ? 'Generating questions…' : sendInvite ? 'Schedule & email invite' : 'Schedule interview'}
                   </Button>
                 </form>
               )}
@@ -171,6 +178,12 @@ export function InterviewRoomPage() {
                     <Link to={`/interviews/${created.interview.interviewId}`}>Interview details</Link>
                   </Button>
                 </div>
+                <section aria-labelledby="invite-heading" className="space-y-2">
+                  <h3 id="invite-heading" className="text-sm font-medium text-ink">
+                    Invite email
+                  </h3>
+                  <InviteEmailStatus interviewId={created.interview.interviewId} />
+                </section>
                 <ol className="divide-y divide-border rounded-md border border-border">
                   {created.interview.questions.map((q) => (
                     <li key={q.questionId} className="flex flex-col gap-1.5 p-3">

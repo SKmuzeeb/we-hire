@@ -13,6 +13,7 @@ import { getReport, listReports, rescoreInterview } from '../services/evaluation
 import { decide, getInboxItem, listInbox } from '../services/inbox.ts'
 import { candidateSession, createInterview, interviewDetail, issueCandidateLink, listInterviews, markPlatformFailure } from '../services/interviews.ts'
 import { checkInvariants } from '../services/invariants.ts'
+import { listInvites, queueInvite } from '../services/invites.ts'
 import { isOutageOpen } from '../services/outage.ts'
 import { ingestEvents } from '../services/pipeline.ts'
 import { loadScenarios } from '../simulator/catalog.ts'
@@ -54,9 +55,17 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   // ---- Interviews (recruiter side)
   app.post('/interviews', async (req, reply) => {
-    const r = await createInterview(ctx, principal(req), req.correlationId, parse(createInterviewBody, req.body))
-    return reply.status(201).send({ interview: r.interview, candidateLink: r.candidateLink.url })
+    const { sendInvite, ...input } = parse(createInterviewBody, req.body)
+    const p = principal(req)
+    const r = await createInterview(ctx, p, req.correlationId, input)
+    const emails = sendInvite ? await queueInvite(ctx, p, req.correlationId, r.interview.interviewId, { resend: false }) : []
+    return reply.status(201).send({ interview: r.interview, candidateLink: r.candidateLink.url, invite: emails[0] ?? null, emailProvider: ctx.email.provider })
   })
+  app.post('/interviews/:id/invite', async (req) => {
+    const emails = await queueInvite(ctx, principal(req), req.correlationId, param(req, 'id'), { resend: true })
+    return { invite: emails[0] ?? null, emails, emailProvider: ctx.email.provider }
+  })
+  app.get('/interviews/:id/emails', async (req) => ({ emails: await listInvites(ctx, principal(req), param(req, 'id')), emailProvider: ctx.email.provider }))
   app.get('/interviews', async (req) => {
     const q = parse(
       z.object({ status: z.enum(['scheduled', 'in_progress', 'paused', 'interrupted', 'completed', 'withdrawn', 'expired', 'platform_failed', 'decided']).optional(), q: z.string().max(100).optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) }).strict(),

@@ -7,6 +7,7 @@ import { audit } from './audit.ts'
 import { evaluateInterview } from './evaluation.ts'
 import { enqueueJobTx, executeEffects, recordEffectTx, saveInterview } from './effects.ts'
 import { inboxReminder, resumeWork } from './inbox.ts'
+import { sendEmailJob } from './invites.ts'
 import type { JobHandler } from './jobs.ts'
 import { checkOutage, isOutageOpen, outageCheck } from './outage.ts'
 import { applyPendingEvents } from './pipeline.ts'
@@ -90,4 +91,5 @@ export const jobHandlers: Record<JobKind, JobHandler> = {
   outage_check: async (ctx, job) => {
     await outageCheck(ctx, { n: Number(job.payload.n), openedAtMs: Number(job.payload.openedAtMs) })
   },
+  send_email: sendEmailJob,
 }

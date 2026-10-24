@@ -6,6 +6,7 @@ import type {
   CandidateDoc,
   ContactAttemptDoc,
   DecisionAttemptDoc,
+  EmailDoc,
   EvaluationDoc,
   EventDoc,
   InboxItemDoc,
@@ -36,6 +37,7 @@ export interface Collections {
   jobs: Collection<JobDoc>
   sideEffects: Collection<SideEffectDoc>
   contactAttempts: Collection<ContactAttemptDoc>
+  emails: Collection<EmailDoc>
   llmCalls: Collection<LlmCallDoc>
   systemState: Collection<SystemStateDoc>
   auditLogs: Collection<AuditLogDoc>
@@ -58,6 +60,7 @@ export function getCollections(db: Db): Collections {
     jobs: db.collection('jobs'),
     sideEffects: db.collection('side_effects'),
     contactAttempts: db.collection('contact_attempts'),
+    emails: db.collection('emails'),
     llmCalls: db.collection('llm_calls'),
     systemState: db.collection('system_state'),
     auditLogs: db.collection('audit_logs'),

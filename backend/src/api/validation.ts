@@ -21,6 +21,8 @@ export const createInterviewBody = z
     plannedDurationMin: z.number().int().min(5).max(120).default(30),
     deadlineHours: z.number().int().min(1).max(720).default(72),
     questionCount: z.number().int().min(8).max(10).default(8),
+    /** Email the candidate their interview link once scheduled. */
+    sendInvite: z.boolean().default(true),
   })
   .strict()
 

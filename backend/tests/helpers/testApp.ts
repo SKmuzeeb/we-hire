@@ -9,6 +9,7 @@ import type { AppConfig } from '../../src/config/env.ts'
 import { connectDatabase, type Database } from '../../src/db/client.ts'
 import { SEED, seedDatabase } from '../../src/db/seed.ts'
 import { setupDatabase } from '../../src/db/setup.ts'
+import { LogEmailSender, type EmailSender } from '../../src/email/sender.ts'
 import { StubProvider } from '../../src/llm/StubProvider.ts'
 import type { LLMProvider } from '../../src/llm/types.ts'
 
@@ -33,6 +34,13 @@ export const testConfig = {
   DEV_LOGIN_ENABLED: true,
   BILLING_UNIT_AMOUNT: 5,
   BILLING_CURRENCY: 'USD',
+  EMAIL_PROVIDER: 'log',
+  SMTP_HOST: '',
+  SMTP_PORT: 587,
+  SMTP_SECURE: false,
+  SMTP_USER: '',
+  SMTP_PASS: '',
+  EMAIL_FROM: '',
   RUN_WORKER: false,
   WORKER_POLL_MS: 50,
   JOB_LEASE_MS: 30_000,
@@ -64,11 +72,11 @@ export async function connectTestDb(dbName = `t_${randomUUID().slice(0, 12)}`) {
 }
 
 /** Fresh database: schema + synthetic identities + in-process API with the deterministic stub LLM. */
-export async function createTestApp(opts: { llm?: LLMProvider; seed?: boolean } = {}): Promise<TestApp> {
+export async function createTestApp(opts: { llm?: LLMProvider; email?: EmailSender; seed?: boolean } = {}): Promise<TestApp> {
   const { database, dbName } = await connectTestDb()
   await setupDatabase(database.db)
   if (opts.seed !== false) await seedDatabase(database.db)
-  const ctx = createContext(testConfig, database, opts.llm ?? new StubProvider())
+  const ctx = createContext(testConfig, database, opts.llm ?? new StubProvider(), opts.email ?? new LogEmailSender())
   const app = await buildServer(ctx, { corsOrigin: testConfig.CORS_ORIGIN, logger: false })
   const extra: Database[] = []
   return {

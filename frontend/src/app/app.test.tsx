@@ -73,6 +73,34 @@ describe('recruiter workspace (live API, no demo data)', () => {
     expect(screen.getByText(/2 interruptions/)).toBeInTheDocument()
     expect(be.calls.some((c) => c.path === '/interviews')).toBe(true)
   })
+
+  it('schedules an interview and emails the candidate their link by default', async () => {
+    const now = new Date().toISOString()
+    const invite = { emailId: 'invite:int_new:1', interviewId: 'int_new', to: 'sam@candidate.example.test', subject: 'Your interview: Backend', status: 'queued', provider: null, error: null, attempts: 0, createdAt: now, sentAt: null }
+    const be = mockBackend({
+      ...base,
+      'GET /job-descriptions': () => [{ jobDescriptionId: 'jd_1', title: 'Backend', seniority: 'senior', requiredSkills: ['node'] }],
+      'POST /interviews': () => ({
+        status: 201,
+        body: {
+          interview: { interviewId: 'int_new', questions: [], questionPlanSource: { provider: 'stub', modelId: 'stub' } },
+          candidateLink: 'http://localhost:5173/interview/int_new#token=t',
+          invite,
+          emailProvider: 'smtp',
+        },
+      }),
+      'GET /interviews/int_new/emails': () => ({ emails: [{ ...invite, status: 'sent', provider: 'smtp', attempts: 1, sentAt: now }], emailProvider: 'smtp' }),
+    })
+    const user = userEvent.setup()
+    renderRoute('/interview-room', testServices(be.fetchImpl))
+    await user.type(await screen.findByLabelText('Candidate name'), 'Sam Synthetic')
+    await user.type(screen.getByLabelText('Candidate email'), 'sam@candidate.example.test')
+    expect(screen.getByRole('checkbox', { name: /email the interview link/i })).toBeChecked()
+    await user.click(screen.getByRole('button', { name: /schedule & email invite/i }))
+    expect(await screen.findByText('sent')).toBeInTheDocument()
+    expect(be.calls.find((c) => c.method === 'POST' && c.path === '/interviews')?.body).toMatchObject({ sendInvite: true, candidate: { email: 'sam@candidate.example.test' } })
+    expect(screen.getByRole('button', { name: /send invite email/i })).toBeInTheDocument()
+  })
 })
 
 describe('evaluation report', () => {

@@ -289,7 +289,26 @@ export interface BillingLedgerDoc {
   createdAt: Date
 }
 
+/** Outbound email (candidate invite). The link with its token is built at send time and never stored. */
+export interface EmailDoc {
+  emailId: string
+  tenantId: string
+  interviewId: string
+  kind: 'candidate_invite'
+  to: string
+  subject: string
+  status: 'queued' | 'sent' | 'logged' | 'failed' | 'skipped'
+  provider: 'smtp' | 'log' | null
+  providerMessageId: string | null
+  error: string | null
+  attempts: number
+  requestedBy: string
+  createdAt: Date
+  sentAt: Date | null
+}
+
 export type JobKind =
+  | 'send_email'
   | 'apply_events'
   | 'pause_timeout'
   | 'expiry'

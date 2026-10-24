@@ -29,6 +29,14 @@ const schema = z.object({
   DEV_LOGIN_ENABLED: bool,
   BILLING_UNIT_AMOUNT: z.coerce.number().min(0).default(5),
   BILLING_CURRENCY: z.string().length(3).default('USD'),
+  /** "log" records emails without sending (safe default); "smtp" sends via any SMTP server (Gmail app password, Brevo, Mailtrap…). */
+  EMAIL_PROVIDER: z.enum(['log', 'smtp']).default('log'),
+  SMTP_HOST: z.string().default(''),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_SECURE: bool,
+  SMTP_USER: z.string().default(''),
+  SMTP_PASS: z.string().default(''),
+  EMAIL_FROM: z.string().default(''),
   RUN_WORKER: bool,
   WORKER_POLL_MS: z.coerce.number().int().min(50).default(500),
   JOB_LEASE_MS: z.coerce.number().int().min(1000).default(30_000),
@@ -51,6 +59,7 @@ export function loadConfig(source: Record<string, string | undefined> = process.
   const issues: string[] = []
   if (!/^mongodb(\+srv)?:\/\//.test(cfg.MONGODB_URI)) issues.push('MONGODB_URI must start with mongodb:// or mongodb+srv://')
   if (cfg.LLM_PROVIDER === 'groq' && !cfg.GROQ_API_KEY) issues.push('GROQ_API_KEY is required when LLM_PROVIDER=groq')
+  if (cfg.EMAIL_PROVIDER === 'smtp' && (!cfg.SMTP_HOST || !cfg.EMAIL_FROM)) issues.push('SMTP_HOST and EMAIL_FROM are required when EMAIL_PROVIDER=smtp')
   if (cfg.NODE_ENV !== 'test' && cfg.DEV_AUTH_SECRET.length < 32) issues.push('DEV_AUTH_SECRET must be at least 32 characters (development auth signing secret)')
   if (cfg.NODE_ENV === 'production') issues.push('Development authentication is not production-ready; refusing to start with NODE_ENV=production')
   if (issues.length) throw new ConfigError(issues)

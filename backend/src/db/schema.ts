@@ -199,7 +199,7 @@ export const collections: CollectionDef[] = [
     validator: schema(['jobId', 'tenantId', 'kind', 'status', 'attempts', 'runAt'], {
       jobId: str,
       status: { enum: ['pending', 'processing', 'done', 'failed'] },
-      kind: { enum: ['apply_events', 'pause_timeout', 'expiry', 'contact_call', 'evaluate', 'inbox_reminder', 'resume', 'outage_check'] },
+      kind: { enum: ['send_email', 'apply_events', 'pause_timeout', 'expiry', 'contact_call', 'evaluate', 'inbox_reminder', 'resume', 'outage_check'] },
     }),
     indexes: [
       // Deterministic effect key: the same job can never be enqueued twice.
@@ -214,6 +214,21 @@ export const collections: CollectionDef[] = [
     indexes: [
       { name: 'uniq_effectKey', key: { effectKey: 1 }, options: unique },
       { name: 'tenant_interview', key: { tenantId: 1, interviewId: 1 } },
+    ],
+  },
+  {
+    name: 'emails',
+    validator: schema(['emailId', 'tenantId', 'interviewId', 'kind', 'to', 'status', 'attempts', 'createdAt'], {
+      emailId: str,
+      tenantId: id,
+      interviewId: id,
+      kind: { enum: ['candidate_invite'] },
+      status: { enum: ['queued', 'sent', 'logged', 'failed', 'skipped'] },
+    }),
+    indexes: [
+      // emailId = invite:<interviewId>:<n> — a retried request or job can never create a second copy.
+      { name: 'uniq_emailId', key: { emailId: 1 }, options: unique },
+      { name: 'tenant_interview_createdAt', key: { tenantId: 1, interviewId: 1, createdAt: -1 } },
     ],
   },
   {

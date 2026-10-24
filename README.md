@@ -28,7 +28,8 @@ This repository is an AI screening-interview system, built in TypeScript on Node
    In `backend/.env`, set:
    - `MONGODB_URI`;
    - `DEV_AUTH_SECRET` (32 or more random characters);
-   - optionally `LLM_PROVIDER=groq` and `GROQ_API_KEY`.
+   - optionally `LLM_PROVIDER=groq` and `GROQ_API_KEY`;
+   - optionally `EMAIL_PROVIDER=smtp` and the `SMTP_*` / `EMAIL_FROM` settings, to deliver invite emails (see **Candidate invite emails** below).
 
    Then in Atlas → Network Access, allow your IP.
 2. **Install, create the schema and seed** (synthetic tenants, users and job descriptions only):
@@ -56,6 +57,20 @@ This repository is an AI screening-interview system, built in TypeScript on Node
 | `npm --prefix backend run replay -- <interviewId> [--fresh]` | A6: re-score from stored data and diff |
 | `npm --prefix backend run invariants` | A1 invariants on the configured database |
 | `npm --prefix backend run sim -- <n>` | Run one scenario |
+
+### Candidate invite emails
+
+Scheduling an interview emails the candidate their personal link. The **Email the interview link to the candidate** option is on by default, and **Send invite email** on the interview page resends it.
+
+- **How it is sent:** each send is a durable `send_email` job with id `invite:<interviewId>:<n>`, so it survives crashes, is retried with back-off, and is never sent twice. Its status (`queued`, then `sent`, `logged`, `failed` or `skipped`) is stored in the `emails` collection.
+- **The token is not stored:** the signed link is generated at send time and exists only in the email itself.
+- **Opted-out candidates** (do-not-contact) are never emailed.
+- **`EMAIL_PROVIDER=log` (the default)** records the email but delivers nothing.
+- **`EMAIL_PROVIDER=smtp`** delivers through any SMTP server. Two free options:
+  - Gmail: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USER=<you>@gmail.com`, `SMTP_PASS=<16-character app password>`, `EMAIL_FROM="Exterview <you@gmail.com>"`;
+  - Brevo's free tier: `smtp-relay.brevo.com:587`.
+
+  Credentials go in `backend/.env` only.
 
 ## Scenario status (all 30)
 
