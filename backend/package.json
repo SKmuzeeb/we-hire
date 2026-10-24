@@ -1,0 +1,37 @@
+{
+  "name": "exterview-backend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Exterview backend: MongoDB persistence, idempotent answers, exactly-once review decisions, tenant isolation, Groq LLM.",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env src/index.ts",
+    "start": "tsx --env-file-if-exists=.env src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:setup": "tsx --env-file-if-exists=.env scripts/db-setup.ts",
+    "db:seed": "tsx --env-file-if-exists=.env scripts/db-seed.ts",
+    "db:check": "tsx --env-file-if-exists=.env scripts/db-check.ts",
+    "db:reset:DANGEROUS": "tsx --env-file-if-exists=.env scripts/db-reset.ts",
+    "dev:token": "tsx --env-file-if-exists=.env scripts/dev-token.ts",
+    "dev:local-db": "tsx scripts/local-db.ts",
+    "smoke": "tsx --env-file-if-exists=.env scripts/smoke.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.0.1",
+    "fastify": "^5.4.0",
+    "mongodb": "^6.17.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.10",
+    "mongodb-memory-server": "^10.1.4",
+    "tsx": "^4.20.3",
+    "typescript": "~5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

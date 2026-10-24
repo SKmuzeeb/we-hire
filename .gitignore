@@ -7,6 +7,10 @@ coverage
 .env.*
 !.env.example
 reports/tmp
+.local-mongo
+*.pem
+*.key
+credentials*.json
 .vscode/*
 !.vscode/extensions.json
 .idea
