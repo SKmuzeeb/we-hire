@@ -13,12 +13,18 @@ export type Competency =
 
 export type QuestionType = 'conceptual' | 'practical' | 'scenario' | 'debugging'
 
+/** Open questions expect free-form answers; closed questions expect a short, specific answer. */
+export type AnswerFormat = 'open' | 'closed'
+
 export interface InterviewQuestion {
   id: string
   order: number
   prompt: string
   competency: Competency
   type: QuestionType
+  answerFormat: AnswerFormat
+  /** Relative weight of this question in the rubric. Used by the backend evaluator only. */
+  weight: number
   /** Suggested answer time, shown to the candidate as guidance only. */
   expectedMinutes: number
 }
@@ -45,8 +51,17 @@ export type EvaluationStatus =
   | 'completed'
   | 'failed'
 
+/**
+ * Billing is computed by the backend: one completed interview per candidate,
+ * regardless of interruptions; platform-caused failures are not billed.
+ * The UI only displays this value.
+ */
+export type BillingStatus = 'not_applicable' | 'pending' | 'billable' | 'not_billable_platform_failure'
+
 export interface Interview {
   id: string
+  tenantId: string
+  billingStatus: BillingStatus
   candidateRef: string
   candidateName: string
   role: string

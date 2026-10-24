@@ -29,8 +29,8 @@ describe('route rendering', () => {
     expect(await screen.findByText('Interview not found')).toBeInTheDocument()
   })
 
-  it('renders the candidate room without recruiter navigation', async () => {
-    renderRoute('/candidate/session/demo-session')
+  it('renders the candidate pre-flight without recruiter navigation', async () => {
+    renderRoute('/interview/demo-session')
     expect(await screen.findByRole('button', { name: /start interview/i })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
   })

@@ -23,7 +23,8 @@ import { demoCompletionSeries, demoInterviews } from '@/data/demo/interviews'
 import { demoEvents } from '@/data/demo/events'
 import { demoReviewTasks } from '@/data/demo/reviews'
 import { DEMO_NOW } from '@/data/demo/clock'
-import { env } from '@/config/env'
+import { env, primaryProvider } from '@/config/env'
+import { providerLabel } from '@/config/labels'
 import { formatRelative } from '@/utils/format'
 import { StatCard } from './StatCard'
 
@@ -54,9 +55,9 @@ const systems: { name: string; icon: LucideIcon; status: string; tone: BadgeTone
   {
     name: 'AI provider',
     icon: Cpu,
-    status: env.aiProvider === 'mock' ? 'Mock mode' : 'Local LLM (unverified)',
-    tone: env.aiProvider === 'mock' ? 'accent' : 'info',
-    detail: env.aiProvider === 'mock' ? 'Scripted responses, no model calls' : env.ollamaUrl,
+    status: primaryProvider === 'mock' ? 'Mock mode' : `${providerLabel[primaryProvider]} (configured)`,
+    tone: primaryProvider === 'mock' ? 'accent' : 'info',
+    detail: `Chain: ${env.aiProviderChain.join(' → ')} · health in Settings`,
   },
   { name: 'Backend API', icon: Server, status: 'Not connected', tone: 'neutral', detail: 'Node.js service not yet built' },
   { name: 'Persistence', icon: Database, status: 'Local demo only', tone: 'warning', detail: 'Not durable, not crash-safe' },

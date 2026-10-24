@@ -1,11 +1,11 @@
-import type { RouteObject } from 'react-router-dom'
+import { Navigate, useParams, type RouteObject } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { CandidateLayout } from '@/components/layout/CandidateLayout'
 import { OverviewPage } from '@/features/dashboard/OverviewPage'
 import { InterviewsPage } from '@/features/interviews/InterviewsPage'
 import { InterviewDetailPage } from '@/features/interviews/InterviewDetailPage'
 import { InterviewRoomPage } from '@/features/interview-room/InterviewRoomPage'
-import { CandidateInterviewPage } from '@/features/interview-room/CandidateInterviewPage'
+import { CandidateInterviewRoute } from '@/features/candidate-interview/CandidateInterviewRoute'
 import { ReportsPage } from '@/features/evaluation/ReportsPage'
 import { ReportDetailPage } from '@/features/evaluation/ReportDetailPage'
 import { InboxPage } from '@/features/inbox/InboxPage'
@@ -32,8 +32,16 @@ export const routes: RouteObject[] = [
     ],
   },
   {
-    path: 'candidate',
     element: <CandidateLayout />,
-    children: [{ path: 'session/:sessionId', element: <CandidateInterviewPage /> }],
+    children: [
+      { path: 'interview/:sessionId', element: <CandidateInterviewRoute /> },
+      // Old preview links keep working.
+      { path: 'candidate/session/:sessionId', element: <LegacyCandidateRedirect /> },
+    ],
   },
 ]
+
+function LegacyCandidateRedirect() {
+  const { sessionId } = useParams()
+  return <Navigate to={`/interview/${sessionId ?? ''}`} replace />
+}

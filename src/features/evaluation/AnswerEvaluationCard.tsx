@@ -12,6 +12,9 @@ const classificationTone: Record<AnswerClassification, BadgeTone> = {
   off_topic: 'warning',
 }
 
+/** N4: these are labelled and never scored as wrong. */
+const nonAnswers: ReadonlySet<AnswerClassification> = new Set(['dont_know', 'silence', 'unintelligible'])
+
 export function AnswerEvaluationCard({ evaluation, question }: { evaluation: AnswerEvaluation; question?: InterviewQuestion }) {
   return (
     <article className="rounded-lg border border-border bg-surface p-4 sm:p-5">
@@ -35,7 +38,10 @@ export function AnswerEvaluationCard({ evaluation, question }: { evaluation: Ans
         <div className="shrink-0 rounded-md border border-border bg-surface-muted px-3 py-2 text-center sm:min-w-24">
           <p className="text-[11px] text-ink-muted">Score</p>
           {evaluation.score === null ? (
-            <p className="text-sm font-medium text-ink-secondary">Not scored</p>
+            <>
+              <p className="text-sm font-medium text-ink-secondary">Not scored</p>
+              {nonAnswers.has(evaluation.classification) && <p className="text-[11px] text-ink-muted">Non-answer, not a wrong answer</p>}
+            </>
           ) : (
             <p className="text-lg font-semibold text-ink tabular-nums">
               {evaluation.score}
@@ -60,6 +66,11 @@ export function AnswerEvaluationCard({ evaluation, question }: { evaluation: Ans
         <span className="font-medium text-ink">Rationale: </span>
         {evaluation.rationale}
       </p>
+      {evaluation.integrityFlags.includes('prompt_injection') && (
+        <p className="mt-2 text-xs text-ink-muted">
+          Instructions inside an answer never change a score. They raise an integrity flag for the human reviewer.
+        </p>
+      )}
     </article>
   )
 }

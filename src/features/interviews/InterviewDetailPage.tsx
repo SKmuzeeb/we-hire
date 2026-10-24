@@ -9,7 +9,7 @@ import { Progress } from '@/components/ui/misc'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { DemoDataBadge, Notice } from '@/components/feedback/Notices'
 import { EvaluationStatusBadge, EventStatusBadge, InterviewStateBadge } from '@/components/feedback/StatusBadge'
-import { competencyLabel, questionTypeLabel } from '@/config/labels'
+import { billingStatusLabel, competencyLabel, questionTypeLabel } from '@/config/labels'
 import { demoInterviews } from '@/data/demo/interviews'
 import { questionSets } from '@/data/demo/questionSets'
 import { demoEvents } from '@/data/demo/events'
@@ -90,7 +90,8 @@ export function InterviewDetailPage() {
             <CardContent>
               <Notice tone="info" title="Answer text is not available in demo mode" className="mb-4">
                 Answer records are stored by the backend. This view shows which configured questions have an
-                accepted answer, based on synthetic progress data.
+                accepted answer, based on synthetic progress data. Billing status is computed by the backend
+                (one completed interview per candidate; platform failures are not billed) and only displayed here.
               </Notice>
               <ol className="space-y-2">
                 {set?.questions.slice(0, interview.totalQuestions).map((q) => {
@@ -143,6 +144,12 @@ export function InterviewDetailPage() {
                   <dt className="text-ink-muted">Evaluation</dt>
                   <dd>
                     <EvaluationStatusBadge status={interview.evaluationStatus} />
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <dt className="text-ink-muted">Billing</dt>
+                  <dd className="text-right">
+                    <Badge tone={interview.billingStatus === 'billable' ? 'primary' : 'neutral'}>{billingStatusLabel[interview.billingStatus]}</Badge>
                   </dd>
                 </div>
               </dl>

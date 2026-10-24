@@ -27,3 +27,7 @@ if (!window.matchMedia) {
 }
 
 Element.prototype.scrollIntoView ??= function () {}
+
+// jsdom does not implement media playback.
+HTMLMediaElement.prototype.play = () => Promise.resolve()
+HTMLMediaElement.prototype.pause = () => {}

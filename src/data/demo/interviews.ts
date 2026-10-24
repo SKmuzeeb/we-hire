@@ -1,5 +1,13 @@
-import type { EvaluationStatus, Interview, InterviewState } from '@/types/domain'
+import type { BillingStatus, EvaluationStatus, Interview, InterviewState } from '@/types/domain'
+import { DEMO_TENANT_ID } from './tenant'
 import { minutesAgo } from './clock'
+
+/** Synthetic stand-in for the backend's billing decision (the UI never computes billing). */
+function demoBilling(state: InterviewState, evaluation: EvaluationStatus): BillingStatus {
+  if (state !== 'completed') return 'not_applicable'
+  if (evaluation === 'failed') return 'not_billable_platform_failure'
+  return evaluation === 'completed' ? 'billable' : 'pending'
+}
 
 type Row = [
   name: string,
@@ -44,6 +52,8 @@ export const demoInterviews: Interview[] = rows.map(
     const n = String(1042 - index).padStart(4, '0')
     return {
       id: `INT-${n}`,
+      tenantId: DEMO_TENANT_ID,
+      billingStatus: demoBilling(state, evaluationStatus),
       candidateRef: `CAND-${String(7310 + index * 7)}`,
       candidateName,
       role,

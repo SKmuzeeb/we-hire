@@ -1,0 +1,48 @@
+import type { InterviewLanguage } from '@/types/session'
+
+export type SpeechErrorCode = 'unsupported' | 'permission_denied' | 'no_microphone' | 'network' | 'service' | 'aborted'
+
+export class SpeechError extends Error {
+  constructor(
+    readonly code: SpeechErrorCode,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'SpeechError'
+  }
+}
+
+export interface TranscriptionCallbacks {
+  /** Provisional text for the current utterance (replaced on each call). */
+  onInterim: (text: string) => void
+  /** Finalised text to append to the answer. */
+  onFinal: (text: string) => void
+  /** Called whenever speech is detected (used for silence detection). */
+  onActivity: () => void
+  onError: (error: SpeechError) => void
+}
+
+export interface TranscriptionStartOptions extends TranscriptionCallbacks {
+  language: InterviewLanguage
+  stream: MediaStream
+}
+
+export type SpeechInputProviderId = 'browser' | 'whisper'
+
+export interface SpeechToTextProvider {
+  readonly id: SpeechInputProviderId
+  readonly label: string
+  /** Shown to candidates: whether audio leaves the device. */
+  readonly privacyNote: string
+  isSupported(): boolean
+  start(options: TranscriptionStartOptions): void
+  stop(): void
+}
+
+export interface TextToSpeechProvider {
+  isSupported(): boolean
+  speak(text: string, language: InterviewLanguage): Promise<void>
+  cancel(): void
+}
+
+export const speechLocale: Record<InterviewLanguage, string> = { en: 'en-IN', hi: 'hi-IN', te: 'te-IN' }

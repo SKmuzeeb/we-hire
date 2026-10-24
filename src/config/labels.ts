@@ -1,5 +1,7 @@
+import type { AIProviderId } from './env'
 import type {
   AnswerClassification,
+  BillingStatus,
   Competency,
   EvaluationStatus,
   HumanReviewStatus,
@@ -77,6 +79,19 @@ export const reviewDecisionLabel: Record<ReviewDecision, string> = {
   hold: 'Hold',
   reject: 'Do not advance',
   request_followup: 'Request follow-up',
+}
+
+export const providerLabel: Record<AIProviderId, string> = {
+  mock: 'Mock interviewer',
+  proxy: 'Hosted LLM via proxy',
+  ollama: 'Local LLM (Ollama)',
+}
+
+export const billingStatusLabel: Record<BillingStatus, string> = {
+  not_applicable: 'Not billable yet',
+  pending: 'Billing pending',
+  billable: 'Billable (1 completed interview)',
+  not_billable_platform_failure: 'Not billed — platform failure',
 }
 
 export const eventStatusLabel: Record<ReliabilityEventStatus, string> = {

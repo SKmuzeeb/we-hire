@@ -1,16 +1,18 @@
 import { useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { Bot, Cpu, KeyRound, Mic, Monitor, Moon, Sun } from 'lucide-react'
+import { KeyRound, Mic, Monitor, Moon, Sun, Volume2 } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input, Label, Select } from '@/components/ui/input'
-import { Tooltip } from '@/components/ui/misc'
 import { Notice } from '@/components/feedback/Notices'
+import { useServices } from '@/app/providers/ServicesContext'
 import { env } from '@/config/env'
 import { questionSets } from '@/data/demo/questionSets'
+import { DEMO_TENANT_ID, DEMO_TENANT_NAME } from '@/data/demo/tenant'
 import { cn } from '@/utils/cn'
+import { ProviderHealthPanel } from './ProviderHealthPanel'
 
 function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
@@ -26,89 +28,79 @@ function Section({ title, description, children }: { title: string; description:
   )
 }
 
-const providers = [
-  { id: 'mock', name: 'Mock interviewer', icon: Bot, detail: 'Scripted, deterministic responses. No keys or network required.' },
-  { id: 'ollama', name: 'Local LLM (Ollama)', icon: Cpu, detail: 'Runs against a model on your machine. Requires Ollama and CORS configuration.' },
-] as const
+function Code({ children }: { children: ReactNode }) {
+  return <code className="rounded bg-surface-muted px-1 font-mono text-[11px]">{children}</code>
+}
 
 export function SettingsPage() {
+  const { speechInputs, speechOutput, persistence } = useServices()
   const [questionSet, setQuestionSet] = useState(questionSets[0]!.id)
 
   return (
     <>
       <PageHeader
         title="Settings"
-        description="AI provider, interview configuration, and workspace preferences."
+        description="AI providers, speech, interview configuration, and workspace information."
         breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Settings' }]}
       />
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <Section title="AI provider" description="Which conversation provider the interview room uses.">
-          <div role="radiogroup" aria-label="AI provider" className="grid gap-3">
-            {providers.map(({ id, name, icon: Icon, detail }) => {
-              const active = env.aiProvider === id
-              return (
-                <div
-                  key={id}
-                  role="radio"
-                  aria-checked={active}
-                  aria-disabled={!active}
-                  className={cn('flex gap-3 rounded-md border p-3', active ? 'border-primary bg-primary-soft/50' : 'border-border')}
-                >
-                  <Icon aria-hidden className="mt-0.5 size-4 text-ink-muted" />
-                  <div className="flex-1">
-                    <p className="flex items-center gap-2 text-sm font-medium text-ink">
-                      {name}
-                      {active && <Badge tone="primary">Active</Badge>}
-                    </p>
-                    <p className="text-xs text-ink-muted">{detail}</p>
-                    {!active && (
-                      <p className="mt-1 text-xs text-ink-secondary">
-                        To enable, set <code className="font-mono">VITE_AI_PROVIDER={id}</code> in <code className="font-mono">.env.local</code> and restart the dev server.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
+        <Section title="AI interviewer providers" description="Tried in order; the scripted mock is always the final fallback.">
+          <ProviderHealthPanel />
+          <p className="text-xs text-ink-muted">
+            Change the order with <Code>VITE_AI_PROVIDER_CHAIN</Code> (e.g. <Code>proxy,ollama,mock</Code>) in <Code>.env.local</Code> and restart the dev
+            server. The interviewer only phrases configured questions — it never chooses questions or scores answers.
+          </p>
           <Notice tone="info" icon={KeyRound} title="No secrets in the browser">
-            Provider API keys are never stored in this app or in localStorage. Hosted providers must issue short-lived
-            credentials from a server.
+            Hosted-provider keys (Groq, Gemini) live only in <Code>proxy/.env</Code> on the local proxy. Nothing here stores keys, and nothing is written to localStorage except demo interview progress.
           </Notice>
         </Section>
 
-        <Section title="Local model endpoint" description="Used only when the Ollama provider is active.">
-          <div className="space-y-1.5">
-            <Label htmlFor="ollama-url">Endpoint URL</Label>
-            <Input id="ollama-url" value={env.ollamaUrl} readOnly aria-describedby="ollama-url-help" />
-            <p id="ollama-url-help" className="text-xs text-ink-muted">
-              Set by <code className="font-mono">VITE_OLLAMA_URL</code>. Read-only at runtime.
-            </p>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="ollama-model">Model</Label>
-            <Input id="ollama-model" value={env.ollamaModel} readOnly />
-          </div>
-          <Tooltip content="Connection testing is added with the Ollama adapter in the functionality phase.">
-            <span tabIndex={0} className="inline-block">
-              <Button variant="secondary" disabled>
-                Test connection
-              </Button>
-            </span>
-          </Tooltip>
+        <Section title="Endpoints" description="Non-secret URLs from build-time configuration.">
+          {[
+            ['AI proxy', env.aiProxyUrl, 'VITE_AI_PROXY_URL'],
+            ['Ollama', `${env.ollamaUrl} · ${env.ollamaModel}`, 'VITE_OLLAMA_URL / VITE_OLLAMA_MODEL'],
+            ['Backend API', env.apiMode === 'http' ? env.apiBaseUrl : 'Not used (demo mode)', 'VITE_API_MODE / VITE_API_BASE_URL'],
+          ].map(([label, value, variable]) => (
+            <div key={label} className="space-y-1.5">
+              <Label htmlFor={`ep-${label}`}>{label}</Label>
+              <Input id={`ep-${label}`} value={value} readOnly aria-describedby={`ep-${label}-help`} />
+              <p id={`ep-${label}-help`} className="text-xs text-ink-muted">
+                Set by <Code>{variable}</Code>. Read-only at runtime. Timeout per AI call: {env.aiTimeoutMs} ms.
+              </p>
+            </div>
+          ))}
         </Section>
 
-        <Section title="Voice" description="Real-time voice answers for candidates.">
-          <div className="flex items-center gap-3 rounded-md border border-border p-3">
-            <Mic aria-hidden className="size-4 text-ink-muted" />
-            <div className="flex-1">
-              <p className="text-sm font-medium text-ink">Real-time voice</p>
-              <p className="text-xs text-ink-muted">Requires a backend that issues short-lived provider credentials.</p>
-            </div>
-            <Badge>Not configured</Badge>
-          </div>
-          <p className="text-xs text-ink-muted">Candidates use text answers until voice is configured.</p>
+        <Section title="Speech" description="How candidates speak and hear the interviewer.">
+          <ul className="space-y-2">
+            {speechInputs.length === 0 && (
+              <li className="flex items-center gap-3 rounded-md border border-border p-3 text-sm text-ink">
+                <Mic aria-hidden className="size-4 text-ink-muted" />
+                <span className="flex-1">Speech input disabled (VITE_SPEECH_INPUT=none) — text answers only</span>
+              </li>
+            )}
+            {speechInputs.map((p, i) => (
+              <li key={p.id} className="flex items-start gap-3 rounded-md border border-border p-3">
+                <Mic aria-hidden className="mt-0.5 size-4 text-ink-muted" />
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-ink">
+                    {i + 1}. {p.label}
+                  </p>
+                  <p className="text-xs text-ink-muted">{p.privacyNote}</p>
+                </div>
+                <Badge tone={p.isSupported() ? 'success' : 'neutral'}>{p.isSupported() ? 'Supported' : 'Not supported here'}</Badge>
+              </li>
+            ))}
+            <li className="flex items-center gap-3 rounded-md border border-border p-3">
+              <Volume2 aria-hidden className="size-4 text-ink-muted" />
+              <span className="flex-1 text-sm font-medium text-ink">Interviewer voice (speechSynthesis)</span>
+              <Badge tone={speechOutput.isSupported() ? 'success' : 'neutral'}>{speechOutput.isSupported() ? 'Supported' : 'Captions only'}</Badge>
+            </li>
+          </ul>
+          <p className="text-xs text-ink-muted">
+            Typed answers are always available. Real-time voice-to-voice (e.g. Gemini Live) is not implemented in this prototype.
+          </p>
         </Section>
 
         <Section title="Interview configuration" description="Default question set for new sample interviews.">
@@ -122,16 +114,10 @@ export function SettingsPage() {
               ))}
             </Select>
           </div>
-          <Button
-            onClick={() =>
-              toast.success('Default question set updated', { description: 'Applies to this browser tab only until the backend is connected.' })
-            }
-          >
-            Save
-          </Button>
+          <Button onClick={() => toast.success('Default question set updated', { description: 'Applies to this browser tab only until the backend is connected.' })}>Save</Button>
         </Section>
 
-        <Section title="Appearance" description="Interface theme.">
+        <Section title="Appearance" description="Interface theme. The candidate interview room always uses its own dark theme.">
           <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-2">
             {[
               { id: 'light', label: 'Light', icon: Sun, available: true },
@@ -143,7 +129,7 @@ export function SettingsPage() {
                 role="radio"
                 aria-checked={id === 'light'}
                 aria-disabled={!available}
-                title={available ? undefined : 'Dark theme is planned but not yet available'}
+                title={available ? undefined : 'Dark recruiter theme is planned but not yet available'}
                 className={cn(
                   'flex flex-col items-center gap-1 rounded-md border p-3 text-sm',
                   id === 'light' ? 'border-primary bg-primary-soft/50 text-ink' : 'border-border text-ink-muted opacity-60',
@@ -157,17 +143,17 @@ export function SettingsPage() {
           </div>
         </Section>
 
-        <Section title="Workspace" description="Tenant information for this workspace.">
+        <Section title="Workspace" description="Tenant information. Every API call carries this tenant ID.">
           <dl className="space-y-2.5 text-sm">
             {[
-              ['Workspace', 'Acme Talent (demo)'],
-              ['Workspace ID', 'ws_demo_acme'],
+              ['Workspace', DEMO_TENANT_NAME],
+              ['Tenant ID', DEMO_TENANT_ID],
               ['Data source', env.apiMode === 'demo' ? 'Bundled demo data' : env.apiBaseUrl],
-              ['Persistence', 'Local demo only — not durable'],
+              ['Interview persistence', persistence.durable ? 'Server (durable)' : persistence.savedLabel],
             ].map(([k, v]) => (
               <div key={k} className="flex justify-between gap-4">
                 <dt className="text-ink-muted">{k}</dt>
-                <dd className="text-right text-ink">{v}</dd>
+                <dd className="text-right font-mono text-xs text-ink">{v}</dd>
               </div>
             ))}
           </dl>
