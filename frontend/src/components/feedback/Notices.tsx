@@ -1,22 +1,6 @@
 import type { ReactNode } from 'react'
 import { AlertTriangle, FlaskConical, Info, Scale, type LucideIcon } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
-import { Tooltip } from '@/components/ui/misc'
 import { cn } from '@/utils/cn'
-
-/** Marks any surface that renders synthetic data instead of live backend data. */
-export function DemoDataBadge({ className }: { className?: string }) {
-  return (
-    <Tooltip content="Synthetic seed data bundled with the frontend. Not live production measurements.">
-      <span tabIndex={0} className={cn('inline-flex rounded-full', className)}>
-        <Badge tone="accent">
-          <FlaskConical aria-hidden />
-          Demo data
-        </Badge>
-      </span>
-    </Tooltip>
-  )
-}
 
 type NoticeTone = 'info' | 'warning' | 'accent'
 
@@ -26,19 +10,7 @@ const noticeStyles: Record<NoticeTone, { box: string; icon: LucideIcon; iconClas
   accent: { box: 'border-accent/20 bg-accent-soft', icon: FlaskConical, iconClass: 'text-accent' },
 }
 
-export function Notice({
-  tone = 'info',
-  title,
-  children,
-  className,
-  icon,
-}: {
-  tone?: NoticeTone
-  title: string
-  children?: ReactNode
-  className?: string
-  icon?: LucideIcon
-}) {
+export function Notice({ tone = 'info', title, children, className, icon }: { tone?: NoticeTone; title: string; children?: ReactNode; className?: string; icon?: LucideIcon }) {
   const style = noticeStyles[tone]
   const Icon = icon ?? style.icon
   return (

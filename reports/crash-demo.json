@@ -1,0 +1,30 @@
+{
+  "kills": [
+    "kill 1: SIGKILL pid 14852 with 96/2010 events applied",
+    "kill 2: SIGKILL pid 2748 with 165/2010 events applied",
+    "kill 3: SIGKILL pid 4284 with 202/2010 events applied"
+  ],
+  "invariants": {
+    "lostAnswers": 0,
+    "duplicateCharges": 0,
+    "chargesForNonCompleted": 0,
+    "missingCharges": 0,
+    "duplicateInboxItems": 0,
+    "duplicateSideEffects": 0,
+    "duplicateSegments": 0,
+    "machineDecisions": 0,
+    "ok": true,
+    "checked": {
+      "answerEvents": 480,
+      "interviews": 60,
+      "charges": 60,
+      "inboxItems": 60,
+      "sideEffects": 0
+    }
+  },
+  "completed": 60,
+  "charges": 60,
+  "items": 60,
+  "segments": 480,
+  "repeated": 0
+}

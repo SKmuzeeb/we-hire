@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+﻿import { useEffect, useRef, useState } from 'react'
 import type { SpeechError, SpeechToTextProvider } from '@/services/speech/types'
-import type { InterviewLanguage } from '@/types/session'
+import type { Language as InterviewLanguage } from '@/api/types'
 
 /**
  * Runs the first supported speech-to-text provider while `enabled`. On a

@@ -3,86 +3,92 @@
 ## How to run
 
 ```bash
-cd backend
-npm test            # unit + integration (starts a real mongod replica set automatically)
-npm run typecheck
-npm start           # in another terminal, against MONGODB_URI from backend/.env
-npm run smoke       # end-to-end against the running API + its real database
+npm test                                   # backend (real mongod, started automatically) + frontend
+npm --prefix backend run test:scenarios    # the 30 scenario tests
+npm --prefix backend run test:acceptance   # A1–A9 (A1 spawns and SIGKILLs a real worker process)
+npm run sim:all | npm run load | npm run demo:crash     # reports/
+npm --prefix backend run e2e               # against a RUNNING backend and its database (e.g. Atlas)
 ```
 
-- **No Atlas needed:** integration tests use **`mongodb-memory-server`**, which downloads and runs a **real `mongod`** (single-node replica set, `enableTestCommands=1` for failpoints). Each test file gets its own database. No Docker, Atlas or admin rights are needed, though the first run downloads `mongod`, about 100 MB.
-- **Stub LLM:** tests always use the deterministic stub, or fake providers for failure cases. They never call Groq.
+**Backend tests:**
+- They run against a **real `mongod`**: a single-node replica set from `mongodb-memory-server`, so transactions and failpoints work. No Docker or Atlas is needed.
+- They always use the deterministic stub LLM.
+- Test files run serially, so the crash and outage tests aren't starved of CPU.
 
-## Results (run on 25 Oct 2026, Windows 11, Node 24.22.1)
+**Frontend tests** run the real UI against a mocked HTTP backend: only `fetch` is mocked.
 
-```
-✓ tests/unit/domain.test.ts                                (22 tests)
-✓ tests/unit/config-and-connection.test.ts                 (7 tests)
-✓ tests/integration/setup-seed.test.ts                     (8 tests)
-✓ tests/integration/interviews-answers.test.ts             (13 tests)
-✓ tests/integration/recovery-failures-billing.test.ts      (9 tests)
-✓ tests/integration/decisions-tenancy.test.ts              (14 tests)
-✓ tests/integration/evaluation-validation-health.test.ts   (20 tests)
-Test Files  7 passed (7)
-     Tests  93 passed (93)
-```
+## Results (25 Oct 2026, Windows 11, Node 24.22.1)
 
-`tsc --noEmit`: 0 errors.
+Full logs are in `reports/test-run-backend.txt` and `reports/test-run-frontend.txt`.
 
-### Verification against MongoDB Atlas (cluster `cluster1`, database `exterview`)
+**Backend: 7 files, 98 tests, all passing.**
 
-| Step | Result |
+| File | Tests | What it covers |
+| --- | --- | --- |
+| `tests/scenarios/scenarios.test.ts` | 31 | One test per brief scenario (`scenario 01:` … `scenario 30:`), plus "has all 30 files" |
+| `tests/acceptance/a01-crash-recovery.test.ts` | 1 | **A1:** worker process killed with SIGKILL 3 times mid-batch; all invariants 0 |
+| `tests/acceptance/a02-a09-acceptance.test.ts` | 10 | A2, A3, A4, A5, A6, A7 (×2), A8 (×2), A9 |
+| `tests/api/api.test.ts` | 17 | Repeatable setup and seed; dev sign-in; auth; health; full HTTP lifecycle from a candidate token; duplicate/conflict events; candidate scope; turn guard; validation ($-operators, 413, bad timezone…); costs; simulations; reliability |
+| `tests/unit/policies-reducer.test.ts` | 12 | Contact window across timezones; expiry; billing; pricing; pause vs interruption; N2; finalisation; withdrawal; late events; unconfigured questions; interviewer silence; no path to `decided` |
+| `tests/unit/evaluation.test.ts` | 20 | Non-answer rules (English, Hindi, Telugu); injection; deterministic, evidence-based stub; language parity; output validation; aggregation (exclusion, coverage, bands, weights) |
+| `tests/unit/config-and-connection.test.ts` | 7 | Configuration errors without leaking secrets; unreachable database; redaction |
+
+**Frontend: 3 files, 20 tests, all passing.**
+- **Recruiter app:** dev sign-in; overview from `/dashboard` with cost per interview; backend-down error with retry; interview list filters; report (non-answers, injection flag, language, re-score); Inbox (Idempotency-Key reused on retry, 409 handled, validation); costs page.
+- **Candidate room:** missing token; question → answer → **"Saved to server" only after the acknowledgement**, with monotonic seq and deterministic event IDs; empty answer rejected; **server down → the answer is kept and retried with the same event IDs**; resume continues seq from the server and shows the saved draft; exit = interruption; stop = withdrawal; completion message.
+- **Silence timer.**
+
+`tsc` passes with 0 errors in both apps, and `vite build` succeeds.
+
+## Generated reports
+
+| Report | Result |
 | --- | --- |
-| `npm run db:check` on the empty database | Connected in 777 ms, transactions supported, 16 collections missing, so CHECK FAILED as expected |
-| `npm run db:setup` | Created 16 collections and 38 indexes |
-| `npm run db:check` | CHECK PASSED |
-| `npm run db:setup` (second run) | Created 0 collections and 0 indexes; 38 already present; validators refreshed |
-| `npm run db:seed` (three runs) | First run inserted the synthetic set; second and third runs inserted **0 new documents** |
-| `npm start`, then `GET /health/db` | `{"status":"ok","pingMs":51,"transactionsSupported":true,"missingCollections":[],"missingIndexes":[]}` |
-| `npm run smoke`, stub LLM | **21/21 PASS** |
-| `npm run smoke`, `LLM_PROVIDER=groq` | **21/21 PASS** |
+| `reports/scenario-run.md` | **30/30 scenarios passed**, each with an expected-vs-actual assertion table |
+| `reports/crash-demo.md` | 60 interviews, 2,010 events; worker killed with SIGKILL at 96, 165 and 202 applied events; **all invariants 0**; 60/60 completed, 60 charges, 480 segments |
+| `reports/load-run.md` | **1,000 interviews**, 33,000 events (details below) |
 
-**What the smoke run covers:**
-- persisting an answer, an identical retry returning `200 duplicate`, and a conflicting retry returning `409`;
-- generating and reusing questions;
-- completion, with a repeated completion returning `200`;
-- the outbox worker evaluating both answers, with the "I don't know" getting `score: null`;
-- two concurrent reviewers getting one `200` and one `409`;
-- a cross-tenant read returning `404`;
-- the audit trail being written.
+**Load run details:**
+- **Throughput:** 305 interviews/min.
+- **Latency:** ingest p95 28 ms per event; apply step p95 137 ms; evaluate p95 51 ms.
+- **Invariants:** all 0.
+- **Cost:** about $0.0088 per interview projected (model cost).
+- **Bottleneck:** `apply_events` (96 % of worker time).
+- **End-to-end latency:** p95 ~183 s, which is mostly **queue wait** — ingestion finished at 39 s and the 8 worker loops drained the backlog.
 
-**What the Groq run stored in Atlas:**
-- both questions show `generationStatus: generated` from `groq:openai/gpt-oss-20b`;
-- the real answer was scored by `groq:openai/gpt-oss-120b`, with evidence quotes verified verbatim (offsets 0–145);
-- the non-answer was labelled by `rules@1` without any model call.
+## Live verification on MongoDB Atlas + Groq
 
-## Requirement coverage
+On database `exterview_v2`:
+1. `db:setup` created 18 collections and 43 indexes.
+2. `db:seed` inserted 10 documents.
+3. `db:check` passed.
 
-| # | Requirement | Where | Status |
-| --- | --- | --- | --- |
-| 1 | Connection and configuration failures | `unit/config-and-connection` (missing or invalid URI, Groq key, weak secret, production refusal, unreachable server → actionable error, no credentials in messages, redaction) | Passed |
-| 2 | Repeatable setup | `integration/setup-seed` (second run creates nothing, data kept, conflicting index reported and not modified, validators reject bad documents, check on an empty database) | Passed |
-| 3 | Repeatable seed | `integration/setup-seed` (second run inserts 0, changed documents not overwritten, no seeded scores) | Passed, also on Atlas |
-| 4 | Interview creation and retrieval | `interviews-answers` (JD create/get, interview plan, progress, unknown candidate → 404) | Passed |
-| 5 | Answer persistence | `interviews-answers` (201 only after commit, server timestamps, outbox event) | Passed |
-| 6 | Duplicate submissions | `interviews-answers` (identical retry → 200 and no new documents; 4 concurrent → one 201 and three 200, one stored) | Passed |
-| 7 | Conflicting retries | `interviews-answers` (same key with new text → 409 and original kept; new key on an answered question → 409) | Passed |
-| 8 | Restart and recovery | `recovery-failures-billing` (new connection and server rebuild progress from the database; a crashed worker's lease is reclaimed and the answer evaluated once; re-delivery doesn't evaluate twice) | Passed |
-| 9 | Database write failures | `recovery-failures-billing` (`failCommand` failpoint on the answer insert → 503, nothing saved, interview unchanged, a retry with the same key → 201) | Passed |
-| 10 | Duplicate billing | `recovery-failures-billing` (repeated and concurrent completion → one ledger entry; the database rejects a second charge; platform failure → no charge) | Passed |
-| 11 | Concurrent decisions | `decisions-tenancy` (2 and 6 concurrent reviewers → exactly one 200; same-key replay → same body; concurrent same-key requests → one attempt; key reused with a new payload → 422; role checks) | Passed |
-| 12 | Cross-tenant access | `decisions-tenancy` (reads and writes → 404, inbox scoped to the tenant, spoofed header ignored, forged tenant claim → 401, tampered or foreign-secret token → 401, disabled user → 401, candidate scoped to one interview, audit scoped) | Passed |
-| 13 | Malicious or invalid payloads | `evaluation-validation-health` (`$ne` objects, `$where` keys, unknown fields, bad keys, oversized transcript or body, malformed JSON, operator path and query values) | Passed |
-| 14 | Prompt injection and output validation | `unit/domain` and `evaluation-validation-health` (same score with and without injection, flag and integrity evidence, the injected sentence never shown to the model, instruction-only answers go to a human, fabricated evidence and invalid output → `needs_human_review` with `score: null` after one retry, model outage → human) | Passed |
-| 15 | Non-answer handling | `unit/domain` (English, Hindi, Telugu, filler, silence, low confidence, no false positive) and integration (`score: null`, model not called) | Passed |
-| 16 | Health endpoint | `evaluation-validation-health` (ok and no secrets; degraded 503 when the schema is missing; down 503 when the database is closed) | Passed |
-| — | No machine path to `decided` | `unit/domain` static scan plus state-machine test | Passed |
+I then ran `npm start` with `LLM_PROVIDER=groq` and `npm run e2e`: **17/17 PASS**.
+- **Question plan:** generated by `groq:openai/gpt-oss-20b` (on the second attempt, after normalisation and one retry).
+- **Interviewer phrasing** of the configured question came from Groq.
+- **Events:** 33 stored; a network retry of 6 events was deduplicated.
+- **Completion:** the worker completed and evaluated the interview; exactly one charge (USD 5).
+- **Scoring:** "I don't know" was labelled with a null score. The injection was flagged. Scoring used `groq:openai/gpt-oss-120b`, with evidence checked verbatim.
+- **Repeatability:** re-score identical.
+- **Inbox:** two reviewers at once gave 200 and 409; the duplicate delivery replayed the original result.
+- **Tenancy:** another tenant got 404.
+- **Invariants** held.
+- **Measured cost per interview:** **$0.0016** from Groq's own token counts. That breaks down as:
 
-## Gaps (not tested or not built)
+  | Purpose | Calls | Tokens (in + out) | Cost |
+  | --- | --- | --- | --- |
+  | Question plan | 2 | 630 + 1,042 | $0.00036 |
+  | Interviewer turn | 1 | 266 + 88 | $0.000046 |
+  | Evaluation | 7 | 2,764 + 1,281 | $0.00118 |
 
-- **Frontend integration:** the frontend isn't wired to this API, so there are no end-to-end UI tests against it.
-- **Load and soak testing:** none done.
-- **Real network partitions:** no tests simulate primary failover on Atlas. The write-failure test uses a server failpoint instead.
-- **Multiple API instances:** concurrent outbox workers in separate processes aren't tested. Leases make a double claim impossible by design, but that isn't proven in a test.
-- **Groq automated tests:** none. Groq was verified manually through the smoke run only.
-- **Not built:** contact scheduling, expiry timers, an outage circuit breaker, reviewer reminders, a re-score endpoint and audio storage.
+  The non-answer cost nothing because it never reached the model.
+
+**CORS:** a preflight from `http://localhost:5173` is allowed, and one from a foreign origin gets no allow header.
+
+## Not tested / gaps
+
+- Groq is not called in automated tests (they use the stub). Hindi and Telugu scoring with Groq, and Whisper with real audio, are not live-tested.
+- The real camera, microphone, speech recognition and fullscreen are covered by unit tests with fakes and by manual use only. There is no browser automation.
+- Killing the **API process** isn't demoed separately. Events are acknowledged only after commit, and clients retry with the same IDs; this is covered by the frontend retry test and by duplicate-delivery scenarios.
+- Atlas primary failover, and multiple API instances against Atlas, aren't tested. Workers do run as separate processes in A1 and the crash demo.
+- A11 (the assessors' own unseen scenarios) can't be claimed in advance.

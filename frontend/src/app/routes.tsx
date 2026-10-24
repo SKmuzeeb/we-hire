@@ -1,4 +1,4 @@
-import { Navigate, useParams, type RouteObject } from 'react-router-dom'
+import type { RouteObject } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { CandidateLayout } from '@/components/layout/CandidateLayout'
 import { OverviewPage } from '@/features/dashboard/OverviewPage'
@@ -9,6 +9,7 @@ import { CandidateInterviewRoute } from '@/features/candidate-interview/Candidat
 import { ReportsPage } from '@/features/evaluation/ReportsPage'
 import { ReportDetailPage } from '@/features/evaluation/ReportDetailPage'
 import { InboxPage } from '@/features/inbox/InboxPage'
+import { CostsPage } from '@/features/costs/CostsPage'
 import { SimulationLabPage } from '@/features/simulation/SimulationLabPage'
 import { ReliabilityPage } from '@/features/reliability/ReliabilityPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
@@ -25,6 +26,7 @@ export const routes: RouteObject[] = [
       { path: 'reports', element: <ReportsPage /> },
       { path: 'reports/:reportId', element: <ReportDetailPage /> },
       { path: 'inbox', element: <InboxPage /> },
+      { path: 'costs', element: <CostsPage /> },
       { path: 'simulation', element: <SimulationLabPage /> },
       { path: 'reliability', element: <ReliabilityPage /> },
       { path: 'settings', element: <SettingsPage /> },
@@ -33,15 +35,6 @@ export const routes: RouteObject[] = [
   },
   {
     element: <CandidateLayout />,
-    children: [
-      { path: 'interview/:sessionId', element: <CandidateInterviewRoute /> },
-      // Old preview links keep working.
-      { path: 'candidate/session/:sessionId', element: <LegacyCandidateRedirect /> },
-    ],
+    children: [{ path: 'interview/:sessionId', element: <CandidateInterviewRoute /> }],
   },
 ]
-
-function LegacyCandidateRedirect() {
-  const { sessionId } = useParams()
-  return <Navigate to={`/interview/${sessionId ?? ''}`} replace />
-}

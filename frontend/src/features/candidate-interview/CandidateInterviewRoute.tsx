@@ -1,24 +1,19 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { useParams } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, PauseCircle, RotateCcw } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useLocation, useParams } from 'react-router-dom'
+import { AlertTriangle, CheckCircle2, Hand, PauseCircle, RotateCcw } from 'lucide-react'
 import { useServices } from '@/app/providers/ServicesContext'
 import { Button } from '@/components/ui/button'
-import { Notice } from '@/components/feedback/Notices'
-import type { InterviewLanguage, InterviewSessionConfig, SessionSnapshot } from '@/types/session'
+import { ApiError } from '@/api/client'
+import type { CandidateSession, Language } from '@/api/types'
 import { enterFullscreen, exitFullscreen } from './media/fullscreen'
 import { useMediaSession } from './media/useMediaSession'
 import { PreflightScreen } from './preflight/PreflightScreen'
 import { InterviewRoom } from './room/InterviewRoom'
+import type { Finish } from './room/useInterviewSession'
 
-type Stage =
-  | { kind: 'loading' }
-  | { kind: 'error'; message: string }
-  | { kind: 'preflight' }
-  | { kind: 'interview'; snapshot: SessionSnapshot }
-  | { kind: 'paused' }
-  | { kind: 'complete' }
+type Stage = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'preflight'; session: CandidateSession } | { kind: 'interview'; session: CandidateSession } | { kind: 'done'; finish: Finish }
 
-function CenteredMessage({ icon: Icon, tone, title, children }: { icon: typeof CheckCircle2; tone: string; title: string; children?: ReactNode }) {
+function Centered({ icon: Icon, tone, title, children }: { icon: typeof CheckCircle2; tone: string; title: string; children?: ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-xl px-4 py-16 text-center">
       <div className={`mx-auto flex size-12 items-center justify-center rounded-full ${tone}`}>
@@ -30,110 +25,120 @@ function CenteredMessage({ icon: Icon, tone, title, children }: { icon: typeof C
   )
 }
 
-/** `/interview/:sessionId` — candidate pre-flight, fullscreen room, pause and completion. */
+/** The candidate's signed token arrives in the URL fragment (never sent to servers or logs) and is kept for this tab. */
+function useCandidateToken(interviewId: string) {
+  const { hash } = useLocation()
+  return useMemo(() => {
+    const key = `exterview.candidate.${interviewId}`
+    const fromHash = new URLSearchParams(hash.slice(1)).get('token')
+    try {
+      if (fromHash) {
+        sessionStorage.setItem(key, fromHash)
+        // Remove the token from the address bar so it is not shared by copy/paste or screenshots.
+        if (window.location.hash.includes('token=')) history.replaceState(null, '', window.location.pathname)
+      }
+      return fromHash ?? sessionStorage.getItem(key)
+    } catch {
+      return fromHash
+    }
+  }, [hash, interviewId])
+}
+
+/** `/interview/:sessionId` — pre-flight, fullscreen room, pause and completion; all state lives on the server. */
 export function CandidateInterviewRoute() {
   const { sessionId = '' } = useParams()
-  const { persistence, sessionConfigs } = useServices()
+  const services = useServices()
+  const token = useCandidateToken(sessionId)
+  const api = useMemo(() => services.candidateApi(token ?? ''), [services, token])
   const media = useMediaSession()
   const [stage, setStage] = useState<Stage>({ kind: 'loading' })
-  const [config, setConfig] = useState<InterviewSessionConfig | null>(null)
-  const [existing, setExisting] = useState<SessionSnapshot | null>(null)
-  const [language, setLanguage] = useState<InterviewLanguage>('en')
+  const [language, setLanguage] = useState<Language>('en')
   const [starting, setStarting] = useState(false)
 
   const load = useCallback(async () => {
+    if (!token) {
+      setStage({ kind: 'error', message: 'This link is missing its access token. Please open the full link you were sent.' })
+      return
+    }
     setStage({ kind: 'loading' })
     try {
-      const cfg = await sessionConfigs.load(sessionId)
-      const snap = await persistence.loadSession(cfg.tenantId, sessionId)
-      setConfig(cfg)
-      setExisting(snap)
-      if (snap) setLanguage(snap.language)
-      setStage(snap?.status === 'completed' ? { kind: 'complete' } : { kind: 'preflight' })
+      const session = await api.candidateSession()
+      if (session.interviewId !== sessionId) throw new Error('This link does not match the interview')
+      setStage(session.finalised ? { kind: 'done', finish: session.status === 'withdrawn' ? 'withdrawn' : 'completed' } : { kind: 'preflight', session })
     } catch (err) {
-      setStage({ kind: 'error', message: err instanceof Error ? err.message : 'Could not load this interview' })
+      setStage({ kind: 'error', message: err instanceof ApiError && err.status === 401 ? 'This interview link is invalid or has expired.' : err instanceof Error ? err.message : 'Could not load this interview' })
     }
-  }, [persistence, sessionConfigs, sessionId])
+  }, [api, sessionId, token])
 
   useEffect(() => {
     void load()
   }, [load])
 
-  const start = async () => {
-    if (!config) return
-    setStarting(true)
-    // Must run inside the click handler: the Fullscreen API needs a user gesture.
-    const fullscreenPromise = enterFullscreen()
-    try {
-      const snapshot = existing ?? (await persistence.createSession(config, language))
-      await fullscreenPromise
-      setStage({ kind: 'interview', snapshot: { ...snapshot, language } })
-    } catch (err) {
-      void exitFullscreen()
-      setStage({ kind: 'error', message: err instanceof Error ? err.message : 'Could not start the interview' })
-    } finally {
-      setStarting(false)
-    }
-  }
-
-  const leave = useCallback(
-    (next: Stage) => {
+  const finish = useCallback(
+    (f: Finish) => {
       media.stop()
       void exitFullscreen()
-      setStage(next)
+      setStage({ kind: 'done', finish: f })
     },
     [media],
   )
 
   switch (stage.kind) {
     case 'loading':
-      return <p className="p-8 text-center text-sm text-ink-muted" role="status">Loading interview…</p>
+      return (
+        <p className="p-8 text-center text-sm text-ink-muted" role="status">
+          Loading interview…
+        </p>
+      )
     case 'error':
       return (
-        <CenteredMessage icon={AlertTriangle} tone="bg-danger-soft text-danger" title="This interview could not be opened">
+        <Centered icon={AlertTriangle} tone="bg-danger-soft text-danger" title="This interview could not be opened">
           <p className="mt-2 text-sm text-ink-secondary">{stage.message}</p>
           <Button variant="secondary" className="mt-6" onClick={() => void load()}>
             <RotateCcw aria-hidden />
             Try again
           </Button>
-        </CenteredMessage>
+        </Centered>
       )
     case 'preflight':
-      return config ? (
-        <PreflightScreen config={config} existing={existing} media={media} language={language} onLanguageChange={setLanguage} onStart={() => void start()} starting={starting} />
-      ) : null
-    case 'interview':
       return (
-        <InterviewRoom
-          initial={stage.snapshot}
-          language={language}
+        <PreflightScreen
+          api={api}
+          session={stage.session}
           media={media}
-          onExited={() => leave({ kind: 'paused' })}
-          onCompleted={() => leave({ kind: 'complete' })}
+          language={language}
+          onLanguageChange={setLanguage}
+          starting={starting}
+          onStart={() => {
+            setStarting(true)
+            // Must run inside the click handler: the Fullscreen API needs a user gesture.
+            void enterFullscreen().finally(() => {
+              setStarting(false)
+              setStage({ kind: 'interview', session: stage.session })
+            })
+          }}
         />
       )
-    case 'paused':
-      return (
-        <CenteredMessage icon={PauseCircle} tone="bg-warning-soft text-warning" title="Interview paused">
-          <p className="mt-2 text-sm text-ink-secondary">
-            Your answers are kept. When you return, you will continue from the next unanswered question — nothing is asked twice.
-          </p>
+    case 'interview':
+      return <InterviewRoom api={api} session={stage.session} language={language} media={media} onFinished={finish} />
+    case 'done':
+      return stage.finish === 'completed' ? (
+        <Centered icon={CheckCircle2} tone="bg-success-soft text-success" title="Interview complete">
+          <p className="mt-2 text-sm text-ink-secondary">Interview complete. A human reviewer will make the decision.</p>
+          <p className="mt-2 text-xs text-ink-muted">All your answers are saved on the server.</p>
+        </Centered>
+      ) : stage.finish === 'withdrawn' ? (
+        <Centered icon={Hand} tone="bg-surface-muted text-ink-secondary" title="Interview stopped">
+          <p className="mt-2 text-sm text-ink-secondary">You stopped the interview. Your answers are kept, and a person at the company will decide the next step. This is not an automatic rejection.</p>
+        </Centered>
+      ) : (
+        <Centered icon={PauseCircle} tone="bg-warning-soft text-warning" title="Interview paused">
+          <p className="mt-2 text-sm text-ink-secondary">Your answers are saved on the server. When you return you continue from the next unanswered question — nothing is asked twice.</p>
           <Button className="mt-6" onClick={() => void load()}>
             <RotateCcw aria-hidden />
             Resume interview
           </Button>
-        </CenteredMessage>
-      )
-    case 'complete':
-      return (
-        <CenteredMessage icon={CheckCircle2} tone="bg-success-soft text-success" title="Interview complete">
-          <p className="mt-2 text-sm text-ink-secondary">Interview complete. A human reviewer will make the decision.</p>
-          {!persistence.durable && (
-            <Notice tone="warning" title="Demo persistence" className="mt-6 text-left">
-              Your answers were saved locally in this browser for the demo. This is not crash-safe storage.
-            </Notice>
-          )}
-        </CenteredMessage>
+        </Centered>
       )
   }
 }

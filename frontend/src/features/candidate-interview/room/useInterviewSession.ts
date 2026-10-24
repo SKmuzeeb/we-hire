@@ -1,338 +1,232 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useServices } from '@/app/providers/ServicesContext'
-import { providerLabel } from '@/config/labels'
-import type { InterviewerTurn, InterviewerTurnRequest } from '@/services/ai/types'
-import { firstUnansweredIndex, idempotencyKey, looksLikeDontKnow } from '@/services/session/sessionRules'
-import type {
-  AnswerSource,
-  AnswerSubmission,
-  InterviewLanguage,
-  NonAnswerKind,
-  SessionEvent,
-  SessionEventType,
-  SessionSnapshot,
-  StoredAnswer,
-} from '@/types/session'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ApiClient } from '@/api/client'
+import type { CandidateSession, InterviewerTurn, Language } from '@/api/types'
+import type { TextToSpeechProvider } from '@/services/speech/types'
+import { EventOutbox } from './eventOutbox'
 
-export type SaveState =
-  | { kind: 'idle' }
-  | { kind: 'saving' }
-  | { kind: 'saved'; label: string }
-  | { kind: 'failed'; message: string }
+export type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved' } | { kind: 'failed'; message: string }
+export type Finish = 'completed' | 'withdrawn' | 'interrupted'
 
-export interface ProviderState {
-  activeProviderId: InterviewerTurn['providerId'] | null
-  /** Set when the chain fell back from the primary provider. */
-  fallbackMessage: string | null
+const draftKey = (interviewId: string, questionId: string) => `exterview.draft.${interviewId}.${questionId}`
+const readDraft = (k: string) => {
+  try {
+    return sessionStorage.getItem(k) ?? ''
+  } catch {
+    return ''
+  }
 }
-
-const DRAFT_DEBOUNCE_MS = 800
-
-function isAbort(err: unknown) {
-  return (err as { code?: string })?.code === 'aborted' || (err as { name?: string })?.name === 'AbortError'
+const writeDraft = (k: string, v: string) => {
+  try {
+    if (v) sessionStorage.setItem(k, v)
+    else sessionStorage.removeItem(k)
+  } catch {
+    /* per-viewer convenience only */
+  }
 }
 
 /**
- * Drives one candidate interview session against the configured persistence
- * adapter and AI provider chain. Questions come only from `initial.config`.
+ * Drives one candidate interview through the backend. The browser never decides
+ * state: it sends events (start, question asked/heard, answer segments, answer
+ * completed, drops) and the server applies them in order. An answer counts as
+ * saved only after the server acknowledges its events.
  */
-export function useInterviewSession({
-  initial,
-  language,
-  onCompleted,
-}: {
-  initial: SessionSnapshot
-  language: InterviewLanguage
-  onCompleted: () => void
-}) {
-  const { persistence, conversation, speechOutput } = useServices()
-  const config = initial.config
-  const { tenantId, sessionId } = config
-
-  const [answers, setAnswers] = useState<Record<string, StoredAnswer>>(initial.answers)
-  const [index, setIndex] = useState(() => Math.max(0, firstUnansweredIndex(initial)))
-  const [draft, setDraftState] = useState(() => initial.drafts[config.questions[Math.max(0, firstUnansweredIndex(initial))]?.id ?? ''] ?? '')
+export function useInterviewSession({ api, session, language, tts, onFinished }: { api: ApiClient; session: CandidateSession; language: Language; tts: TextToSpeechProvider; onFinished: (f: Finish) => void }) {
+  const outbox = useMemo(() => new EventOutbox(api, session.interviewId, session.lastSeq), [api, session.interviewId, session.lastSeq])
+  const answered = useRef(new Set(session.progress.filter((p) => p.status === 'answered').map((p) => p.questionId)))
+  const firstOpen = () => session.questions.findIndex((q) => !answered.current.has(q.questionId))
+  const [index, setIndex] = useState(() => Math.max(0, firstOpen()))
+  const current = session.questions[index]
+  const [captured, setCaptured] = useState<Record<string, string>>(() => ({ ...session.drafts }))
+  const [draft, setDraftState] = useState(() => (current ? readDraft(draftKey(session.interviewId, current.questionId)) : ''))
   const [turn, setTurn] = useState<InterviewerTurn | null>(null)
   const [thinking, setThinking] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
-  const [provider, setProvider] = useState<ProviderState>({ activeProviderId: null, fallbackMessage: null })
-  const [interviewerVoice, setInterviewerVoice] = useState(() => speechOutput.isSupported())
-
-  const seq = useRef(initial.sequence)
-  const attempts = useRef<Record<string, number>>({ ...initial.attempts })
-  const answersRef = useRef(answers)
-  const indexRef = useRef(index)
-  const pending = useRef<AnswerSubmission | null>(null)
-  const interaction = useRef<AbortController | null>(null)
-  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const draftRef = useRef(draft)
+  const [pendingEvents, setPendingEvents] = useState(0)
+  const [interviewerVoice, setInterviewerVoice] = useState(() => tts.isSupported())
   const voiceRef = useRef(interviewerVoice)
-  const started = useRef(false)
-  const advancing = useRef(false)
-  answersRef.current = answers
-  indexRef.current = index
   voiceRef.current = interviewerVoice
+  const busy = useRef(false)
+  const started = useRef(false)
 
-  const current = config.questions[index]
-
-  const logEvent = useCallback(
-    (type: SessionEventType, extra: { questionId?: string; detail?: string } = {}): SessionEvent => {
-      const sequence = ++seq.current
-      const event: SessionEvent = { id: `${sessionId}:${sequence}`, tenantId, sessionId, sequence, type, at: new Date().toISOString(), ...extra }
-      persistence.appendEvents(tenantId, sessionId, [event]).catch(() => {
-        /* event logging is best-effort; answers use their own acknowledged path */
-      })
-      return event
-    },
-    [persistence, sessionId, tenantId],
-  )
-
-  // Surface provider errors, fallbacks and discarded unconfigured questions.
-  useEffect(
-    () =>
-      conversation.onEvent((e) => {
-        const questionId = config.questions[indexRef.current]?.id
-        if (e.type === 'provider.fallback') {
-          logEvent('provider.fallback', { questionId, detail: `${e.from} → ${e.to}: ${e.reason}` })
-          setProvider((p) => ({ ...p, fallbackMessage: `${providerLabel[e.from]} is unavailable — continuing with ${providerLabel[e.to]}.` }))
-        } else if (e.type === 'provider.error') {
-          logEvent('provider.error', { questionId, detail: `${e.providerId}: ${e.error.code} — ${e.error.message}` })
-        } else {
-          logEvent('unconfigured_question', { questionId, detail: e.detail })
-        }
-      }),
-    [conversation, config.questions, logEvent],
-  )
+  useEffect(() => {
+    const off = outbox.onChange((s) => {
+      setPendingEvents(s.pending)
+      setSave((prev) => (s.failing ? { kind: 'failed', message: s.lastError ?? 'Network error' } : prev.kind === 'failed' ? { kind: s.pending ? 'saving' : 'saved' } : prev))
+    })
+    return () => {
+      off()
+      outbox.dispose()
+    }
+  }, [outbox])
 
   const speak = useCallback(
-    async (req: InterviewerTurnRequest, signal: AbortSignal) => {
+    async (req: Parameters<ApiClient['turn']>[0]) => {
       setThinking(true)
-      let next: InterviewerTurn
+      let t: InterviewerTurn
       try {
-        next = await conversation.generateTurn(req, signal)
-      } catch (err) {
-        if (isAbort(err) || signal.aborted) return
-        // Even the mock failed (e.g. simulated): fall back to the configured text verbatim.
-        next = { say: req.question?.prompt ?? 'Let’s continue.', questionId: req.question?.id ?? null, providerId: 'mock' }
-      } finally {
-        if (!signal.aborted) setThinking(false)
+        t = await api.turn(req)
+      } catch {
+        const q = session.questions.find((x) => x.questionId === req.questionId)
+        t = { say: q ? `Question ${q.ordinal} of ${session.questions.length}. ${q.text}` : 'Let us continue.', questionId: q?.questionId ?? null, source: 'configured_text' }
       }
-      if (signal.aborted) return
-      setTurn(next)
-      setProvider((p) => ({ activeProviderId: next.providerId, fallbackMessage: next.providerId === conversation.providers[0]!.id ? null : p.fallbackMessage }))
-      if (voiceRef.current && speechOutput.isSupported()) {
+      setThinking(false)
+      setTurn(t)
+      if (voiceRef.current && tts.isSupported()) {
         setSpeaking(true)
-        await speechOutput.speak(next.say, language)
+        await tts.speak(t.say, language)
         setSpeaking(false)
       }
     },
-    [conversation, language, speechOutput],
+    [api, language, session.questions, tts],
   )
 
-  const presentQuestion = useCallback(
-    async (i: number, signal: AbortSignal) => {
-      const q = config.questions[i]
-      if (!q || signal.aborted) return
-      const attempt = (attempts.current[q.id] ?? 0) + 1
-      attempts.current[q.id] = attempt
-      persistence.recordAttempt(tenantId, sessionId, q.id, attempt).catch(() => {})
-      logEvent('question.presented', { questionId: q.id, detail: `attempt ${attempt}` })
-      await speak({ kind: 'present_question', config, language, question: q }, signal)
+  const present = useCallback(
+    async (i: number) => {
+      const q = session.questions[i]
+      if (!q) return
+      void outbox.send([{ type: 'question.asked', payload: { questionId: q.questionId } }]).catch(() => {})
+      await speak({ kind: 'present_question', questionId: q.questionId, language })
+      // Only once the question has been fully presented is it "heard" (else a drop makes it `unheard` and it is re-asked).
+      void outbox.send([{ type: 'question.audio_completed', payload: { questionId: q.questionId } }]).catch(() => {})
     },
-    [config, language, logEvent, persistence, sessionId, speak, tenantId],
+    [language, outbox, session.questions, speak],
   )
 
-  /** Cancel any in-flight interviewer turn or speech and start a new one. Touches refs only. */
-  const newInteraction = () => {
-    interaction.current?.abort()
-    speechOutput.cancel()
-    const ac = new AbortController()
-    interaction.current = ac
-    return ac.signal
-  }
-
-  // Start or resume once. Turn generation is abortable (and re-run under StrictMode).
+  // Start or continue once. The server decides whether this is a first start or a continuation.
   useEffect(() => {
-    if (!started.current) {
-      started.current = true
-      const resumed = Object.keys(initial.answers).length > 0 || initial.status === 'interrupted' || Object.keys(initial.drafts).length > 0
-      persistence.setStatus(tenantId, sessionId, 'in_progress').catch(() => {})
-      logEvent(resumed ? 'session.resumed' : 'session.started', { detail: resumed ? `resuming at question ${indexRef.current + 1}` : undefined })
-    }
-    if (firstUnansweredIndex({ config, answers: answersRef.current }) === -1) {
-      onCompleted()
-      return
-    }
-    const ac = new AbortController()
-    interaction.current = ac
-    const resumed = Object.keys(initial.answers).length > 0
+    if (started.current) return
+    started.current = true
     void (async () => {
-      await speak({ kind: 'greeting', config, language, resumed }, ac.signal)
-      if (!ac.signal.aborted) await presentQuestion(indexRef.current, ac.signal)
-    })()
-    return () => {
-      ac.abort()
-      speechOutput.cancel()
-    }
-    // Run once per mount; later turns are driven by user actions.
-  }, [])
-
-  useEffect(
-    () => () => {
-      interaction.current?.abort()
-      if (draftTimer.current) clearTimeout(draftTimer.current)
-    },
-    [],
-  )
-
-  const setDraft = useCallback(
-    (text: string | ((prev: string) => string)) => {
-      setDraftState((prev) => {
-        const value = typeof text === 'function' ? text(prev) : text
-        draftRef.current = value
-        return value
-      })
-      if (draftTimer.current) clearTimeout(draftTimer.current)
-      const questionId = config.questions[indexRef.current]?.id
-      draftTimer.current = setTimeout(() => {
-        if (questionId && !answersRef.current[questionId]) {
-          persistence.saveDraft(tenantId, sessionId, questionId, draftRef.current).catch(() => {})
-        }
-      }, DRAFT_DEBOUNCE_MS)
-    },
-    [config.questions, persistence, sessionId, tenantId],
-  )
-
-  const finish = useCallback(async () => {
-    await persistence.setStatus(tenantId, sessionId, 'completed').catch(() => {})
-    logEvent('session.completed')
-    onCompleted()
-  }, [logEvent, onCompleted, persistence, sessionId, tenantId])
-
-  const advance = useCallback(
-    async (sub: AnswerSubmission) => {
-      advancing.current = true
-      setDraftState('')
-      draftRef.current = ''
-      const signal = newInteraction()
-      const q = config.questions.find((x) => x.id === sub.questionId)
-      if (!sub.nonAnswer && q) {
-        await speak({ kind: 'acknowledge', config, language, question: q, candidateAnswer: sub.text }, signal)
-      }
-      if (signal.aborted) return
-      const next = config.questions.findIndex((x) => !answersRef.current[x.id])
-      if (next === -1) {
-        await finish()
+      await outbox.send([{ type: 'interview.started' }]).catch(() => {})
+      await speak({ kind: 'greeting', language })
+      if (firstOpen() === -1) {
+        onFinished('completed')
         return
       }
-      // Keep the "saved" status visible for the previous answer until the next submission.
-      setIndex(next)
-      indexRef.current = next
-      advancing.current = false
-      await presentQuestion(next, signal)
+      await present(index)
+    })()
+    return () => tts.cancel()
+    // run once per mount
+  }, [])
+
+  const setDraft = useCallback(
+    (v: string | ((p: string) => string)) => {
+      setDraftState((prev) => {
+        const next = typeof v === 'function' ? v(prev) : v
+        if (current) writeDraft(draftKey(session.interviewId, current.questionId), next)
+        return next
+      })
     },
-    [config, finish, language, presentQuestion, speak],
+    [current, session.interviewId],
   )
 
-  const send = useCallback(
-    async (sub: AnswerSubmission) => {
+  /** A finalised speech chunk is sent immediately as its own segment: captured speech is durable at once (N1). */
+  const captureSpeech = useCallback(
+    (text: string) => {
+      if (!current || !text.trim()) return
+      setCaptured((c) => ({ ...c, [current.questionId]: `${c[current.questionId] ?? ''} ${text}`.trim() }))
       setSave({ kind: 'saving' })
-      try {
-        const ack = await persistence.submitAnswer(sub)
-        pending.current = null
-        const stored: StoredAnswer = { ...sub, acknowledgedAt: ack.acknowledgedAt }
-        answersRef.current = { ...answersRef.current, [sub.questionId]: stored }
-        setAnswers(answersRef.current)
-        setSave({ kind: 'saved', label: persistence.savedLabel })
-        logEvent('answer.acknowledged', { questionId: sub.questionId, detail: `${ack.status} ${sub.idempotencyKey}` })
-        await advance(sub)
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Could not save your answer'
-        setSave({ kind: 'failed', message })
-        logEvent('answer.save_failed', { questionId: sub.questionId, detail: message })
-      }
+      void outbox
+        .send([{ type: 'answer.segment', payload: { questionId: current.questionId, transcript: text, final: true, language } }])
+        .then(() => setSave({ kind: 'saved' }))
+        .catch(() => {})
     },
-    [advance, logEvent, persistence],
+    [current, language, outbox],
   )
 
-  /** Submit the current draft (or a labelled non-answer). Returns false if there was nothing to submit. */
+  /** Submit the typed remainder (if any) and complete the answer. Returns false when there is nothing to submit. */
   const submit = useCallback(
-    async (opts: { source: AnswerSource; nonAnswer?: NonAnswerKind }) => {
-      const q = config.questions[indexRef.current]
-      if (!q || pending.current || advancing.current) return false
-      const text = draftRef.current.trim()
-      if (!opts.nonAnswer && !text) return false
-      if (draftTimer.current) clearTimeout(draftTimer.current)
-      const attempt = attempts.current[q.id] ?? 1
-      const sub: AnswerSubmission = {
-        tenantId,
-        sessionId,
-        questionId: q.id,
-        attempt,
-        idempotencyKey: idempotencyKey(sessionId, q.id, attempt),
-        sequence: ++seq.current,
-        text,
-        nonAnswer: opts.nonAnswer ?? (looksLikeDontKnow(text) ? 'dont_know' : null),
-        language,
-        source: opts.source,
-        submittedAt: new Date().toISOString(),
+    async (opts: { nonAnswer?: boolean } = {}) => {
+      if (!current || busy.current) return false
+      const text = draft.trim()
+      if (!opts.nonAnswer && !text && !captured[current.questionId]) return false
+      busy.current = true
+      setSave({ kind: 'saving' })
+      const q = current
+      try {
+        const events: { type: string; payload: Record<string, unknown> }[] = []
+        if (text || opts.nonAnswer) events.push({ type: 'answer.segment', payload: { questionId: q.questionId, transcript: opts.nonAnswer ? '' : text, final: true, language } })
+        events.push({ type: 'answer.completed', payload: { questionId: q.questionId } })
+        await outbox.send(events)
+        setSave({ kind: 'saved' })
+        writeDraft(draftKey(session.interviewId, q.questionId), '')
+        answered.current.add(q.questionId)
+        setDraftState('')
+        const next = firstOpen()
+        if (next === -1) {
+          await speak({ kind: 'closing', language })
+          onFinished('completed')
+          return true
+        }
+        setIndex(next)
+        setDraftState(readDraft(draftKey(session.interviewId, session.questions[next]!.questionId)))
+        await present(next)
+        return true
+      } catch (err) {
+        setSave({ kind: 'failed', message: err instanceof Error ? err.message : 'Not saved' })
+        return false
+      } finally {
+        busy.current = false
       }
-      pending.current = sub
-      logEvent('answer.submitted', { questionId: q.id, detail: sub.idempotencyKey })
-      await send(sub)
-      return true
     },
-    [config.questions, language, logEvent, send, sessionId, tenantId],
+    [captured, current, draft, language, onFinished, outbox, present, session, speak],
   )
 
-  /** Retry a failed save with the SAME idempotency key so the server can dedupe. */
-  const retrySave = useCallback(async () => {
-    if (pending.current) await send(pending.current)
-  }, [send])
+  /** Exiting is an interruption, never a completion. */
+  const exit = useCallback(async () => {
+    tts.cancel()
+    await outbox.send([{ type: 'connection.dropped', payload: { reason: 'device_off' } }]).catch(() => {})
+    onFinished('interrupted')
+  }, [onFinished, outbox, tts])
 
-  const interrupt = useCallback(async () => {
-    interaction.current?.abort()
-    speechOutput.cancel()
-    if (draftTimer.current) clearTimeout(draftTimer.current)
-    const q = config.questions[indexRef.current]
-    if (q && draftRef.current && !answersRef.current[q.id]) {
-      await persistence.saveDraft(tenantId, sessionId, q.id, draftRef.current).catch(() => {})
-    }
-    await persistence.setStatus(tenantId, sessionId, 'interrupted').catch(() => {})
-    logEvent('session.interrupted', { questionId: q?.id })
-  }, [config.questions, logEvent, persistence, sessionId, speechOutput, tenantId])
+  /** "I want to stop": a withdrawal. Answers are kept; a human decides (never an automatic rejection). */
+  const stop = useCallback(async () => {
+    tts.cancel()
+    await outbox.send([{ type: 'candidate.stop_requested' }])
+    onFinished('withdrawn')
+  }, [onFinished, outbox, tts])
 
-  const replayQuestion = useCallback(() => {
-    const q = config.questions[indexRef.current]
-    if (!q) return
-    const signal = newInteraction()
-    void speak({ kind: 'present_question', config, language, question: q }, signal)
-  }, [config, language, speak])
+  /** Report an offline period after reconnecting; the server classifies it as a pause or an interruption from the timestamps. */
+  const reportOfflinePeriod = useCallback(
+    (from: Date, to: Date) => {
+      void outbox.send([
+        { type: 'connection.dropped', payload: { reason: 'network' }, occurredAt: from },
+        { type: 'connection.restored', occurredAt: to },
+      ]).catch(() => {})
+    },
+    [outbox],
+  )
+
+  const replay = useCallback(() => {
+    if (current) void speak({ kind: 'present_question', questionId: current.questionId, language })
+  }, [current, language, speak])
 
   return {
-    config,
     current,
     index,
-    total: config.questions.length,
-    answeredCount: Object.keys(answers).length,
+    total: session.questions.length,
+    answeredCount: answered.current.size,
     draft,
     setDraft,
+    captured: current ? (captured[current.questionId] ?? '') : '',
+    captureSpeech,
     turn,
     thinking,
     speaking,
     save,
-    provider,
+    pendingEvents,
     interviewerVoice,
     setInterviewerVoice: (on: boolean) => {
-      if (!on) speechOutput.cancel()
+      if (!on) tts.cancel()
       setInterviewerVoice(on)
     },
     submit,
-    retrySave,
-    interrupt,
-    replayQuestion,
-    logEvent,
+    exit,
+    stop,
+    replay,
+    reportOfflinePeriod,
+    retrySave: () => outbox.retryNow(),
   }
 }
 

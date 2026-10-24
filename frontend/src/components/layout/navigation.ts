@@ -1,14 +1,4 @@
-import {
-  Activity,
-  FileBarChart2,
-  FlaskConical,
-  Inbox,
-  LayoutDashboard,
-  ListChecks,
-  MessagesSquare,
-  Settings,
-  type LucideIcon,
-} from 'lucide-react'
+import { Activity, CircleDollarSign, FileBarChart2, FlaskConical, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Settings, type LucideIcon } from 'lucide-react'
 
 export interface NavItem {
   label: string
@@ -22,6 +12,7 @@ export const primaryNav: NavItem[] = [
   { label: 'AI Interview Room', to: '/interview-room', icon: MessagesSquare },
   { label: 'Evaluation Reports', to: '/reports', icon: FileBarChart2 },
   { label: 'Review Inbox', to: '/inbox', icon: Inbox },
+  { label: 'Costs', to: '/costs', icon: CircleDollarSign },
 ]
 
 export const developerNav: NavItem[] = [
@@ -33,11 +24,8 @@ export const footerNav: NavItem[] = [{ label: 'Settings', to: '/settings', icon:
 
 const all = [...primaryNav, ...developerNav, ...footerNav]
 
-/** Resolve the page title for the top bar from the current path. */
 export function titleForPath(pathname: string): string {
   if (pathname === '/') return 'Overview'
-  const match = all
-    .filter((n) => n.to !== '/' && pathname.startsWith(n.to))
-    .sort((a, b) => b.to.length - a.to.length)[0]
+  const match = all.filter((n) => n.to !== '/' && pathname.startsWith(n.to)).sort((a, b) => b.to.length - a.to.length)[0]
   return match?.label ?? 'Exterview'
 }

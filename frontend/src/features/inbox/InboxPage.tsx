@@ -1,83 +1,118 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { CalendarClock, ClipboardCheck, FileBarChart2, Gavel, Inbox } from 'lucide-react'
+import { CalendarClock, FileBarChart2, Gavel, Inbox } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Label, Textarea } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/misc'
 import { EmptyState } from '@/components/feedback/EmptyState'
-import { DemoDataBadge, HumanDecisionStatement, Notice } from '@/components/feedback/Notices'
-import { ReviewTaskBadge } from '@/components/feedback/StatusBadge'
-import { reviewDecisionLabel } from '@/config/labels'
-import { demoReviewTasks } from '@/data/demo/reviews'
-import { DEMO_NOW } from '@/data/demo/clock'
-import type { ReviewDecision, ReviewTask } from '@/types/domain'
+import { HumanDecisionStatement, Notice } from '@/components/feedback/Notices'
+import { QueryState } from '@/components/feedback/QueryState'
+import { InboxStatusBadge } from '@/components/feedback/StatusBadge'
+import { useAuth } from '@/app/providers/AuthContext'
+import { useServices } from '@/app/providers/ServicesContext'
+import { useAsync } from '@/hooks/useAsync'
+import { ApiError } from '@/api/client'
+import type { HumanDecision, InboxItem } from '@/api/types'
+import { decisionLabel, inboxKindLabel } from '@/config/labels'
 import { cn } from '@/utils/cn'
-import { formatDateTime } from '@/utils/format'
-import { DecisionDialog } from './DecisionDialog'
+import { formatDateTime, formatRelative } from '@/utils/format'
 
-type View = 'open' | 'closed' | 'all'
+type View = 'pending' | 'resolved' | 'all'
 
-const isOpen = (t: ReviewTask) => t.status === 'pending' || t.status === 'in_review'
+function DecisionForm({ item, onDone }: { item: InboxItem; onDone: () => void }) {
+  const { api } = useServices()
+  const [decision, setDecision] = useState<HumanDecision | ''>('')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  // One Idempotency-Key per intended decision: a retry (double click, network retry) reuses it.
+  const key = useMemo(() => `ui-${item.itemId}-${crypto.randomUUID()}`, [item.itemId])
 
-function dueLabel(t: ReviewTask) {
-  const hours = Math.round((new Date(t.dueAt).getTime() - DEMO_NOW.getTime()) / 3_600_000)
-  if (!isOpen(t)) return formatDateTime(t.dueAt)
-  if (hours < 0) return 'Overdue'
-  return hours === 0 ? 'Due within the hour' : `Due in ${hours}h`
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!decision) return setError('Choose a decision.')
+    if (reason.trim().length < 10) return setError('Add a justification of at least 10 characters.')
+    setBusy(true)
+    setError(null)
+    try {
+      await api.decide(item.itemId, key, { decision, reason: reason.trim() })
+      toast.success('Decision recorded', { description: 'Resolved exactly once on the server.' })
+      onDone()
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        toast.error('Already resolved by someone else', { description: `${String(err.body.decision ?? '')} by ${String(err.body.resolvedBy ?? 'another reviewer')}. The item has been refreshed.` })
+        onDone()
+      } else setError(err instanceof Error ? err.message : 'Could not record the decision')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-3" noValidate>
+      <fieldset>
+        <legend className="mb-2 text-xs font-medium text-ink-secondary">Your decision</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {item.allowedDecisions.map((d) => (
+            <label key={d} className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary-soft">
+              <input type="radio" name="decision" value={d} checked={decision === d} onChange={() => setDecision(d)} className="accent-primary" />
+              {decisionLabel[d]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="space-y-1.5">
+        <Label htmlFor="reason">Justification</Label>
+        <Textarea id="reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Explain the evidence behind this decision." />
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <Button type="submit" disabled={busy}>
+        <Gavel aria-hidden />
+        {busy ? 'Recording…' : 'Record decision'}
+      </Button>
+    </form>
+  )
 }
 
 export function InboxPage() {
-  const [tasks, setTasks] = useState(demoReviewTasks)
+  const { api } = useServices()
+  const { me } = useAuth()
   const [params, setParams] = useSearchParams()
-  const [view, setView] = useState<View>('open')
-  const [deciding, setDeciding] = useState(false)
+  const [view, setView] = useState<View>('pending')
+  const list = useAsync(() => api.inbox(view === 'all' ? {} : { status: view }), [view], { pollMs: 15_000 })
+  const selectedId = params.get('item') ?? list.data?.[0]?.itemId ?? null
+  const detail = useAsync(() => (selectedId ? api.inboxItem(selectedId) : Promise.resolve(null)), [selectedId])
+  const canDecide = me?.role === 'admin' || me?.role === 'reviewer'
+  useEffect(() => {
+    if (params.get('item') && view !== 'all') setView('all')
+    // only on first load with a deep link
+  }, [])
 
-  const visible = tasks.filter((t) => (view === 'all' ? true : view === 'open' ? isOpen(t) : !isOpen(t)))
-  const selected = tasks.find((t) => t.id === params.get('task')) ?? visible[0]
-
-  const select = (id: string) => setParams({ task: id }, { replace: true })
-
-  const recordDecision = (decision: ReviewDecision) => {
-    if (!selected) return
-    setTasks((all) =>
-      all.map((t) =>
-        t.id === selected.id
-          ? {
-              ...t,
-              status: 'resolved',
-              decision,
-              version: t.version + 1,
-              history: [...t.history, { at: DEMO_NOW.toISOString(), actor: 'Sam Patel', action: `Decision recorded: ${reviewDecisionLabel[decision]} (simulated)` }],
-            }
-          : t,
-      ),
-    )
-    setDeciding(false)
-    toast.success('Decision recorded (simulated)', { description: 'Held in this tab only. Not sent to a backend.' })
+  const refresh = async () => {
+    await Promise.all([list.reload(), detail.reload()])
   }
 
   return (
     <>
-      <PageHeader
-        title="Review Inbox"
-        description="Evaluation reports that need a human decision. Inspect the evidence, then record a decision."
-        meta={<DemoDataBadge />}
-        breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Review Inbox' }]}
-      />
-
-      <div className="grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+      <PageHeader title="Review Inbox" description="The only place a human is asked anything. Each decision resolves exactly once and resumes the work once." breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Review Inbox' }]} />
+      <div className="grid gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
         <Card className="flex flex-col">
           <div className="border-b border-border p-3">
             <Tabs value={view} onValueChange={(v) => setView(v as View)}>
-              <TabsList className="w-full" aria-label="Filter tasks">
-                <TabsTrigger value="open" className="flex-1">
-                  Open ({tasks.filter(isOpen).length})
+              <TabsList className="w-full" aria-label="Filter items">
+                <TabsTrigger value="pending" className="flex-1">
+                  Pending
                 </TabsTrigger>
-                <TabsTrigger value="closed" className="flex-1">
-                  Closed
+                <TabsTrigger value="resolved" className="flex-1">
+                  Resolved
                 </TabsTrigger>
                 <TabsTrigger value="all" className="flex-1">
                   All
@@ -85,126 +120,111 @@ export function InboxPage() {
               </TabsList>
             </Tabs>
           </div>
-          {visible.length === 0 ? (
-            <EmptyState icon={Inbox} title="Nothing here" description="No review tasks match this view." />
-          ) : (
-            <ul className="divide-y divide-border" aria-label="Review tasks">
-              {visible.map((t) => (
-                <li key={t.id}>
-                  <button
-                    type="button"
-                    onClick={() => select(t.id)}
-                    aria-current={selected?.id === t.id ? 'true' : undefined}
-                    className={cn(
-                      'w-full px-4 py-3 text-left transition-colors hover:bg-surface-muted/60',
-                      selected?.id === t.id && 'bg-primary-soft/60 hover:bg-primary-soft/60',
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-medium text-ink">{t.candidateName}</span>
-                      <ReviewTaskBadge status={t.status} />
-                    </div>
-                    <p className="mt-0.5 truncate text-xs text-ink-secondary">{t.reason}</p>
-                    <p className="mt-1 flex items-center gap-1 text-[11px] text-ink-muted">
-                      <CalendarClock aria-hidden className="size-3" />
-                      {dueLabel(t)} · <span className="font-mono">{t.id}</span>
-                    </p>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-
-        {selected ? (
-          <div className="space-y-4">
-            <Card>
-              <CardHeader>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <CardTitle className="text-base">{selected.candidateName}</CardTitle>
-                    <ReviewTaskBadge status={selected.status} />
-                  </div>
-                  <p className="mt-1 text-xs text-ink-muted">
-                    <span className="font-mono">{selected.id}</span> · {selected.role} · Interview{' '}
-                    <Link to={`/interviews/${selected.interviewId}`} className="font-mono text-primary hover:underline">
-                      {selected.interviewId}
-                    </Link>
-                  </p>
-                </div>
-                <div className="flex shrink-0 gap-2">
-                  <Button asChild variant="secondary" size="sm">
-                    <Link to={`/reports/${selected.reportId}`}>
-                      <FileBarChart2 aria-hidden />
-                      Evidence
-                    </Link>
-                  </Button>
-                  <Button size="sm" disabled={!isOpen(selected)} onClick={() => setDeciding(true)}>
-                    <Gavel aria-hidden />
-                    Decide
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-md bg-surface-muted p-3">
-                    <p className="text-[11px] text-ink-muted">Reason</p>
-                    <p className="text-sm font-medium text-ink">{selected.reason}</p>
-                  </div>
-                  <div className="rounded-md bg-surface-muted p-3">
-                    <p className="text-[11px] text-ink-muted">Deadline</p>
-                    <p className="text-sm font-medium text-ink">{dueLabel(selected)}</p>
-                  </div>
-                  <div className="rounded-md bg-surface-muted p-3">
-                    <p className="text-[11px] text-ink-muted">Assignee</p>
-                    <p className="text-sm font-medium text-ink">{selected.assignee ?? 'Unassigned'}</p>
-                  </div>
-                </div>
-                <div>
-                  <p className="mb-1 text-xs font-medium text-ink-secondary">Report summary</p>
-                  <p className="text-sm text-ink-secondary">{selected.summary}</p>
-                </div>
-                {selected.decision && (
-                  <Badge tone="primary">
-                    <ClipboardCheck aria-hidden />
-                    Decision: {reviewDecisionLabel[selected.decision]}
-                  </Badge>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Resolution history</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ol className="space-y-3 border-l border-border pl-4">
-                  {selected.history.map((h) => (
-                    <li key={`${h.at}-${h.action}`} className="relative">
-                      <span aria-hidden className="absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-surface bg-primary" />
-                      <p className="text-sm text-ink">{h.action}</p>
-                      <p className="text-xs text-ink-muted">
-                        {h.actor} · {formatDateTime(h.at)}
-                      </p>
+          <QueryState state={list}>
+            {(items) =>
+              items.length === 0 ? (
+                <EmptyState icon={Inbox} title="Nothing here" description="Decisions appear when interviews finish, expire, hit a limit, or a candidate withdraws." />
+              ) : (
+                <ul className="divide-y divide-border" aria-label="Inbox items">
+                  {items.map((t) => (
+                    <li key={t.itemId}>
+                      <button
+                        type="button"
+                        onClick={() => setParams({ item: t.itemId }, { replace: true })}
+                        aria-current={selectedId === t.itemId ? 'true' : undefined}
+                        className={cn('w-full px-4 py-3 text-left transition-colors hover:bg-surface-muted/60', selectedId === t.itemId && 'bg-primary-soft/60')}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-sm font-medium text-ink">{inboxKindLabel[t.kind]}</span>
+                          <InboxStatusBadge item={t} />
+                        </div>
+                        <p className="mt-0.5 truncate font-mono text-xs text-ink-muted">{t.interviewId}</p>
+                        <p className="mt-1 flex items-center gap-1 text-[11px] text-ink-muted">
+                          <CalendarClock aria-hidden className="size-3" />
+                          due {formatRelative(t.deadlineAt)}
+                          {t.reminderCount > 0 && ` · ${t.reminderCount} reminder(s) sent`}
+                        </p>
+                      </button>
                     </li>
                   ))}
-                </ol>
-              </CardContent>
+                </ul>
+              )
+            }
+          </QueryState>
+        </Card>
+
+        <div className="space-y-4">
+          {!selectedId ? (
+            <Card>
+              <EmptyState icon={Inbox} title="Select an item" />
             </Card>
-
-            <Notice tone="warning" title="Exactly-once decisions are not verified in frontend mode">
-              The future backend will reject stale decisions with a conflict (HTTP 409) using the task version. This
-              screen will then show the conflict and refresh the task.
-            </Notice>
-            <HumanDecisionStatement />
-
-            <DecisionDialog task={selected} open={deciding} onOpenChange={setDeciding} onSubmit={recordDecision} />
-          </div>
-        ) : (
-          <Card>
-            <EmptyState icon={Inbox} title="Select a review task" description="Choose a task to inspect its evidence." />
-          </Card>
-        )}
+          ) : (
+            <QueryState state={detail}>
+              {(item: InboxItem | null) =>
+                !item ? null : (
+                <>
+                  <Card>
+                    <CardHeader>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <CardTitle className="text-base">{inboxKindLabel[item.kind]}</CardTitle>
+                          <InboxStatusBadge item={item} />
+                        </div>
+                        <p className="mt-1 text-xs text-ink-muted">
+                          Interview{' '}
+                          <Link to={`/interviews/${item.interviewId}`} className="font-mono text-primary hover:underline">
+                            {item.interviewId}
+                          </Link>{' '}
+                          · deadline {formatDateTime(item.deadlineAt)}
+                        </p>
+                      </div>
+                      <Button asChild variant="secondary" size="sm">
+                        <Link to={`/reports/${item.interviewId}`}>
+                          <FileBarChart2 aria-hidden />
+                          Evidence
+                        </Link>
+                      </Button>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <p className="text-sm text-ink-secondary">{item.summary}</p>
+                      {item.status === 'resolved' ? (
+                        <Badge tone="success">
+                          Resolved: {item.decision && decisionLabel[item.decision]} by {item.resolvedBy} · {formatDateTime(item.resolvedAt)}
+                        </Badge>
+                      ) : canDecide ? (
+                        <DecisionForm item={item} onDone={() => void refresh()} />
+                      ) : (
+                        <Notice tone="info" title="Reviewer role required">Recruiters can view items; reviewers and admins decide.</Notice>
+                      )}
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Decision history</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      {item.history?.length ? (
+                        <ol className="space-y-2 border-l border-border pl-4 text-sm">
+                          {item.history.map((h, i) => (
+                            <li key={i}>
+                              {decisionLabel[h.decision]} by {h.by} —{' '}
+                              <Badge tone={h.status === 'applied' ? 'success' : 'warning'}>{h.status === 'applied' ? 'applied' : 'conflict (409)'}</Badge>
+                              <span className="ml-2 text-xs text-ink-muted">{formatDateTime(h.at)}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p className="text-sm text-ink-muted">No decision attempts yet. Reminders: {item.reminderCount}.</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                  <HumanDecisionStatement />
+                </>
+                )
+              }
+            </QueryState>
+          )}
+        </div>
       </div>
     </>
   )

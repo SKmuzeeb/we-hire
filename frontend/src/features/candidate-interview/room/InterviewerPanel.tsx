@@ -1,8 +1,8 @@
 import { Bot, Loader2, RotateCcw } from 'lucide-react'
-import { competencyLabel, providerLabel, questionTypeLabel } from '@/config/labels'
-import type { InterviewQuestion } from '@/types/domain'
-import type { InterviewerTurn } from '@/services/ai/types'
+import type { CandidateSession, InterviewerTurn } from '@/api/types'
 import { cn } from '@/utils/cn'
+
+type Question = CandidateSession['questions'][number]
 
 function Waveform({ active }: { active: boolean }) {
   return (
@@ -18,23 +18,7 @@ function Waveform({ active }: { active: boolean }) {
   )
 }
 
-export function InterviewerPanel({
-  turn,
-  question,
-  index,
-  total,
-  thinking,
-  speaking,
-  onReplay,
-}: {
-  turn: InterviewerTurn | null
-  question: InterviewQuestion
-  index: number
-  total: number
-  thinking: boolean
-  speaking: boolean
-  onReplay: () => void
-}) {
+export function InterviewerPanel({ turn, question, total, thinking, speaking, onReplay }: { turn: InterviewerTurn | null; question: Question; total: number; thinking: boolean; speaking: boolean; onReplay: () => void }) {
   return (
     <section aria-label="AI interviewer" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-6 py-6 text-center">
       <div className="relative flex size-28 items-center justify-center">
@@ -48,35 +32,30 @@ export function InterviewerPanel({
         <span aria-live="polite">{thinking ? 'Interviewer is preparing…' : speaking ? 'Interviewer is speaking' : 'Listening'}</span>
         {thinking && <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />}
       </div>
-
-      {/* Captions: always on. */}
       <div className="w-full max-w-3xl rounded-lg bg-room-surface/80 px-5 py-4" aria-label="Interviewer captions">
         <p className="text-lg leading-relaxed text-room-ink">{turn?.say ?? '…'}</p>
-        {turn && <p className="mt-2 text-xs text-room-muted">Voice: {providerLabel[turn.providerId]}</p>}
+        {turn && <p className="mt-2 text-xs text-room-muted">Voice: {turn.source === 'configured_text' ? 'configured question text' : turn.source}</p>}
       </div>
-
       <div className="w-full max-w-3xl rounded-lg border border-room-border bg-room-surface px-5 py-4 text-left">
         <div className="mb-2 flex flex-wrap items-center gap-2 text-xs text-room-muted">
           <span className="font-medium text-room-ink">
-            Question {index + 1} of {total}
+            Question {question.ordinal} of {total}
           </span>
           <span>·</span>
-          <span>{competencyLabel[question.competency]}</span>
+          <span>{question.competency}</span>
           <span>·</span>
-          <span>{questionTypeLabel[question.type]}</span>
-          <span>·</span>
-          <span>{question.answerFormat === 'open' ? 'Open answer' : 'Short answer'}</span>
+          <span>{question.answerType === 'open' ? 'Open answer' : 'Short answer'}</span>
           <button type="button" onClick={onReplay} className="ml-auto inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-room-muted hover:bg-room-raised hover:text-room-ink">
             <RotateCcw aria-hidden className="size-3.5" />
             Repeat question
           </button>
         </div>
-        <p className="text-base leading-relaxed text-room-ink" data-question-id={question.id}>
-          {question.prompt}
+        <p className="text-base leading-relaxed text-room-ink" data-question-id={question.questionId}>
+          {question.text}
         </p>
       </div>
       <p className="sr-only" aria-live="polite">
-        Question {index + 1} of {total}: {question.prompt}
+        Question {question.ordinal} of {total}: {question.text}
       </p>
     </section>
   )

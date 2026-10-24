@@ -4,25 +4,27 @@ const CHUNK_MS = 6_000
 /** RMS level (0–1) above which a chunk is considered to contain speech. */
 const SPEECH_LEVEL = 0.04
 
+export type TranscribeFn = (audio: Blob, language: 'en' | 'hi' | 'te') => Promise<{ text: string }>
+
 /**
- * Records short audio chunks with MediaRecorder and sends each one through the
- * local proxy to Groq Whisper. Silent chunks are not sent (Whisper tends to
- * hallucinate text on silence). Better multilingual accuracy than the browser
- * recogniser, at the cost of ~1 chunk of latency.
+ * Records short audio chunks with MediaRecorder and sends each one to the
+ * backend (`POST /candidate/transcribe`), which calls Groq Whisper with the
+ * server-side key. Silent chunks are not sent (Whisper tends to hallucinate
+ * text on silence). Better Hindi/Telugu accuracy than the browser recogniser.
  */
 export class WhisperTranscriptionProvider implements SpeechToTextProvider {
   readonly id = 'whisper' as const
-  readonly label = 'Whisper via local proxy'
-  readonly privacyNote = 'Audio chunks are sent through your local proxy to the configured transcription provider (Groq).'
+  readonly label = 'Whisper (server)'
+  readonly privacyNote = 'Audio chunks are sent to the Exterview backend, which transcribes them with Groq Whisper.'
   private recorder: MediaRecorder | null = null
   private timer: ReturnType<typeof setInterval> | null = null
   private levelTimer: ReturnType<typeof setInterval> | null = null
   private audioCtx: AudioContext | null = null
   private peak = 0
   private active = false
-  private inFlight = new Set<AbortController>()
+  private inFlight = 0
 
-  constructor(private readonly proxyUrl: string) {}
+  constructor(private readonly send: TranscribeFn) {}
 
   isSupported() {
     return typeof window !== 'undefined' && typeof MediaRecorder !== 'undefined' && typeof AudioContext !== 'undefined'
@@ -44,7 +46,7 @@ export class WhisperTranscriptionProvider implements SpeechToTextProvider {
     this.watchLevel(audioStream, opts.onActivity)
     this.recordChunk(audioStream, opts)
     this.timer = setInterval(() => {
-      this.recorder?.state === 'recording' && this.recorder.stop()
+      if (this.recorder?.state === 'recording') this.recorder.stop()
       if (this.active) this.recordChunk(audioStream, opts)
     }, CHUNK_MS)
   }
@@ -70,10 +72,11 @@ export class WhisperTranscriptionProvider implements SpeechToTextProvider {
     const recorder = new MediaRecorder(stream)
     const parts: Blob[] = []
     this.peak = 0
-    recorder.ondataavailable = (e) => e.data.size > 0 && parts.push(e.data)
+    recorder.ondataavailable = (e) => {
+      if (e.data.size > 0) parts.push(e.data)
+    }
     recorder.onstop = () => {
-      const hadSpeech = this.peak > SPEECH_LEVEL
-      if (!hadSpeech || parts.length === 0) return
+      if (this.peak <= SPEECH_LEVEL || parts.length === 0) return
       void this.transcribe(new Blob(parts, { type: recorder.mimeType || 'audio/webm' }), opts)
     }
     recorder.start()
@@ -81,25 +84,18 @@ export class WhisperTranscriptionProvider implements SpeechToTextProvider {
   }
 
   private async transcribe(blob: Blob, opts: TranscriptionStartOptions) {
-    const ac = new AbortController()
-    this.inFlight.add(ac)
+    this.inFlight++
     opts.onInterim('Transcribing…')
     try {
-      const res = await fetch(`${this.proxyUrl}/api/ai/transcribe?language=${opts.language}`, {
-        method: 'POST',
-        headers: { 'Content-Type': blob.type },
-        body: blob,
-        signal: ac.signal,
-      })
-      if (!res.ok) throw new SpeechError(res.status === 503 ? 'service' : 'network', `Transcription failed (${res.status})`)
-      const data = (await res.json()) as { text?: string }
-      if (this.active && data.text?.trim()) opts.onFinal(data.text.trim())
+      const r = await this.send(blob, opts.language)
+      if (this.active && r.text.trim()) opts.onFinal(r.text.trim())
     } catch (err) {
-      if (ac.signal.aborted) return
-      opts.onError(err instanceof SpeechError ? err : new SpeechError('network', 'Transcription proxy unreachable'))
+      const status = (err as { status?: number }).status
+      // 501 = the backend runs the stub LLM (no server transcription) → fall back to the browser recogniser.
+      opts.onError(new SpeechError(status === 501 ? 'unsupported' : 'network', err instanceof Error ? err.message : 'Transcription failed'))
     } finally {
-      this.inFlight.delete(ac)
-      if (this.inFlight.size === 0) opts.onInterim('')
+      this.inFlight--
+      if (this.inFlight === 0) opts.onInterim('')
     }
   }
 
@@ -115,7 +111,5 @@ export class WhisperTranscriptionProvider implements SpeechToTextProvider {
     this.recorder = null
     void this.audioCtx?.close().catch(() => {})
     this.audioCtx = null
-    this.inFlight.forEach((ac) => ac.abort())
-    this.inFlight.clear()
   }
 }

@@ -1,0 +1,370 @@
+/** Response contracts of the Exterview backend (see backend/src/db/types.ts). Dates arrive as ISO strings. */
+
+export type Role = 'admin' | 'recruiter' | 'reviewer'
+export type Channel = 'phone' | 'voice' | 'avatar'
+export type Language = 'en' | 'hi' | 'te'
+export type InterviewStatus = 'scheduled' | 'in_progress' | 'paused' | 'interrupted' | 'completed' | 'withdrawn' | 'expired' | 'platform_failed' | 'decided'
+export type QuestionStatus = 'not_asked' | 'asked' | 'unheard' | 'partially_answered' | 'answered'
+export type HumanDecision = 'advance' | 'reject' | 'hold' | 'extend'
+export type InboxKind = 'report_review' | 'withdrawal' | 'expiry' | 'continuation_limit' | 'contact_exhausted'
+export type AnswerLabel = 'answered' | 'partial' | 'off_topic' | 'dont_know' | 'filler' | 'silence' | 'unintelligible' | 'not_asked' | 'needs_human_review'
+export type Band = 'strong' | 'consider' | 'weak' | 'insufficient_evidence'
+export type EventApplyStatus = 'pending' | 'applied' | 'buffered' | 'late_ignored' | 'rejected'
+
+export interface Me {
+  kind: 'user'
+  userId: string
+  tenantId: string
+  role: Role
+  displayName?: string
+  email?: string
+  tenantName?: string
+}
+
+export interface DevUser {
+  userId: string
+  displayName: string
+  role: Role
+  tenantId: string
+  tenantName: string
+}
+
+export interface JobDescription {
+  jobDescriptionId: string
+  title: string
+  description: string
+  requiredSkills: string[]
+  seniority: 'junior' | 'mid' | 'senior' | 'staff'
+  createdAt: string
+}
+
+export interface ConfiguredQuestion {
+  questionId: string
+  ordinal: number
+  competency: string
+  weight: number
+  answerType: 'open' | 'closed'
+  text: string
+  keyPoints: string[]
+  expectedSeconds: number
+}
+
+export interface QuestionProgress {
+  questionId: string
+  status: QuestionStatus
+  attempts: number
+  audioCompleted: boolean
+  followUps: number
+  answeredAt: string | null
+}
+
+export interface Interview {
+  interviewId: string
+  tenantId: string
+  candidateId: string
+  jobDescriptionId: string
+  title: string
+  channel: Channel
+  timezone: string
+  plannedDurationS: number
+  deadlineAt: string
+  status: InterviewStatus
+  questions: ConfiguredQuestion[]
+  progress: QuestionProgress[]
+  currentQuestionId: string | null
+  questionPlanSource: { provider: string; modelId: string; promptVersion: string }
+  rubricVersion: string
+  lastAppliedSeq: number
+  stateVersion: number
+  startedAt: string | null
+  timeUsedS: number
+  interruptedAt: string | null
+  interruptionCause: 'candidate' | 'platform' | 'vendor' | null
+  interruptionCount: number
+  continuationCount: number
+  continuationAllowance: number
+  platformFaultCount: number
+  unconfiguredQuestionCount: number
+  outageAffected: boolean
+  contactAttempts: number
+  outcome: 'completed' | 'withdrawn' | 'expired' | 'platform_failed' | null
+  finalisedAt: string | null
+  billable: boolean | null
+  evaluationStatus: 'not_started' | 'queued' | 'completed' | 'failed'
+  decision: HumanDecision | null
+  decidedBy: string | null
+  decidedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface InterviewListItem {
+  interviewId: string
+  candidateId: string
+  candidateName: string
+  title: string
+  channel: Channel
+  status: InterviewStatus
+  outcome: Interview['outcome']
+  evaluationStatus: Interview['evaluationStatus']
+  answered: number
+  total: number
+  interruptionCount: number
+  billable: boolean | null
+  decision: HumanDecision | null
+  updatedAt: string
+}
+
+export interface Paged<T> {
+  total: number
+  page: number
+  pageSize: number
+  items: T[]
+}
+
+export interface AnswerSegment {
+  segmentId: string
+  questionId: string
+  seq: number
+  kind: 'answer' | 'follow_up'
+  transcript: string
+  language: Language
+  asrConfidence: number | null
+  final: boolean
+  sourceEventId: string
+  capturedAt: string
+  persistedAt: string
+  excludedReason: 'late_after_finalisation' | 'unconfigured_question' | 'not_in_session' | null
+}
+
+export interface EventRecord {
+  tenantId: string
+  eventId: string
+  interviewId: string
+  type: string
+  seq: number
+  occurredAt: string
+  receivedAt: string
+  source: string
+  payload?: Record<string, unknown>
+  applyStatus: EventApplyStatus
+  applyNote: string | null
+  appliedAt: string | null
+}
+
+export interface CostBreakdown {
+  totalUsd: number
+  byPurpose: Record<string, { calls: number; inputTokens: number; outputTokens: number; audioSeconds: number; costUsd: number }>
+  estimated: boolean
+}
+
+export interface InboxItem {
+  itemId: string
+  tenantId: string
+  interviewId: string
+  kind: InboxKind
+  summary: string
+  allowedDecisions: HumanDecision[]
+  deadlineAt: string
+  status: 'pending' | 'resolved'
+  decision: HumanDecision | null
+  decisionReason: string | null
+  resolvedBy: string | null
+  resolvedAt: string | null
+  reminderCount: number
+  lastReminderAt: string | null
+  createdAt: string
+  history?: { at: string; by: string; decision: HumanDecision; status: 'applied' | 'conflict' }[]
+}
+
+export interface InterviewDetail {
+  interview: Interview
+  candidate: { name: string; email: string; doNotContact: boolean } | null
+  segments: AnswerSegment[]
+  events: EventRecord[]
+  charge: { amount: number; currency: string; createdAt: string; idempotencyKey: string } | null
+  inbox: InboxItem[]
+  contacts: { attemptNo: number; scheduledFor: string; localTime: string; outcome: string | null }[]
+  cost: CostBreakdown
+  report: { band: Band; overall: number | null; coverage: number } | null
+  remainingS: number
+}
+
+export interface EvidenceRef {
+  text: string
+  type: 'supporting' | 'gap' | 'non_answer' | 'integrity'
+  start: number
+  end: number
+}
+
+export interface Evaluation {
+  evaluationId: string
+  questionId: string
+  competency: string
+  weight: number
+  label: AnswerLabel
+  score: number | null
+  maxScore: number
+  reasoning: string
+  confidence: number | null
+  evidence: EvidenceRef[]
+  integrityFlags: 'prompt_injection'[]
+  language: Language
+  segmentIds: string[]
+  cacheKey: string
+  rubricVersion: string
+  promptVersion: string
+  modelId: string
+  status: 'scored' | 'non_answer' | 'excluded' | 'needs_human_review'
+  createdAt: string
+}
+
+export interface Report {
+  interviewId: string
+  competencyScores: { competency: string; score: number | null; weight: number; scored: number; total: number }[]
+  overall: number | null
+  band: Band
+  coverage: number
+  labelCounts: Record<string, number>
+  integrityFlagCount: number
+  scoringPolicyVersion: string
+  rubricVersion: string
+  promptVersion: string
+  modelId: string
+  reportHash: string
+  decisionStatus: 'pending_human_review'
+  createdAt: string
+}
+
+export interface ReportView {
+  interview: { interviewId: string; title: string; status: InterviewStatus; outcome: Interview['outcome']; decision: HumanDecision | null }
+  report: Report | null
+  evaluations: Evaluation[]
+  questions: ConfiguredQuestion[]
+}
+
+export interface RescoreResult {
+  identical: boolean
+  diffs: { questionId: string; stored: { label: string; score: number | null }; now: { label: string; score: number | null } }[]
+  stored: { band: Band; overall: number | null; coverage: number } | null
+  recomputed: { band: Band; overall: number | null; coverage: number }
+  labels: { questionId: string; label: AnswerLabel; score: number | null }[]
+}
+
+export interface Dashboard {
+  counts: Partial<Record<InterviewStatus, number>>
+  total: number
+  pendingInbox: number
+  evaluationsQueued: number
+  completionSeries: { day: string; completed: number; interrupted: number }[]
+  recentInterviews: { interviewId: string; title: string; status: InterviewStatus; answered: number; total: number; updatedAt: string }[]
+  recentEvents: { eventId: string; interviewId: string; type: string; applyStatus: EventApplyStatus; receivedAt: string }[]
+  costs: { totalUsd: number; avgCostPerInterviewUsd: number; estimated: boolean; charges: number; revenue: number; currency: string }
+  system: { outageOpen: boolean; jobsPending: number; jobsFailed: number; llmProvider: string }
+}
+
+export interface Costs extends CostBreakdown {
+  interviewsWithCost: number
+  avgCostPerInterviewUsd: number
+  maxCostPerInterviewUsd: number
+  finalisedInterviews: number
+  charges: number
+  revenue: number
+  currency: string
+  unitPrice: number
+  priceTable: Record<string, { inputPerM: number; outputPerM: number; audioPerHour: number }>
+  perInterview: { interviewId: string; costUsd: number; title: string; status: InterviewStatus | null; billable: boolean | null }[]
+}
+
+export interface JobRecord {
+  jobId: string
+  kind: string
+  interviewId: string | null
+  status: 'pending' | 'processing' | 'done' | 'failed'
+  attempts: number
+  runAt: string
+  lastError: string | null
+  createdAt: string
+  doneAt: string | null
+}
+
+export interface Invariants {
+  lostAnswers: number
+  duplicateCharges: number
+  chargesForNonCompleted: number
+  missingCharges: number
+  duplicateInboxItems: number
+  duplicateSideEffects: number
+  duplicateSegments: number
+  machineDecisions: number
+  ok: boolean
+  checked: Record<string, number>
+}
+
+export interface ScenarioSummary {
+  number: number
+  slug: string
+  title: string
+  proves: string[]
+  description: string
+  interviews: number
+  expected: Record<string, unknown>
+}
+
+export interface ScenarioRun {
+  number: number
+  title: string
+  passed: boolean
+  assertions: { target: string; check: string; expected: unknown; actual: unknown; pass: boolean }[]
+  interviews: Record<string, string>
+  eventsDelivered: number
+  notes: string[]
+  durationMs: number
+}
+
+export interface HealthDb {
+  status: 'ok' | 'degraded' | 'down'
+  database: string
+  pingMs: number | null
+  transactionsSupported: boolean
+  missingCollections?: string[]
+  missingIndexes?: string[]
+  outageOpen?: boolean
+}
+
+export interface HealthLlm {
+  provider: 'stub' | 'groq'
+  chatModel?: string
+  evalModel?: string
+  ok: boolean
+  detail: string
+}
+
+// ---- candidate
+export interface CandidateSession {
+  interviewId: string
+  title: string
+  channel: Channel
+  status: InterviewStatus
+  deadlineAt: string
+  remainingS: number
+  lastSeq: number
+  questions: Pick<ConfiguredQuestion, 'questionId' | 'ordinal' | 'competency' | 'answerType' | 'text' | 'expectedSeconds'>[]
+  progress: { questionId: string; status: QuestionStatus }[]
+  currentQuestionId: string | null
+  drafts: Record<string, string>
+  finalised: boolean
+}
+
+export interface InterviewerTurn {
+  say: string
+  questionId: string | null
+  source: string
+  discarded?: string
+}
+
+export interface IngestResult {
+  eventId: string
+  status: 'stored' | 'duplicate' | 'conflict' | 'rejected'
+  reason?: string
+}

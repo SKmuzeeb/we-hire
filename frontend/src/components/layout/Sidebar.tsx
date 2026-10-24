@@ -1,13 +1,13 @@
 import { NavLink } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
-import { demoReviewTasks } from '@/data/demo/reviews'
+import { useAuth } from '@/app/providers/AuthContext'
+import { useServices } from '@/app/providers/ServicesContext'
+import { useAsync } from '@/hooks/useAsync'
 import { cn } from '@/utils/cn'
 import { Logo } from './Logo'
 import { developerNav, footerNav, primaryNav, type NavItem } from './navigation'
 
-const pendingReviews = demoReviewTasks.filter((t) => t.status === 'pending' || t.status === 'in_review').length
-
-function NavGroup({ items, label, onNavigate }: { items: NavItem[]; label?: string; onNavigate?: () => void }) {
+function NavGroup({ items, label, pending, onNavigate }: { items: NavItem[]; label?: string; pending: number; onNavigate?: () => void }) {
   return (
     <div>
       {label && <p className="mb-1 px-3 text-[11px] font-medium tracking-wide text-ink-muted uppercase">{label}</p>}
@@ -19,19 +19,14 @@ function NavGroup({ items, label, onNavigate }: { items: NavItem[]; label?: stri
               end={to === '/'}
               onClick={onNavigate}
               className={({ isActive }) =>
-                cn(
-                  'group flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-primary-soft text-primary-ink'
-                    : 'text-ink-secondary hover:bg-surface-muted hover:text-ink',
-                )
+                cn('group flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors', isActive ? 'bg-primary-soft text-primary-ink' : 'text-ink-secondary hover:bg-surface-muted hover:text-ink')
               }
             >
               <Icon aria-hidden className="size-4 shrink-0" />
               <span className="flex-1 truncate">{itemLabel}</span>
-              {to === '/inbox' && pendingReviews > 0 && (
-                <Badge tone="warning" className="px-1.5" aria-label={`${pendingReviews} open review tasks`}>
-                  {pendingReviews}
+              {to === '/inbox' && pending > 0 && (
+                <Badge tone="warning" className="px-1.5" aria-label={`${pending} pending decisions`}>
+                  {pending}
                 </Badge>
               )}
             </NavLink>
@@ -43,21 +38,23 @@ function NavGroup({ items, label, onNavigate }: { items: NavItem[]; label?: stri
 }
 
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+  const { api } = useServices()
+  const { me } = useAuth()
+  const pending = useAsync(() => api.inbox({ status: 'pending' }).then((x) => x.length), [], { pollMs: 30_000 })
+  const count = pending.data ?? 0
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center border-b border-border px-4">
-        <Logo subtitle="Acme Talent · Demo workspace" />
+        <Logo subtitle={me?.tenantName ?? 'Workspace'} />
       </div>
       <nav aria-label="Main" className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
-        <NavGroup items={primaryNav} onNavigate={onNavigate} />
-        <NavGroup items={developerNav} label="Developer" onNavigate={onNavigate} />
+        <NavGroup items={primaryNav} pending={count} onNavigate={onNavigate} />
+        <NavGroup items={developerNav} label="Developer" pending={count} onNavigate={onNavigate} />
         <div className="mt-auto">
-          <NavGroup items={footerNav} onNavigate={onNavigate} />
+          <NavGroup items={footerNav} pending={count} onNavigate={onNavigate} />
         </div>
       </nav>
-      <div className="border-t border-border px-4 py-3 text-[11px] leading-snug text-ink-muted">
-        Reliable AI interviews. Transparent evaluation. Human decisions.
-      </div>
+      <div className="border-t border-border px-4 py-3 text-[11px] leading-snug text-ink-muted">Reliable AI interviews. Transparent evaluation. Human decisions.</div>
     </div>
   )
 }

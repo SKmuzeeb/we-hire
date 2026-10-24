@@ -5,93 +5,76 @@ import {
   CircleSlash,
   Clock,
   Copy,
+  Gavel,
   Loader2,
   PauseCircle,
   PlayCircle,
-  RefreshCw,
+  ServerCrash,
   XCircle,
   type LucideIcon,
 } from 'lucide-react'
 import { Badge, type BadgeTone } from '@/components/ui/badge'
-import {
-  eventStatusLabel,
-  evaluationStatusLabel,
-  humanReviewLabel,
-  interviewStateLabel,
-  reviewTaskStatusLabel,
-} from '@/config/labels'
-import type {
-  EvaluationStatus,
-  HumanReviewStatus,
-  InterviewState,
-  ReliabilityEventStatus,
-  ReviewTaskStatus,
-} from '@/types/domain'
+import type { AnswerLabel, Band, EventApplyStatus, InboxItem, Interview, InterviewStatus } from '@/api/types'
+import { answerLabel, bandLabel, evaluationStatusLabel, eventStatusLabel, interviewStatusLabel } from '@/config/labels'
 
 type Spec = { tone: BadgeTone; icon: LucideIcon }
 
-const interviewSpec: Record<InterviewState, Spec> = {
+const interviewSpec: Record<InterviewStatus, Spec> = {
   scheduled: { tone: 'neutral', icon: Clock },
   in_progress: { tone: 'primary', icon: PlayCircle },
+  paused: { tone: 'info', icon: PauseCircle },
   interrupted: { tone: 'warning', icon: PauseCircle },
   completed: { tone: 'success', icon: CheckCircle2 },
-  abandoned: { tone: 'neutral', icon: CircleSlash },
+  withdrawn: { tone: 'neutral', icon: CircleSlash },
+  expired: { tone: 'danger', icon: AlertTriangle },
+  platform_failed: { tone: 'danger', icon: ServerCrash },
+  decided: { tone: 'accent', icon: Gavel },
 }
 
-const evaluationSpec: Record<EvaluationStatus, Spec> = {
+const evalSpec: Record<Interview['evaluationStatus'], Spec> = {
   not_started: { tone: 'neutral', icon: CircleDashed },
-  queued: { tone: 'info', icon: Clock },
-  processing: { tone: 'primary', icon: Loader2 },
+  queued: { tone: 'info', icon: Loader2 },
   completed: { tone: 'success', icon: CheckCircle2 },
   failed: { tone: 'danger', icon: XCircle },
 }
 
-const humanReviewSpec: Record<HumanReviewStatus, Spec> = {
-  not_required: { tone: 'neutral', icon: CircleDashed },
-  pending: { tone: 'warning', icon: Clock },
-  in_review: { tone: 'primary', icon: PlayCircle },
-  resolved: { tone: 'success', icon: CheckCircle2 },
+const eventSpec: Record<EventApplyStatus, Spec> = {
+  pending: { tone: 'info', icon: Clock },
+  applied: { tone: 'success', icon: CheckCircle2 },
+  buffered: { tone: 'warning', icon: Loader2 },
+  late_ignored: { tone: 'neutral', icon: Copy },
+  rejected: { tone: 'danger', icon: XCircle },
 }
 
-const reviewTaskSpec: Record<ReviewTaskStatus, Spec> = {
-  pending: { tone: 'warning', icon: Clock },
-  in_review: { tone: 'primary', icon: PlayCircle },
-  resolved: { tone: 'success', icon: CheckCircle2 },
-  expired: { tone: 'danger', icon: AlertTriangle },
+const labelTone: Record<AnswerLabel, BadgeTone> = {
+  answered: 'success',
+  partial: 'info',
+  off_topic: 'warning',
+  dont_know: 'neutral',
+  filler: 'neutral',
+  silence: 'neutral',
+  unintelligible: 'neutral',
+  not_asked: 'neutral',
+  needs_human_review: 'warning',
 }
 
-const eventSpec: Record<ReliabilityEventStatus, Spec> = {
-  ok: { tone: 'success', icon: CheckCircle2 },
-  retrying: { tone: 'warning', icon: RefreshCw },
-  failed: { tone: 'danger', icon: XCircle },
-  deduplicated: { tone: 'info', icon: Copy },
-}
+const bandTone: Record<Band, BadgeTone> = { strong: 'success', consider: 'info', weak: 'warning', insufficient_evidence: 'neutral' }
 
-function render({ tone, icon: Icon }: Spec, label: string) {
-  return (
-    <Badge tone={tone}>
-      <Icon aria-hidden />
-      {label}
-    </Badge>
-  )
-}
+const render = ({ tone, icon: Icon }: Spec, label: string) => (
+  <Badge tone={tone}>
+    <Icon aria-hidden />
+    {label}
+  </Badge>
+)
 
-export function InterviewStateBadge({ state }: { state: InterviewState }) {
-  return render(interviewSpec[state], interviewStateLabel[state])
-}
-
-export function EvaluationStatusBadge({ status }: { status: EvaluationStatus }) {
-  return render(evaluationSpec[status], evaluationStatusLabel[status])
-}
-
-export function HumanReviewBadge({ status }: { status: HumanReviewStatus }) {
-  return render(humanReviewSpec[status], humanReviewLabel[status])
-}
-
-export function ReviewTaskBadge({ status }: { status: ReviewTaskStatus }) {
-  return render(reviewTaskSpec[status], reviewTaskStatusLabel[status])
-}
-
-export function EventStatusBadge({ status }: { status: ReliabilityEventStatus }) {
-  return render(eventSpec[status], eventStatusLabel[status])
-}
+export const InterviewStatusBadge = ({ status }: { status: InterviewStatus }) => render(interviewSpec[status], interviewStatusLabel[status])
+export const EvaluationStatusBadge = ({ status }: { status: Interview['evaluationStatus'] }) => render(evalSpec[status], evaluationStatusLabel[status])
+export const EventStatusBadge = ({ status }: { status: EventApplyStatus }) => render(eventSpec[status], eventStatusLabel[status])
+export const LabelBadge = ({ label }: { label: AnswerLabel }) => <Badge tone={labelTone[label]}>{answerLabel[label]}</Badge>
+export const BandBadge = ({ band }: { band: Band }) => <Badge tone={bandTone[band]}>{bandLabel[band]}</Badge>
+export const InboxStatusBadge = ({ item }: { item: Pick<InboxItem, 'status' | 'deadlineAt'> }) =>
+  item.status === 'resolved'
+    ? render({ tone: 'success', icon: CheckCircle2 }, 'Resolved')
+    : new Date(item.deadlineAt).getTime() < Date.now()
+      ? render({ tone: 'danger', icon: AlertTriangle }, 'Overdue')
+      : render({ tone: 'warning', icon: Clock }, 'Pending')

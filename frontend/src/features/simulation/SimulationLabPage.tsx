@@ -1,114 +1,149 @@
 import { useState } from 'react'
-import { CircleDashed, Play, PlayCircle } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CheckCircle2, CircleDashed, Play, XCircle } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Tooltip } from '@/components/ui/misc'
 import { Notice } from '@/components/feedback/Notices'
-import { scenarios } from '@/data/demo/scenarios'
-import type { ScenarioCategory } from '@/types/domain'
+import { QueryState } from '@/components/feedback/QueryState'
+import { useAuth } from '@/app/providers/AuthContext'
+import { useServices } from '@/app/providers/ServicesContext'
+import { useAsync } from '@/hooks/useAsync'
+import type { ScenarioRun } from '@/api/types'
 import { cn } from '@/utils/cn'
 
-const categoryLabel: Record<ScenarioCategory, string> = {
-  network: 'Network',
-  events: 'Events',
-  provider: 'AI provider',
-  candidate: 'Candidate',
-  security: 'Security',
-  session: 'Session',
-}
-
-const RUNNER_PENDING = 'The scenario runner is built in the functionality phase, once the persistence and provider adapters exist.'
-
+/**
+ * Runs the brief's scenario files against the REAL backend pipeline (ingest →
+ * apply → jobs → evaluation → Inbox) in your tenant, on a virtual clock, and
+ * shows each expected vs observed assertion.
+ */
 export function SimulationLabPage() {
-  const [selectedId, setSelectedId] = useState(scenarios[0]!.id)
-  const selected = scenarios.find((s) => s.id === selectedId) ?? scenarios[0]!
+  const { api } = useServices()
+  const { me } = useAuth()
+  const list = useAsync(() => api.simulations(), [])
+  const [selected, setSelected] = useState(1)
+  const [runs, setRuns] = useState<Record<number, ScenarioRun>>({})
+  const [running, setRunning] = useState<number | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const isAdmin = me?.role === 'admin'
+
+  const run = async (n: number) => {
+    setRunning(n)
+    setError(null)
+    try {
+      const r = await api.runSimulation(n)
+      setRuns((x) => ({ ...x, [n]: r }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Run failed')
+    } finally {
+      setRunning(null)
+    }
+  }
 
   return (
     <>
-      <PageHeader
-        title="Simulation Lab"
-        description="Developer tool for exercising assessment scenarios against the frontend adapters."
-        breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Simulation Lab' }]}
-        actions={
-          <Tooltip content={RUNNER_PENDING}>
-            <span tabIndex={0}>
-              <Button disabled>
-                <PlayCircle aria-hidden />
-                Run all scenarios
-              </Button>
-            </span>
-          </Tooltip>
-        }
-      />
-
-      <Notice tone="warning" title="Frontend simulations only" className="mb-6">
-        These scenarios exercise frontend behaviour. Passing them does not prove backend crash recovery, database
-        guarantees, or exactly-once processing.
+      <PageHeader title="Simulation Lab" description="The 30 assessment scenarios as executable files. Each run drives the real backend pipeline in your workspace and checks the expected outcome." breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Simulation Lab' }]} />
+      <Notice tone="info" title="What a run does" className="mb-6">
+        Creates synthetic interviews in your tenant, delivers the scenario’s events with its faults (duplicates, reordering, delays, crashes), advances a virtual clock so timers fire, then checks every expectation. Runs are real data — they appear in Interviews, Reports and the Inbox.
+        {!isAdmin && ' Only admins can start runs.'}
       </Notice>
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <Card>
-          <ul className="divide-y divide-border" aria-label="Scenarios">
-            {scenarios.map((s) => (
-              <li key={s.id}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(s.id)}
-                  aria-current={s.id === selectedId ? 'true' : undefined}
-                  className={cn(
-                    'flex w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-surface-muted/60',
-                    s.id === selectedId && 'bg-primary-soft/60 hover:bg-primary-soft/60',
-                  )}
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-ink">{s.name}</p>
-                    <p className="truncate text-xs text-ink-muted">{s.description}</p>
+      <QueryState state={list}>
+        {(scenarios) => {
+          const s = scenarios.find((x) => x.number === selected) ?? scenarios[0]!
+          const r = runs[s.number]
+          return (
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_480px]">
+              <Card>
+                <ul className="divide-y divide-border" aria-label="Scenarios">
+                  {scenarios.map((x) => {
+                    const res = runs[x.number]
+                    return (
+                      <li key={x.number}>
+                        <button type="button" onClick={() => setSelected(x.number)} aria-current={x.number === s.number ? 'true' : undefined} className={cn('flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-muted/60', x.number === s.number && 'bg-primary-soft/60')}>
+                          <span className="w-6 text-xs font-medium text-ink-muted tabular-nums">{x.number}</span>
+                          <span className="min-w-0 flex-1 truncate text-sm text-ink">{x.title}</span>
+                          <span className="hidden gap-1 sm:flex">
+                            {x.proves.slice(0, 3).map((p) => (
+                              <Badge key={p}>{p}</Badge>
+                            ))}
+                          </span>
+                          {res ? res.passed ? <CheckCircle2 aria-label="passed" className="size-4 text-success" /> : <XCircle aria-label="failed" className="size-4 text-danger" /> : <CircleDashed aria-label="not run" className="size-4 text-ink-muted" />}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </Card>
+              <Card className="h-fit lg:sticky lg:top-20">
+                <CardHeader>
+                  <div>
+                    <CardTitle>
+                      {s.number}. {s.title}
+                    </CardTitle>
+                    <CardDescription>
+                      Proves {s.proves.join(', ')} · {s.interviews} interview{s.interviews > 1 ? 's' : ''}
+                    </CardDescription>
                   </div>
-                  <Badge className="hidden sm:inline-flex">{categoryLabel[s.category]}</Badge>
-                  <Badge>
-                    <CircleDashed aria-hidden />
-                    Not run
-                  </Badge>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Card>
-
-        <Card className="h-fit lg:sticky lg:top-20">
-          <CardHeader>
-            <div>
-              <CardTitle>{selected.name}</CardTitle>
-              <CardDescription className="font-mono">{selected.id}</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4 text-sm">
+                  <p className="text-ink-secondary">{s.description}</p>
+                  <details>
+                    <summary className="cursor-pointer text-xs font-medium text-ink-secondary">Expected (from the scenario file)</summary>
+                    <pre className="mt-2 max-h-48 overflow-auto rounded-md bg-surface-muted p-2 font-mono text-[11px]">{JSON.stringify(s.expected, null, 2)}</pre>
+                  </details>
+                  <Button className="w-full" disabled={!isAdmin || running !== null} onClick={() => void run(s.number)} title={isAdmin ? undefined : 'Admins only'}>
+                    <Play aria-hidden />
+                    {running === s.number ? `Running${s.interviews > 50 ? ' (300 interviews — about a minute)' : ''}…` : 'Run scenario'}
+                  </Button>
+                  {error && (
+                    <p role="alert" className="text-danger">
+                      {error}
+                    </p>
+                  )}
+                  {r && (
+                    <div className="space-y-2">
+                      <p className={cn('font-medium', r.passed ? 'text-success' : 'text-danger')}>
+                        {r.passed ? 'PASSED' : 'FAILED'} — {r.assertions.filter((a) => a.pass).length}/{r.assertions.length} assertions, {r.eventsDelivered} events, {r.durationMs} ms
+                      </p>
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="text-left text-ink-muted">
+                            <th className="py-1">Check</th>
+                            <th>Expected</th>
+                            <th>Observed</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {r.assertions.map((a, i) => (
+                            <tr key={i} className={a.pass ? '' : 'text-danger'}>
+                              <td className="py-1 pr-2">
+                                {a.pass ? '✓' : '✗'} {a.target}.{a.check}
+                              </td>
+                              <td className="pr-2 font-mono">{JSON.stringify(a.expected)}</td>
+                              <td className="font-mono">{JSON.stringify(a.actual)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {r.notes.length > 0 && <p className="text-xs text-ink-muted">Notes: {r.notes.join(' · ')}</p>}
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {Object.entries(r.interviews)
+                          .slice(0, 6)
+                          .map(([k, id]) => (
+                            <Link key={id} to={`/interviews/${id}`} className="text-xs text-primary hover:underline">
+                              {k} → {id.slice(0, 16)}…
+                            </Link>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
             </div>
-            <Badge>{categoryLabel[selected.category]}</Badge>
-          </CardHeader>
-          <CardContent className="space-y-4 text-sm">
-            <section>
-              <h3 className="mb-1 text-xs font-medium text-ink-secondary">Scenario</h3>
-              <p className="text-ink">{selected.description}</p>
-            </section>
-            <section>
-              <h3 className="mb-1 text-xs font-medium text-ink-secondary">Expected behaviour</h3>
-              <p className="text-ink">{selected.expectedBehaviour}</p>
-            </section>
-            <section>
-              <h3 className="mb-1 text-xs font-medium text-ink-secondary">Observed result</h3>
-              <p className="rounded-md bg-surface-muted px-3 py-2 text-ink-muted">Not run yet.</p>
-            </section>
-            <Tooltip content={RUNNER_PENDING}>
-              <span tabIndex={0} className="block">
-                <Button className="w-full" disabled>
-                  <Play aria-hidden />
-                  Run scenario
-                </Button>
-              </span>
-            </Tooltip>
-          </CardContent>
-        </Card>
-      </div>
+          )
+        }}
+      </QueryState>
     </>
   )
 }

@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import type { SessionEventType } from '@/types/session'
+﻿import { useEffect, useRef, useState } from 'react'
 import { isFullscreen } from '../media/fullscreen'
 
-type Log = (type: SessionEventType, extra?: { detail?: string }) => void
+type Log = (type: string, extra?: { detail?: string }) => void
 
 /**
  * Observes fullscreen, tab visibility, focus, network and media devices.
@@ -63,7 +62,7 @@ export function useEnvironmentMonitor({ stream, log }: { stream: MediaStream | n
     }
   }, [])
 
-  // Device unplugged or permission revoked → track ends.
+  // Device unplugged or permission revoked â†’ track ends.
   useEffect(() => {
     if (!stream) return
     setDeviceLost(null)

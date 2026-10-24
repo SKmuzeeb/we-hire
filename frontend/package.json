@@ -6,7 +6,6 @@
   "description": "Exterview — reliable AI interviews, transparent evaluation, human decisions. Frontend prototype.",
   "scripts": {
     "dev": "vite",
-    "proxy": "node --env-file-if-exists=proxy/.env proxy/server.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",

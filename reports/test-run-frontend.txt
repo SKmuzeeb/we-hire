@@ -1,0 +1,38 @@
+﻿
+ RUN  v3.2.7 C:/Users/skmuz/Desktop/we-hire/frontend
+
+ ✓ src/features/candidate-interview/room/useSilenceTimer.test.ts (3 tests) 21ms
+node.exe : stderr | src/app/app.test.tsx > recruiter workspace (live API, no demo data) > shows the dev sign-in when 
+not signed in, and signs in with a seeded user
+At line:1 char:1
++ & "C:\Program Files\nodejs/node.exe" "C:\Program Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (stderr | src/ap...h a seeded user:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+The width(0) and height(0) of chart should be greater than 0,
+       please check the style of container, or the props width(100%) and height(100%),
+       or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the
+       height and width.
+
+stderr | src/app/app.test.tsx > recruiter workspace (live API, no demo data) > renders the overview from /dashboard, 
+including cost per interview
+The width(0) and height(0) of chart should be greater than 0,
+       please check the style of container, or the props width(100%) and height(100%),
+       or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the
+       height and width.
+
+ ✓ src/app/app.test.tsx (9 tests) 2612ms
+   ✓ review inbox > sends the decision with an Idempotency-Key and reuses the same key on retry  922ms
+   ✓ review inbox > handles a 409 conflict from another reviewer by refreshing the item  908ms
+ ✓ src/features/candidate-interview/CandidateInterview.test.tsx (8 tests) 4259ms
+   ✓ candidate interview room (server-backed) > starts, presents the configured question, and saves an answer only after the server acknowledges it  1097ms
+   ✓ candidate interview room (server-backed) > when the server is unavailable, keeps the answer queued and retries with the SAME event ids  1706ms
+   ✓ candidate interview room (server-backed) > exiting sends an interruption (not a completion) and stopping sends a withdrawal  374ms
+   ✓ candidate interview room (server-backed) > "I want to stop" withdraws and explains it is not a rejection  328ms
+
+ Test Files  3 passed (3)
+      Tests  20 passed (20)
+   Start at  02:03:28
+   Duration  6.24s (transform 427ms, setup 443ms, collect 2.16s, tests 6.89s, environment 1.26s, prepare 307ms)
+

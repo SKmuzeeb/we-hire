@@ -1,0 +1,136 @@
+import { env } from '@/config/env'
+import type {
+  CandidateSession,
+  Costs,
+  Dashboard,
+  DevUser,
+  HealthDb,
+  HealthLlm,
+  HumanDecision,
+  InboxItem,
+  IngestResult,
+  Interview,
+  InterviewDetail,
+  InterviewerTurn,
+  InterviewListItem,
+  InterviewStatus,
+  Invariants,
+  JobDescription,
+  JobRecord,
+  EventRecord,
+  Me,
+  Paged,
+  Report,
+  ReportView,
+  RescoreResult,
+  ScenarioRun,
+  ScenarioSummary,
+} from './types'
+
+/** An error returned by the backend as application/problem+json (or a network failure, status 0). */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly body: Record<string, unknown> = {},
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+  get isNetwork() {
+    return this.status === 0
+  }
+}
+
+export type TokenSource = () => string | null
+
+/**
+ * The only way the UI talks to the backend. Every request carries the bearer
+ * token; the tenant is derived on the server from that token — never sent by
+ * the client.
+ */
+export class ApiClient {
+  constructor(
+    private readonly token: TokenSource,
+    private readonly baseUrl = env.apiBaseUrl,
+    private readonly fetchImpl: typeof fetch = (...a) => fetch(...a),
+  ) {}
+
+  async request<T>(method: string, path: string, opts: { body?: unknown; headers?: Record<string, string>; raw?: Blob; auth?: boolean } = {}): Promise<T> {
+    const headers: Record<string, string> = { ...opts.headers }
+    const token = opts.auth === false ? null : this.token()
+    if (token) headers.Authorization = `Bearer ${token}`
+    let body: BodyInit | undefined
+    if (opts.raw) {
+      body = opts.raw
+      headers['Content-Type'] = opts.raw.type || 'audio/webm'
+    } else if (opts.body !== undefined) {
+      body = JSON.stringify(opts.body)
+      headers['Content-Type'] = 'application/json'
+    }
+    let res: Response
+    try {
+      res = await this.fetchImpl(`${this.baseUrl}${path}`, { method, headers, body })
+    } catch {
+      throw new ApiError(0, `Cannot reach the Exterview backend at ${this.baseUrl}. Is it running?`)
+    }
+    const text = await res.text()
+    const data = text ? (JSON.parse(text) as unknown) : undefined
+    if (!res.ok) {
+      const b = (data ?? {}) as Record<string, unknown>
+      throw new ApiError(res.status, String(b.title ?? b.message ?? `Request failed (${res.status})`), b)
+    }
+    return data as T
+  }
+
+  // ---- auth (development-only sign-in)
+  devUsers = () => this.request<DevUser[]>('GET', '/dev/users', { auth: false })
+  devLogin = (userId: string) => this.request<{ token: string; userId: string; role: string; tenantId: string; displayName: string }>('POST', '/dev/login', { body: { userId }, auth: false })
+  me = () => this.request<Me>('GET', '/me')
+
+  // ---- health
+  healthDb = () => this.request<HealthDb>('GET', '/health/db', { auth: false }).catch((e: ApiError) => (e.body?.status ? (e.body as unknown as HealthDb) : Promise.reject(e)))
+  healthLlm = () => this.request<HealthLlm>('GET', '/health/llm', { auth: false })
+
+  // ---- recruiter workspace
+  dashboard = () => this.request<Dashboard>('GET', '/dashboard')
+  jobDescriptions = () => this.request<JobDescription[]>('GET', '/job-descriptions')
+  createJobDescription = (body: { title: string; description: string; requiredSkills: string[]; seniority: JobDescription['seniority'] }) => this.request<JobDescription>('POST', '/job-descriptions', { body })
+  interviews = (q: { status?: InterviewStatus; q?: string; page?: number; pageSize?: number }) => {
+    const p = new URLSearchParams()
+    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v))
+    return this.request<Paged<InterviewListItem>>('GET', `/interviews?${p}`)
+  }
+  createInterview = (body: { candidate: { name: string; email: string }; jobDescriptionId: string; channel: string; timezone: string; plannedDurationMin: number; deadlineHours: number; questionCount: number }) =>
+    this.request<{ interview: Interview; candidateLink: string }>('POST', '/interviews', { body })
+  interview = (id: string) => this.request<InterviewDetail>('GET', `/interviews/${encodeURIComponent(id)}`)
+  candidateLink = (id: string) => this.request<{ url: string }>('POST', `/interviews/${encodeURIComponent(id)}/candidate-link`)
+  platformFailure = (id: string, reason: string) => this.request<Interview>('POST', `/interviews/${encodeURIComponent(id)}/platform-failure`, { body: { reason } })
+
+  reports = () => this.request<Report[]>('GET', '/reports')
+  report = (id: string) => this.request<ReportView>('GET', `/reports/${encodeURIComponent(id)}`)
+  rescore = (id: string, mode: 'cached' | 'replay') => this.request<RescoreResult>('POST', `/reports/${encodeURIComponent(id)}/rescore?mode=${mode}`)
+
+  inbox = (q: { status?: 'pending' | 'resolved' } = {}) => this.request<InboxItem[]>('GET', `/inbox${q.status ? `?status=${q.status}` : ''}`)
+  inboxItem = (id: string) => this.request<InboxItem>('GET', `/inbox/${encodeURIComponent(id)}`)
+  /** The Idempotency-Key must be stable across retries of the SAME decision. */
+  decide = (id: string, idempotencyKey: string, body: { decision: HumanDecision; reason: string }) =>
+    this.request<Record<string, unknown>>('POST', `/inbox/${encodeURIComponent(id)}/decision`, { body, headers: { 'Idempotency-Key': idempotencyKey } })
+
+  costs = () => this.request<Costs>('GET', '/costs')
+  events = (q: { interviewId?: string; type?: string; status?: string; limit?: number } = {}) => {
+    const p = new URLSearchParams()
+    for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v))
+    return this.request<EventRecord[]>('GET', `/reliability/events?${p}`)
+  }
+  jobs = () => this.request<{ jobs: JobRecord[]; sideEffects: { effectKey: string; kind: string; interviewId: string | null; createdAt: string }[]; outageOpen: boolean }>('GET', '/reliability/jobs')
+  invariants = () => this.request<Invariants>('GET', '/admin/invariants')
+  simulations = () => this.request<ScenarioSummary[]>('GET', '/simulations')
+  runSimulation = (n: number) => this.request<ScenarioRun>('POST', `/simulations/${n}/run`)
+
+  // ---- candidate (candidate token)
+  candidateSession = () => this.request<CandidateSession>('GET', '/candidate/session')
+  sendEvents = (events: unknown[]) => this.request<{ results: IngestResult[] }>('POST', '/events', { body: { events } })
+  turn = (body: { kind: 'greeting' | 'present_question' | 'acknowledge' | 'closing'; questionId?: string; language: 'en' | 'hi' | 'te' }) => this.request<InterviewerTurn>('POST', '/candidate/turn', { body })
+  transcribe = (audio: Blob, language: 'en' | 'hi' | 'te') => this.request<{ text: string; audioSeconds: number }>('POST', `/candidate/transcribe?language=${language}`, { raw: audio })
+}

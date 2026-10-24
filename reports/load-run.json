@@ -1,0 +1,103 @@
+{
+  "interviews": 1000,
+  "events": 33000,
+  "jobsRun": 34000,
+  "wallSeconds": 196.8,
+  "ingestSeconds": 38.8,
+  "throughputInterviewsPerMin": 305,
+  "throughputEventsPerSec": 168,
+  "ingestPerEventMs": {
+    "p50": 14.4,
+    "p95": 28
+  },
+  "stepMs": {
+    "apply_events": {
+      "count": 33000,
+      "p50": 7,
+      "p95": 137
+    },
+    "evaluate": {
+      "count": 1000,
+      "p50": 44,
+      "p95": 51
+    }
+  },
+  "endToEndMs": {
+    "p50": 173586,
+    "p95": 183472,
+    "max": 184919
+  },
+  "dbConnections": {
+    "current": 26,
+    "available": 999974,
+    "totalCreated": 28,
+    "rejected": 0,
+    "active": 2,
+    "queuedForEstablishment": 0,
+    "establishmentRateLimit": {
+      "rejected": 0,
+      "exempted": 0,
+      "interruptedDueToClientDisconnect": 0
+    },
+    "threaded": 26,
+    "exhaustIsMaster": 0,
+    "exhaustHello": 1,
+    "awaitingTopologyChanges": 1
+  },
+  "driverMaxPoolSize": 100,
+  "invariants": {
+    "lostAnswers": 0,
+    "duplicateCharges": 0,
+    "chargesForNonCompleted": 0,
+    "missingCharges": 0,
+    "duplicateInboxItems": 0,
+    "duplicateSideEffects": 0,
+    "duplicateSegments": 0,
+    "machineDecisions": 0,
+    "ok": true,
+    "checked": {
+      "answerEvents": 8000,
+      "interviews": 1000,
+      "charges": 1000,
+      "inboxItems": 1000,
+      "sideEffects": 0
+    }
+  },
+  "cost": {
+    "measuredEvaluationUsdPerInterview": 0.000714,
+    "projectedFullUsdPerInterview": 0.008801,
+    "breakdown": {
+      "evaluation": 0.000714,
+      "interviewerTurns": 0.000813,
+      "questionPlan": 0.0006075,
+      "transcription10min": 0.00666667
+    },
+    "priceTable": {
+      "openai/gpt-oss-20b": {
+        "inputPerM": 0.075,
+        "outputPerM": 0.3,
+        "audioPerHour": 0
+      },
+      "openai/gpt-oss-120b": {
+        "inputPerM": 0.15,
+        "outputPerM": 0.6,
+        "audioPerHour": 0
+      },
+      "whisper-large-v3-turbo": {
+        "inputPerM": 0,
+        "outputPerM": 0,
+        "audioPerHour": 0.04
+      }
+    }
+  },
+  "bottleneck": [
+    {
+      "step": "apply_events",
+      "shareOfWorkerTime": 96
+    },
+    {
+      "step": "evaluate",
+      "shareOfWorkerTime": 4
+    }
+  ]
+}

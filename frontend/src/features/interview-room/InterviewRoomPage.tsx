@@ -1,163 +1,199 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { ExternalLink, PlayCircle, RotateCcw, Trash2, Video } from 'lucide-react'
+import { Copy, ExternalLink, PlayCircle } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Label, Select } from '@/components/ui/input'
+import { Input, Label, Select } from '@/components/ui/input'
 import { Notice } from '@/components/feedback/Notices'
-import { EmptyState } from '@/components/feedback/EmptyState'
+import { QueryState } from '@/components/feedback/QueryState'
 import { useServices } from '@/app/providers/ServicesContext'
-import { competencyLabel, questionTypeLabel } from '@/config/labels'
-import { questionSets } from '@/data/demo/questionSets'
-import { newDemoSessionId } from '@/data/demo/sessions'
-import { DEMO_TENANT_ID } from '@/data/demo/tenant'
-import { LocalDemoPersistenceAdapter } from '@/services/persistence'
-import { firstUnansweredIndex } from '@/services/session/sessionRules'
-import { formatDateTime } from '@/utils/format'
+import { useAsync } from '@/hooks/useAsync'
+import { ApiError } from '@/api/client'
+import type { Interview } from '@/api/types'
 
-const statusTone = { not_started: 'neutral', in_progress: 'primary', interrupted: 'warning', completed: 'success' } as const
+const TIMEZONES = ['Asia/Kolkata', 'Asia/Singapore', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles', 'Australia/Sydney', 'UTC']
 
-/** Recruiter-side launcher for the candidate interview room. */
+/**
+ * Schedule an interview: the backend generates 8–10 configured questions from
+ * the job description (Groq or the deterministic fallback), stores them, and
+ * returns a signed candidate link.
+ */
 export function InterviewRoomPage() {
-  const { persistence } = useServices()
-  const navigate = useNavigate()
-  const [setId, setSetId] = useState(questionSets[0]!.id)
-  // Bumped after deleting a session so the browser-storage list re-renders.
-  const [, setRefresh] = useState(0)
-  const set = questionSets.find((s) => s.id === setId) ?? questionSets[0]!
-  const local = persistence instanceof LocalDemoPersistenceAdapter ? persistence : null
-  const sessions = local ? local.listSessions(DEMO_TENANT_ID).sort((a, b) => b.sequence - a.sequence) : []
+  const { api } = useServices()
+  const jds = useAsync(() => api.jobDescriptions(), [])
+  const [form, setForm] = useState({ name: '', email: '', jobDescriptionId: '', channel: 'voice', timezone: 'Asia/Kolkata', plannedDurationMin: 30, deadlineHours: 72, questionCount: 8 })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [created, setCreated] = useState<{ interview: Interview; candidateLink: string } | null>(null)
+  const set = (k: keyof typeof form, v: string | number) => setForm((f) => ({ ...f, [k]: v }))
 
-  const start = () => navigate(`/interview/${newDemoSessionId(set.id)}`)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const jobDescriptionId = form.jobDescriptionId || jds.data?.[0]?.jobDescriptionId
+    if (!form.name.trim() || !/^\S+@\S+\.\S+$/.test(form.email) || !jobDescriptionId) {
+      setError('Enter a candidate name, a valid email and a job description.')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await api.createInterview({ candidate: { name: form.name.trim(), email: form.email.trim() }, jobDescriptionId, channel: form.channel, timezone: form.timezone, plannedDurationMin: Number(form.plannedDurationMin), deadlineHours: Number(form.deadlineHours), questionCount: Number(form.questionCount) })
+      setCreated(r)
+      toast.success('Interview scheduled', { description: `${r.interview.questions.length} configured questions saved.` })
+    } catch (err) {
+      setError(err instanceof ApiError ? `${err.message}${Array.isArray(err.body.issues) ? `: ${(err.body.issues as { path: string; message: string }[]).map((i) => `${i.path} ${i.message}`).join('; ')}` : ''}` : 'Could not schedule the interview')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <>
       <PageHeader
         title="AI Interview Room"
-        description="Launch the candidate experience: device checks, then a full-screen camera interview with configured questions."
+        description="Schedule an interview from a job description and send the candidate their link. The candidate room runs full-screen with camera, voice or text."
         breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'AI Interview Room' }]}
       />
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <div>
-                <CardTitle>Start a sample interview</CardTitle>
-                <CardDescription>Opens the candidate view. Needs a camera and microphone.</CardDescription>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="question-set">Question set</Label>
-                <Select id="question-set" value={setId} onChange={(e) => setSetId(e.target.value)}>
-                  {questionSets.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} (v{s.version})
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <Button className="w-full" onClick={start}>
-                <PlayCircle aria-hidden />
-                Start new interview
-              </Button>
-              <Notice tone="accent" title="Demo persistence">
-                Progress is saved in this browser only (not crash-safe). Reload or reopen the link to test resume.
-              </Notice>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div>
-                <CardTitle>Sessions in this browser</CardTitle>
-                <CardDescription>Resume an interrupted interview to test N2 (continue, never restart).</CardDescription>
-              </div>
-            </CardHeader>
-            <CardContent className="px-0 pb-2">
-              {!local ? (
-                <p className="px-5 pb-3 text-sm text-ink-muted">Session listing comes from the backend in server mode.</p>
-              ) : sessions.length === 0 ? (
-                <EmptyState icon={Video} title="No sessions yet" description="Start an interview to see it here." className="py-6" />
-              ) : (
-                <ul className="divide-y divide-border">
-                  {sessions.map((s) => {
-                    const answered = Object.keys(s.answers).length
-                    const next = firstUnansweredIndex(s)
-                    const url = `/interview/${s.config.sessionId}`
-                    return (
-                      <li key={s.config.sessionId} className="flex items-center gap-2 px-5 py-2.5">
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-mono text-xs text-ink">{s.config.sessionId}</p>
-                          <p className="text-xs text-ink-muted">
-                            {answered}/{s.config.questions.length} answered{next >= 0 ? ` · next Q${next + 1}` : ''}
-                            {s.events.at(-1) ? ` · ${formatDateTime(s.events.at(-1)!.at)}` : ''}
-                          </p>
-                        </div>
-                        <Badge tone={statusTone[s.status]}>{s.status.replace('_', ' ')}</Badge>
-                        {s.status !== 'completed' && (
-                          <Button asChild variant="ghost" size="icon" className="size-8" aria-label={`Resume ${s.config.sessionId}`}>
-                            <Link to={url}>
-                              <RotateCcw aria-hidden />
-                            </Link>
-                          </Button>
-                        )}
-                        <Button asChild variant="ghost" size="icon" className="size-8" aria-label={`Open ${s.config.sessionId} in a new tab`}>
-                          <a href={url} target="_blank" rel="noreferrer">
-                            <ExternalLink aria-hidden />
-                          </a>
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8"
-                          aria-label={`Delete ${s.config.sessionId}`}
-                          onClick={() => {
-                            local.deleteSession(DEMO_TENANT_ID, s.config.sessionId)
-                            setRefresh((n) => n + 1)
-                            toast.success('Demo session deleted from this browser')
-                          }}
-                        >
-                          <Trash2 aria-hidden />
-                        </Button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        <Card className="lg:col-span-2">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
           <CardHeader>
             <div>
-              <CardTitle>{set.name}</CardTitle>
-              <CardDescription>
-                {set.questions.length} configured questions · version {set.version}. The AI may phrase these naturally, but only these
-                question IDs are ever asked and recorded.
-              </CardDescription>
+              <CardTitle>Schedule an interview</CardTitle>
+              <CardDescription>Use synthetic candidates only in this prototype.</CardDescription>
             </div>
           </CardHeader>
           <CardContent>
-            <ol className="divide-y divide-border rounded-md border border-border">
-              {set.questions.map((q) => (
-                <li key={q.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-start">
-                  <span className="w-8 shrink-0 text-xs font-medium text-ink-muted tabular-nums">Q{q.order}</span>
-                  <p className="flex-1 text-sm text-ink">{q.prompt}</p>
-                  <div className="flex shrink-0 flex-wrap gap-1.5 sm:w-56 sm:justify-end">
-                    <Badge tone="primary">{competencyLabel[q.competency]}</Badge>
-                    <Badge>{questionTypeLabel[q.type]}</Badge>
-                    <Badge>{q.answerFormat}</Badge>
-                    <Badge>weight {q.weight}</Badge>
+            <QueryState state={jds} rows={6}>
+              {(list) => (
+                <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit} noValidate>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="c-name">Candidate name</Label>
+                    <Input id="c-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Synthetic Candidate" />
                   </div>
-                </li>
-              ))}
-            </ol>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="c-email">Candidate email</Label>
+                    <Input id="c-email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="name@candidate.example.test" />
+                  </div>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="c-jd">Job description</Label>
+                    <Select id="c-jd" value={form.jobDescriptionId || list[0]?.jobDescriptionId || ''} onChange={(e) => set('jobDescriptionId', e.target.value)}>
+                      {list.map((j) => (
+                        <option key={j.jobDescriptionId} value={j.jobDescriptionId}>
+                          {j.title} ({j.seniority}) — {j.requiredSkills.length} skills
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="c-channel">Channel</Label>
+                    <Select id="c-channel" value={form.channel} onChange={(e) => set('channel', e.target.value)}>
+                      <option value="voice">Voice (browser)</option>
+                      <option value="avatar">Avatar</option>
+                      <option value="phone">Phone</option>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="c-tz">Candidate timezone</Label>
+                    <Select id="c-tz" value={form.timezone} onChange={(e) => set('timezone', e.target.value)}>
+                      {TIMEZONES.map((t) => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="c-qc">Questions</Label>
+                    <Select id="c-qc" value={form.questionCount} onChange={(e) => set('questionCount', Number(e.target.value))}>
+                      {[8, 9, 10].map((n) => (
+                        <option key={n}>{n}</option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="c-dur">Minutes</Label>
+                      <Input id="c-dur" type="number" min={5} max={120} value={form.plannedDurationMin} onChange={(e) => set('plannedDurationMin', Number(e.target.value))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="c-dl">Deadline (h)</Label>
+                      <Input id="c-dl" type="number" min={1} max={720} value={form.deadlineHours} onChange={(e) => set('deadlineHours', Number(e.target.value))} />
+                    </div>
+                  </div>
+                  {error && (
+                    <p role="alert" className="text-sm text-danger sm:col-span-2">
+                      {error}
+                    </p>
+                  )}
+                  <Button type="submit" className="sm:col-span-2" disabled={busy}>
+                    <PlayCircle aria-hidden />
+                    {busy ? 'Generating questions…' : 'Schedule interview'}
+                  </Button>
+                </form>
+              )}
+            </QueryState>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle>{created ? 'Interview scheduled' : 'Configured questions'}</CardTitle>
+              <CardDescription>
+                {created
+                  ? `Plan source: ${created.interview.questionPlanSource.provider} (${created.interview.questionPlanSource.modelId}). Only these question IDs are ever asked or scored.`
+                  : 'Generated from the job description when you schedule. Fixed for the interview.'}
+              </CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {created ? (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(created.candidateLink)
+                      toast.success('Candidate link copied')
+                    }}
+                  >
+                    <Copy aria-hidden />
+                    Copy candidate link
+                  </Button>
+                  <Button asChild variant="secondary">
+                    <a href={created.candidateLink} target="_blank" rel="noreferrer">
+                      <ExternalLink aria-hidden />
+                      Open as candidate
+                    </a>
+                  </Button>
+                  <Button asChild variant="ghost">
+                    <Link to={`/interviews/${created.interview.interviewId}`}>Interview details</Link>
+                  </Button>
+                </div>
+                <ol className="divide-y divide-border rounded-md border border-border">
+                  {created.interview.questions.map((q) => (
+                    <li key={q.questionId} className="flex flex-col gap-1.5 p-3">
+                      <p className="text-sm text-ink">
+                        <span className="mr-1 text-xs font-medium text-ink-muted">Q{q.ordinal}</span>
+                        {q.text}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        <Badge tone="primary">{q.competency}</Badge>
+                        <Badge>{q.answerType}</Badge>
+                        <Badge>weight {q.weight}</Badge>
+                        <Badge title="Rubric key points">{q.keyPoints.join(' · ')}</Badge>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            ) : (
+              <Notice tone="info" title="How it works">
+                The backend asks the configured LLM (Groq when enabled, otherwise a deterministic generator) for 8–10 questions, each with a competency, weight, open/closed type and rubric key points.
+                The candidate link carries a signed token scoped to that one interview.
+              </Notice>
+            )}
           </CardContent>
         </Card>
       </div>

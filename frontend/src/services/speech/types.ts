@@ -1,4 +1,4 @@
-import type { InterviewLanguage } from '@/types/session'
+﻿import type { Language as InterviewLanguage } from '@/api/types'
 
 export type SpeechErrorCode = 'unsupported' | 'permission_denied' | 'no_microphone' | 'network' | 'service' | 'aborted'
 

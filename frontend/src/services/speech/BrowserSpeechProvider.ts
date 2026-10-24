@@ -1,4 +1,4 @@
-import type { InterviewLanguage } from '@/types/session'
+﻿import type { Language as InterviewLanguage } from '@/api/types'
 import { SpeechError, speechLocale, type SpeechToTextProvider, type TextToSpeechProvider, type TranscriptionStartOptions } from './types'
 import type { SpeechRecognitionCtor, SpeechRecognitionLike } from './webSpeech'
 
@@ -23,7 +23,7 @@ const errorMap: Record<string, SpeechError['code']> = {
 export class BrowserSpeechRecognitionProvider implements SpeechToTextProvider {
   readonly id = 'browser' as const
   readonly label = 'Browser speech recognition'
-  readonly privacyNote = 'In Chrome, speech recognition sends audio to Google’s cloud speech service.'
+  readonly privacyNote = 'In Chrome, speech recognition sends audio to Googleâ€™s cloud speech service.'
   private recognition: SpeechRecognitionLike | null = null
   private active = false
 
