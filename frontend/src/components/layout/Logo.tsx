@@ -1,10 +1,14 @@
 import { cn } from '@/utils/cn'
 
+/** "wH" monogram for We Hire: a lowercase w and a capital H in rounded strokes on the brand square. */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden className={cn('size-7', className)}>
       <rect width="32" height="32" rx="8" className="fill-primary" />
-      <path d="M10 9h12v3h-8.5v2.5H21v3h-7.5V20H22v3H10z" fill="#fff" />
+      <g fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4.8 13l2.6 8.5 2.7-6.3 2.7 6.3 2.6-8.5" />
+        <path d="M19.2 9v13.5M27 9v13.5M19.2 15.8H27" />
+      </g>
     </svg>
   )
 }
