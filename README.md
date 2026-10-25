@@ -70,6 +70,16 @@ This repository is an AI screening-interview system, built in TypeScript on Node
    - The previous answer is loaded on the server and has injection attempts stripped before it reaches the model.
 5. **Evaluation:** when the interview ends, each question is scored **0–5** (by Groq when `LLM_PROVIDER=groq`). The report shows each skill as a score out of 5 and a percentage, plus an **overall percentage**. Non-answers are labelled, never scored as 0.
 
+### Avatar interviews (free 3D interviewer)
+
+Choosing **Channel: Avatar** shows a 3D human interviewer that lip-syncs to the interviewer's voice, with eye contact, blinking and idle motion. Everything is free and runs on the candidate's device:
+
+- **Renderer:** [TalkingHead](https://github.com/met4citizen/TalkingHead) 1.7 (MIT) on three.js. The ~212 KB gzip chunk loads only for avatar interviews.
+- **Model:** `public/avatars/interviewer.glb`, a CC0 (public domain) MPFB/MakeHuman model, compressed from 37 MB to 16 MB (about 10 MB gzip). See `public/avatars/CREDITS.md`. It is cached after the first visit and starts downloading during the device check.
+- **Voice:** the browser's built-in voice (English, Hindi, Telugu). The lips follow each line from word timings that adapt to the device's speaking rate. English uses TalkingHead's English lip-sync rules; Hindi and Telugu use rhythmic mouth shapes.
+- **Fallback:** without WebGL, or if the model fails to load within 45 s, the illustrated interviewer (Aria) is used. The interview never waits on the avatar.
+- **Not included:** a photoreal human video. Live video avatars (HeyGen LiveAvatar, D-ID, Tavus) are paid per minute, so they are not part of this free build.
+
 ### Product admin (platform operator)
 
 Sign in as **Product Admin** (`usr_platform_admin`) to see every company on the platform.

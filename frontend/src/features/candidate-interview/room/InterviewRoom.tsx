@@ -10,6 +10,7 @@ import { useAudioLevel } from '../media/useAudioLevel'
 import type { MediaSession } from '../media/useMediaSession'
 import { AnswerPanel } from './AnswerPanel'
 import { BottomBar } from './BottomBar'
+import { withAvatarLips, type AvatarDriver } from './avatar3d/talkingAvatar'
 import { InterviewerPanel } from './InterviewerPanel'
 import { RoomBanners, type BannerSpec } from './RoomBanners'
 import { SelfViewTile } from './SelfViewTile'
@@ -38,7 +39,10 @@ function setTracksEnabled(stream: MediaStream | null, kind: 'audio' | 'video', e
 export function InterviewRoom({ api, session, language, media, onFinished }: { api: ApiClient; session: CandidateSession; language: Language; media: MediaSession; onFinished: (f: Finish) => void }) {
   const services = useServices()
   const [speechInputs] = useState(() => services.speechInputs(api))
-  const s = useInterviewSession({ api, session, language, tts: services.speechOutput, onFinished })
+  // Avatar interviews: the same free browser voice, wrapped so each spoken line also moves the 3D avatar's lips.
+  const avatarDriver = useRef<AvatarDriver | null>(null)
+  const [tts] = useState(() => (session.channel === 'avatar' ? withAvatarLips(services.speechOutput, () => avatarDriver.current) : services.speechOutput))
+  const s = useInterviewSession({ api, session, language, tts, onFinished })
   const monitor = useEnvironmentMonitor({ stream: media.stream, log: () => {} })
   const [micOn, setMicOn] = useState(true)
   const [cameraOn, setCameraOn] = useState(true)
@@ -130,7 +134,7 @@ export function InterviewRoom({ api, session, language, media, onFinished }: { a
         <div className="relative flex min-h-0 flex-1 flex-col">
           <RoomBanners banners={banners} />
           <SelfViewTile stream={media.stream} cameraOn={cameraOn} micOn={micOn} level={level} />
-          <InterviewerPanel turn={s.turn} question={s.current} total={s.total} thinking={s.thinking} speaking={s.speaking} onReplay={s.replay} channel={session.channel} wordTick={s.wordTick} />
+          <InterviewerPanel turn={s.turn} question={s.current} total={s.total} thinking={s.thinking} speaking={s.speaking} onReplay={s.replay} channel={session.channel} wordTick={s.wordTick} onAvatarDriver={(d) => (avatarDriver.current = d)} />
         </div>
         <AnswerPanel
           captured={s.captured}

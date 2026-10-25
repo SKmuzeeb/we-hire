@@ -1,7 +1,8 @@
 import { Bot, Loader2, RotateCcw } from 'lucide-react'
 import type { CandidateSession, Channel, InterviewerTurn } from '@/api/types'
 import { cn } from '@/utils/cn'
-import { AvatarInterviewer } from './AvatarInterviewer'
+import { Avatar3D } from './avatar3d/Avatar3D'
+import type { AvatarDriver } from './avatar3d/talkingAvatar'
 
 type Question = CandidateSession['questions'][number]
 
@@ -28,6 +29,7 @@ export function InterviewerPanel({
   onReplay,
   channel = 'voice',
   wordTick = 0,
+  onAvatarDriver,
 }: {
   turn: InterviewerTurn | null
   question: Question
@@ -38,11 +40,13 @@ export function InterviewerPanel({
   /** "avatar" shows the animated interviewer face; "voice"/"phone" show the voice indicator. */
   channel?: Channel
   wordTick?: number
+  /** Receives the 3D avatar's driver once loaded, so speech can move its lips. */
+  onAvatarDriver?: (d: AvatarDriver | null) => void
 }) {
   return (
     <section aria-label="AI interviewer" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-6 py-6 text-center">
       {channel === 'avatar' ? (
-        <AvatarInterviewer state={speaking ? 'speaking' : thinking ? 'thinking' : 'listening'} wordTick={wordTick} />
+        <Avatar3D state={speaking ? 'speaking' : thinking ? 'thinking' : 'listening'} wordTick={wordTick} onDriver={onAvatarDriver ?? (() => {})} />
       ) : (
         <div className="relative flex size-28 items-center justify-center">
           {speaking && <span aria-hidden className="absolute inset-0 rounded-full bg-primary/20 motion-safe:animate-ping" />}

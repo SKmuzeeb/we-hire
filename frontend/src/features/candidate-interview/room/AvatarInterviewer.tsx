@@ -12,7 +12,7 @@ export type AvatarState = 'speaking' | 'thinking' | 'listening'
  *  - listening: a slow, attentive nod while the candidate answers.
  * Eyes blink and the head breathes in every state. Honors reduced motion.
  */
-export function AvatarInterviewer({ state, wordTick, name = 'Aria' }: { state: AvatarState; wordTick: number; name?: string }) {
+export function AvatarInterviewer({ state, wordTick, name = 'Aria', decorative = false }: { state: AvatarState; wordTick: number; name?: string; /** Placeholder inside the 3D frame: hidden from assistive tech, no caption. */ decorative?: boolean }) {
   // A short "accent" on every word boundary, layered over the talking loop.
   const [accent, setAccent] = useState(false)
   useEffect(() => {
@@ -26,7 +26,10 @@ export function AvatarInterviewer({ state, wordTick, name = 'Aria' }: { state: A
   const lookUp = state === 'thinking' ? -3 : 0
 
   return (
-    <figure className="flex flex-col items-center gap-3" aria-label={`${name}, AI interviewer — ${state}`} data-testid="avatar-interviewer" data-state={state}>
+    <figure
+      className="flex flex-col items-center gap-3"
+      {...(decorative ? { 'aria-hidden': true } : { 'aria-label': `${name}, AI interviewer — ${state}`, 'data-testid': 'avatar-interviewer', 'data-state': state, 'data-render': 'illustrated' })}
+    >
       <div className={cn('relative rounded-full p-1.5 transition-shadow duration-300', speaking ? 'shadow-[0_0_0_4px_rgba(79,70,229,0.35),0_0_40px_rgba(79,70,229,0.35)]' : 'shadow-[0_0_0_2px_rgba(42,51,68,1)]')}>
         <svg viewBox="0 0 200 200" className="size-44 sm:size-56" role="img" aria-hidden>
           <defs>
@@ -104,7 +107,7 @@ export function AvatarInterviewer({ state, wordTick, name = 'Aria' }: { state: A
           className={cn('absolute right-3 bottom-3 size-4 rounded-full border-2 border-room', speaking ? 'bg-primary' : state === 'thinking' ? 'bg-warning' : 'bg-success')}
         />
       </div>
-      <figcaption className="text-center">
+      <figcaption className={cn('text-center', decorative && 'hidden')}>
         <p className="text-sm font-semibold text-room-ink">{name}</p>
         <p className="text-xs text-room-muted">AI interviewer</p>
       </figcaption>

@@ -9,6 +9,7 @@ import { enterFullscreen, exitFullscreen } from './media/fullscreen'
 import { useMediaSession } from './media/useMediaSession'
 import { PreflightScreen } from './preflight/PreflightScreen'
 import { VerifyEmailScreen } from './VerifyEmailScreen'
+import { AVATAR_URL, supportsWebGL } from './room/avatar3d/talkingAvatar'
 import { InterviewRoom } from './room/InterviewRoom'
 import type { Finish } from './room/useInterviewSession'
 
@@ -93,6 +94,14 @@ export function CandidateInterviewRoute() {
   useEffect(() => {
     void load()
   }, [load])
+
+  // Avatar interviews: start downloading the 3D interviewer during the device check so it's ready at "Start".
+  const avatarChannel = (stage.kind === 'preflight' || stage.kind === 'interview') && stage.session.channel === 'avatar'
+  useEffect(() => {
+    if (!avatarChannel || !supportsWebGL()) return
+    void fetch(AVATAR_URL, { priority: 'low' } as RequestInit).catch(() => {})
+    void import('@met4citizen/talkinghead').catch(() => {})
+  }, [avatarChannel])
 
   const finish = useCallback(
     (f: Finish) => {
