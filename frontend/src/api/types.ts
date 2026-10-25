@@ -239,7 +239,7 @@ export interface Evaluation {
 
 export interface Report {
   interviewId: string
-  competencyScores: { competency: string; score: number | null; weight: number; scored: number; total: number }[]
+  competencyScores: { competency: string; score: number | null; percent?: number | null; weight: number; scored: number; total: number }[]
   overall: number | null
   band: Band
   coverage: number

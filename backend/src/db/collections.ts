@@ -19,6 +19,7 @@ import type {
   SystemStateDoc,
   TenantDoc,
   UserDoc,
+  VerificationCodeDoc,
 } from './types.ts'
 
 export interface Collections {
@@ -38,6 +39,7 @@ export interface Collections {
   sideEffects: Collection<SideEffectDoc>
   contactAttempts: Collection<ContactAttemptDoc>
   emails: Collection<EmailDoc>
+  verificationCodes: Collection<VerificationCodeDoc>
   llmCalls: Collection<LlmCallDoc>
   systemState: Collection<SystemStateDoc>
   auditLogs: Collection<AuditLogDoc>
@@ -61,6 +63,7 @@ export function getCollections(db: Db): Collections {
     sideEffects: db.collection('side_effects'),
     contactAttempts: db.collection('contact_attempts'),
     emails: db.collection('emails'),
+    verificationCodes: db.collection('verification_codes'),
     llmCalls: db.collection('llm_calls'),
     systemState: db.collection('system_state'),
     auditLogs: db.collection('audit_logs'),

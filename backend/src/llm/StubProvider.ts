@@ -1,5 +1,5 @@
 import { evaluationPrompt, planPrompt, turnPrompt } from './prompts.ts'
-import { estimateTokens, LLMError, type EvaluationContext, type LLMProvider, type LLMResult, type PlanContext, type PlanQuestion, type TurnContext, type Usage } from './types.ts'
+import { estimateTokens, LLMError, MAX_SCORE, type EvaluationContext, type LLMProvider, type LLMResult, type PlanContext, type PlanQuestion, type TurnContext, type Usage } from './types.ts'
 
 const usageFor = (messages: { content: string }[], output: unknown): Usage => ({
   inputTokens: estimateTokens(messages.map((m) => m.content).join('\n')),
@@ -58,7 +58,7 @@ export class StubProvider implements LLMProvider {
     const kps = ctx.keyPoints.map(lower)
     const matched = kps.filter((kp) => lower(ctx.answerText).includes(kp))
     const relevant = sents.filter((s) => kps.some((kp) => lower(s).includes(kp)))
-    const score = ctx.answerType === 'closed' ? (matched.length > 0 ? 4 : 0) : Math.min(4, Math.round((4 * matched.length) / Math.max(1, kps.length)))
+    const score = ctx.answerType === 'closed' ? (matched.length > 0 ? MAX_SCORE : 0) : Math.min(MAX_SCORE, Math.round((MAX_SCORE * matched.length) / Math.max(1, kps.length)))
     const label = matched.length === 0 ? 'off_topic' : relevant.length / Math.max(1, sents.length) < 0.5 ? 'partial' : 'answered'
     const evidence = relevant.length
       ? relevant.slice(0, 3).map((quote) => ({ quote, type: 'supporting' as const }))
@@ -84,7 +84,7 @@ export class StubProvider implements LLMProvider {
           : ctx.kind === 'acknowledge'
             ? 'Thank you. Your answer has been saved.'
             : 'Thank you. The interview is complete. A human reviewer will make the decision.'
-    const value = { say, questionId: ctx.kind === 'present_question' ? ctx.question!.questionId : null }
+    const value = { ...(ctx.previous && ctx.kind === 'present_question' ? { reaction: ctx.previous.nonAnswer ? "No worries, let's continue with the next one." : 'Thanks for walking me through that.' } : {}), say, questionId: ctx.kind === 'present_question' ? ctx.question!.questionId : null }
     return { value, modelId: this.modelId, usage: usageFor(turnPrompt(ctx), value), latencyMs: 0 }
   }
 

@@ -4,7 +4,7 @@ import cors from '@fastify/cors'
 import { MongoError } from 'mongodb'
 import type { AppContext, Principal } from '../app/context.ts'
 import { AppError } from '../app/errors.ts'
-import { authenticate, issueDevToken } from '../auth/devAuth.ts'
+import { authenticate, issueDevToken, requireCandidateVerified } from '../auth/devAuth.ts'
 import { checkDatabase } from '../db/setup.ts'
 import { redact } from '../observability/redact.ts'
 import { isOutageOpen } from '../services/outage.ts'
@@ -111,6 +111,7 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
   await app.register(async (scope) => {
     scope.addHook('preHandler', async (req) => {
       req.principal = await authenticate(ctx, req.headers.authorization)
+      await requireCandidateVerified(ctx, req.principal, req.url.split('?')[0]!)
     })
     registerRoutes(scope, ctx)
   })

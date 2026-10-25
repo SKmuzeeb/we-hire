@@ -134,7 +134,9 @@ export class ApiClient {
 
   // ---- candidate (candidate token)
   candidateSession = () => this.request<CandidateSession>('GET', '/candidate/session')
+  startVerification = () => this.request<{ sentTo: string; expiresInS: number; devCode?: string }>('POST', '/candidate/verify/start')
+  confirmVerification = (code: string) => this.request<{ token: string }>('POST', '/candidate/verify/confirm', { body: { code } })
   sendEvents = (events: unknown[]) => this.request<{ results: IngestResult[] }>('POST', '/events', { body: { events } })
-  turn = (body: { kind: 'greeting' | 'present_question' | 'acknowledge' | 'closing'; questionId?: string; language: 'en' | 'hi' | 'te' }) => this.request<InterviewerTurn>('POST', '/candidate/turn', { body })
+  turn = (body: { kind: 'greeting' | 'present_question' | 'acknowledge' | 'closing'; questionId?: string; language: 'en' | 'hi' | 'te'; afterAnswer?: boolean }) => this.request<InterviewerTurn>('POST', '/candidate/turn', { body })
   transcribe = (audio: Blob, language: 'en' | 'hi' | 'te') => this.request<{ text: string; audioSeconds: number }>('POST', `/candidate/transcribe?language=${language}`, { raw: audio })
 }

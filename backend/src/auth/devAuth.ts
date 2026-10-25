@@ -19,6 +19,8 @@ export interface DevTokenClaims {
   tid: string
   /** Candidate tokens are scoped to a single interview. */
   iid?: string
+  /** 1 once the candidate has entered the code emailed to them. */
+  ev?: 1
   exp: number
 }
 
@@ -72,7 +74,22 @@ export async function authenticate(ctx: AppContext, authorization: string | unde
     { projection: { _id: 0, interviewId: 1 } },
   )
   if (!interview) throw unauthorized()
-  return { kind: 'candidate', candidateId: claims.sub, tenantId: claims.tid, interviewId: claims.iid! }
+  return { kind: 'candidate', candidateId: claims.sub, tenantId: claims.tid, interviewId: claims.iid!, emailVerified: claims.ev === 1 }
+}
+
+/** With CANDIDATE_EMAIL_OTP on, a candidate may only request/enter the email code until verified. */
+export async function requireCandidateVerified(ctx: AppContext, p: Principal, path: string) {
+  if (p.kind !== 'candidate' || p.emailVerified || !ctx.config.CANDIDATE_EMAIL_OTP || path.startsWith('/candidate/verify/')) return
+  const cand = await ctx.cols.candidates.findOne({ tenantId: p.tenantId, candidateId: p.candidateId }, { projection: { _id: 0, email: 1 } })
+  throw new AppError(403, 'verification_required', 'Verify your email to open this interview', { maskedEmail: maskEmail(cand?.email ?? '') })
+}
+
+/** "skmuzeeb9666@gmail.com" → "sk••••••66@gmail.com" */
+export function maskEmail(email: string) {
+  const [local = '', domain = ''] = email.split('@')
+  if (!domain) return ''
+  const keep = local.length <= 4 ? 1 : 2
+  return `${local.slice(0, keep)}${'•'.repeat(Math.max(2, local.length - keep * 2))}${local.length > 4 ? local.slice(-2) : ''}@${domain}`
 }
 
 type Role = 'admin' | 'recruiter' | 'reviewer'

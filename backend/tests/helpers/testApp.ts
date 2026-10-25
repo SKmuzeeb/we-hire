@@ -41,6 +41,8 @@ export const testConfig = {
   SMTP_USER: '',
   SMTP_PASS: '',
   EMAIL_FROM: '',
+  // Off for the general suites (they hold link tokens directly); tests/api/verification.test.ts turns it on.
+  CANDIDATE_EMAIL_OTP: false,
   RUN_WORKER: false,
   WORKER_POLL_MS: 50,
   JOB_LEASE_MS: 30_000,
@@ -72,11 +74,11 @@ export async function connectTestDb(dbName = `t_${randomUUID().slice(0, 12)}`) {
 }
 
 /** Fresh database: schema + synthetic identities + in-process API with the deterministic stub LLM. */
-export async function createTestApp(opts: { llm?: LLMProvider; email?: EmailSender; seed?: boolean } = {}): Promise<TestApp> {
+export async function createTestApp(opts: { llm?: LLMProvider; email?: EmailSender; seed?: boolean; config?: Partial<AppConfig> } = {}): Promise<TestApp> {
   const { database, dbName } = await connectTestDb()
   await setupDatabase(database.db)
   if (opts.seed !== false) await seedDatabase(database.db)
-  const ctx = createContext(testConfig, database, opts.llm ?? new StubProvider(), opts.email ?? new LogEmailSender())
+  const ctx = createContext({ ...testConfig, ...opts.config }, database, opts.llm ?? new StubProvider(), opts.email ?? new LogEmailSender())
   const app = await buildServer(ctx, { corsOrigin: testConfig.CORS_ORIGIN, logger: false })
   const extra: Database[] = []
   return {

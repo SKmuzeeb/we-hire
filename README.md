@@ -58,6 +58,18 @@ This repository is an AI screening-interview system, built in TypeScript on Node
 | `npm --prefix backend run invariants` | A1 invariants on the configured database |
 | `npm --prefix backend run sim -- <n>` | Run one scenario |
 
+### The interview flow, end to end
+
+1. **Job Descriptions** (left menu): paste the real job description and list the required skills. Each skill becomes a scored competency, and the AI plans the questions from this text. The first question comes straight from it.
+2. **AI Interview Room:** choose the job description, enter the candidate, and choose **Schedule & email invite**.
+3. **Candidate verification:** the candidate opens the link and enters a **6-digit code emailed to them** (`CANDIDATE_EMAIL_OTP=true`). Holding the link alone is not enough.
+   - The code expires after 10 minutes, allows 5 tries, and resends wait 30 s.
+   - Only an HMAC of the code is stored.
+4. **Interview:** after each answer, the interviewer reacts to something the candidate said and links the next question to it. A non-answer ("I don't know", silence) gets "No worries, let's continue with the next one."
+   - The questions themselves stay the ones configured at scheduling, so every report scores the same questions; only the phrasing adapts.
+   - The previous answer is loaded on the server and has injection attempts stripped before it reaches the model.
+5. **Evaluation:** when the interview ends, each question is scored **0–5** (by Groq when `LLM_PROVIDER=groq`). The report shows each skill as a score out of 5 and a percentage, plus an **overall percentage**. Non-answers are labelled, never scored as 0.
+
 ### Candidate invite emails
 
 Scheduling an interview emails the candidate their personal link. The **Email the interview link to the candidate** option is on by default, and **Send invite email** on the interview page resends it.

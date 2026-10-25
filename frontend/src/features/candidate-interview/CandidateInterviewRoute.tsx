@@ -8,10 +8,11 @@ import type { CandidateSession, Language } from '@/api/types'
 import { enterFullscreen, exitFullscreen } from './media/fullscreen'
 import { useMediaSession } from './media/useMediaSession'
 import { PreflightScreen } from './preflight/PreflightScreen'
+import { VerifyEmailScreen } from './VerifyEmailScreen'
 import { InterviewRoom } from './room/InterviewRoom'
 import type { Finish } from './room/useInterviewSession'
 
-type Stage = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'preflight'; session: CandidateSession } | { kind: 'interview'; session: CandidateSession } | { kind: 'done'; finish: Finish }
+type Stage = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'verify'; maskedEmail: string } | { kind: 'preflight'; session: CandidateSession } | { kind: 'interview'; session: CandidateSession } | { kind: 'done'; finish: Finish }
 
 function Centered({ icon: Icon, tone, title, children }: { icon: typeof CheckCircle2; tone: string; title: string; children?: ReactNode }) {
   return (
@@ -28,8 +29,8 @@ function Centered({ icon: Icon, tone, title, children }: { icon: typeof CheckCir
 /** The candidate's signed token arrives in the URL fragment (never sent to servers or logs) and is kept for this tab. */
 function useCandidateToken(interviewId: string) {
   const { hash } = useLocation()
-  return useMemo(() => {
-    const key = `exterview.candidate.${interviewId}`
+  const key = `exterview.candidate.${interviewId}`
+  const initial = useMemo(() => {
     const fromHash = new URLSearchParams(hash.slice(1)).get('token')
     try {
       if (fromHash) {
@@ -41,14 +42,29 @@ function useCandidateToken(interviewId: string) {
     } catch {
       return fromHash
     }
-  }, [hash, interviewId])
+  }, [hash, key])
+  const [token, setToken] = useState(initial)
+  useEffect(() => setToken(initial), [initial])
+  /** After email verification the server issues a verified token that replaces the link token for this tab. */
+  const replace = useCallback(
+    (next: string) => {
+      try {
+        sessionStorage.setItem(key, next)
+      } catch {
+        /* the in-memory token still works for this page */
+      }
+      setToken(next)
+    },
+    [key],
+  )
+  return [token, replace] as const
 }
 
 /** `/interview/:sessionId` — pre-flight, fullscreen room, pause and completion; all state lives on the server. */
 export function CandidateInterviewRoute() {
   const { sessionId = '' } = useParams()
   const services = useServices()
-  const token = useCandidateToken(sessionId)
+  const [token, setToken] = useCandidateToken(sessionId)
   const api = useMemo(() => services.candidateApi(token ?? ''), [services, token])
   const media = useMediaSession()
   const [stage, setStage] = useState<Stage>({ kind: 'loading' })
@@ -66,6 +82,10 @@ export function CandidateInterviewRoute() {
       if (session.interviewId !== sessionId) throw new Error('This link does not match the interview')
       setStage(session.finalised ? { kind: 'done', finish: session.status === 'withdrawn' ? 'withdrawn' : 'completed' } : { kind: 'preflight', session })
     } catch (err) {
+      if (err instanceof ApiError && err.status === 403 && err.body.code === 'verification_required') {
+        setStage({ kind: 'verify', maskedEmail: String(err.body.maskedEmail ?? 'your email') })
+        return
+      }
       setStage({ kind: 'error', message: err instanceof ApiError && err.status === 401 ? 'This interview link is invalid or has expired.' : err instanceof Error ? err.message : 'Could not load this interview' })
     }
   }, [api, sessionId, token])
@@ -100,6 +120,8 @@ export function CandidateInterviewRoute() {
           </Button>
         </Centered>
       )
+    case 'verify':
+      return <VerifyEmailScreen api={api} maskedEmail={stage.maskedEmail} onVerified={setToken} />
     case 'preflight':
       return (
         <PreflightScreen

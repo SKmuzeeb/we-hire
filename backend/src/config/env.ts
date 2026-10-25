@@ -37,6 +37,11 @@ const schema = z.object({
   SMTP_USER: z.string().default(''),
   SMTP_PASS: z.string().default(''),
   EMAIL_FROM: z.string().default(''),
+  /** Candidates must enter a 6-digit code emailed to them before the interview opens. */
+  CANDIDATE_EMAIL_OTP: z
+    .enum(['true', 'false', '1', '0'])
+    .default('true')
+    .transform((v) => v === 'true' || v === '1'),
   RUN_WORKER: bool,
   WORKER_POLL_MS: z.coerce.number().int().min(50).default(500),
   JOB_LEASE_MS: z.coerce.number().int().min(1000).default(30_000),

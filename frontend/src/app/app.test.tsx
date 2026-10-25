@@ -74,6 +74,29 @@ describe('recruiter workspace (live API, no demo data)', () => {
     expect(be.calls.some((c) => c.path === '/interviews')).toBe(true)
   })
 
+  it('creates a job description from pasted text so it can be picked when scheduling', async () => {
+    const saved: unknown[] = []
+    const be = mockBackend({
+      ...base,
+      'GET /me': () => ADMIN,
+      'GET /job-descriptions': () => saved,
+      'POST /job-descriptions': ({ body }) => {
+        const jd = { jobDescriptionId: 'jd_new', createdAt: new Date().toISOString(), ...(body as object) }
+        saved.push(jd)
+        return { status: 201, body: jd }
+      },
+    })
+    const user = userEvent.setup()
+    renderRoute('/job-descriptions', testServices(be.fetchImpl))
+    expect(await screen.findByText('No job descriptions yet')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Job title'), 'Frontend Engineer')
+    await user.type(screen.getByLabelText('Required skills'), 'React, TypeScript, Testing')
+    await user.type(screen.getByLabelText('Job description'), 'You will build accessible React interfaces in TypeScript and own their tests end to end.')
+    await user.click(screen.getByRole('button', { name: /save job description/i }))
+    expect(await screen.findByText('Frontend Engineer')).toBeInTheDocument()
+    expect(be.calls.find((c) => c.method === 'POST' && c.path === '/job-descriptions')?.body).toMatchObject({ requiredSkills: ['React', 'TypeScript', 'Testing'], seniority: 'mid' })
+  })
+
   it('schedules an interview and emails the candidate their link by default', async () => {
     const now = new Date().toISOString()
     const invite = { emailId: 'invite:int_new:1', interviewId: 'int_new', to: 'sam@candidate.example.test', subject: 'Your interview: Backend', status: 'queued', provider: null, error: null, attempts: 0, createdAt: now, sentAt: null }

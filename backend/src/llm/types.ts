@@ -1,12 +1,13 @@
 import { z } from 'zod'
 import type { JobDescriptionDoc } from '../db/types.ts'
 
-export const PLAN_PROMPT_VERSION = 'plan@2.0.0'
-export const EVAL_PROMPT_VERSION = 'eval@2.0.0'
-export const TURN_PROMPT_VERSION = 'turn@2.0.0'
-export const RUBRIC_VERSION = 'rubric-keypoints@2.0.0'
-export const SCORING_POLICY_VERSION = 'scoring@2.0.0'
-export const MAX_SCORE = 4
+export const PLAN_PROMPT_VERSION = 'plan@3.0.0'
+export const EVAL_PROMPT_VERSION = 'eval@3.0.0'
+export const TURN_PROMPT_VERSION = 'turn@3.0.0'
+export const RUBRIC_VERSION = 'rubric-keypoints@3.0.0'
+export const SCORING_POLICY_VERSION = 'scoring@3.0.0'
+/** Every question is scored 0–5. */
+export const MAX_SCORE = 5
 
 export interface Usage {
   inputTokens: number
@@ -66,8 +67,17 @@ export interface TurnContext {
   question?: { questionId: string; ordinal: number; text: string }
   language: 'en' | 'hi' | 'te'
   resumed: boolean
+  /**
+   * The candidate's previous answer (loaded on the server, injection-stripped,
+   * untrusted). The interviewer reacts to it and links the next question to it;
+   * a non-answer gets a reassuring "no worries, let's continue".
+   */
+  previous?: { questionText: string; answer: string; nonAnswer: boolean }
+  /** Job context so phrasing stays on the role. */
+  jobSkills?: string[]
 }
-export const turnOutputSchema = z.object({ say: z.string().min(1).max(800), questionId: z.string().nullable() })
+/** `reaction` (optional) is the one-sentence response to the previous answer; `say` is the question itself. */
+export const turnOutputSchema = z.object({ reaction: z.string().max(400).optional(), say: z.string().min(1).max(800), questionId: z.string().nullable() })
 export type TurnOutput = z.infer<typeof turnOutputSchema>
 
 export class LLMError extends Error {

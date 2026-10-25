@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { detectInjection } from '../../src/domain/injection.ts'
 import { classifyNonAnswer } from '../../src/domain/nonAnswer.ts'
 import { aggregate, validateEvaluation } from '../../src/services/evaluation.ts'
+import { matchSkill } from '../../src/services/interviews.ts'
 import { StubProvider } from '../../src/llm/StubProvider.ts'
 import { ANSWER_STYLES, QUESTION_SETS } from '../../src/simulator/synthetic.ts'
 
@@ -58,12 +59,24 @@ describe('stub evaluator is deterministic and evidence-based', () => {
   })
 })
 
+describe('question plan: model skill labels map onto the job description', () => {
+  const skills = ['Node.js runtime', 'API design', 'Databases', 'Security']
+  it('accepts paraphrases and rejects unrelated skills', () => {
+    expect(matchSkill('node.js runtime', skills)).toBe('Node.js runtime')
+    expect(matchSkill('Node.js', skills)).toBe('Node.js runtime')
+    expect(matchSkill('REST API design', skills)).toBe('API design')
+    expect(matchSkill('Database indexing', skills)).toBe('Databases')
+    expect(matchSkill('Team leadership', skills)).toBeNull()
+  })
+})
+
 describe('aggregation policy', () => {
   const v = (competency: string, weight: number, score: number | null, label = 'answered', status = 'scored') => ({ competency, weight, score, label: label as never, status: status as never, integrityFlags: [] as 'prompt_injection'[] })
 
   it('non-answers are excluded from the denominator (never 0) and lower coverage', () => {
-    const r = aggregate([v('A', 2, 4), v('A', 2, null, 'dont_know', 'non_answer'), v('B', 1, 4)])
+    const r = aggregate([v('A', 2, 5), v('A', 2, null, 'dont_know', 'non_answer'), v('B', 1, 5)])
     expect(r.overall).toBe(100)
+    expect(r.competencyScores.find((c) => c.competency === 'A')!.percent).toBe(100)
     expect(r.coverage).toBeCloseTo(3 / 5, 3)
     expect(r.band).toBe('strong')
   })
@@ -75,8 +88,9 @@ describe('aggregation policy', () => {
 
   it('weights per question drive the competency and overall scores', () => {
     const r = aggregate([v('A', 3, 4), v('A', 1, 0), v('B', 1, 2)])
-    expect(r.competencyScores.find((c) => c.competency === 'A')!.score).toBe(3)
-    expect(r.overall).toBe(70)
+    // A: (3×4 + 1×0) / 4 = 3.0 of 5 = 60 %; overall: (12 + 0 + 2) / 5 = 2.8 of 5 = 56 %.
+    expect(r.competencyScores.find((c) => c.competency === 'A')).toMatchObject({ score: 3, percent: 60 })
+    expect(r.overall).toBe(56)
     expect(r.band).toBe('consider')
   })
 })

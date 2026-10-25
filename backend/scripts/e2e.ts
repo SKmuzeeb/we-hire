@@ -1,3 +1,4 @@
+import { issueDevToken } from '../src/auth/devAuth.ts'
 import { ANSWER_STYLES } from '../src/simulator/synthetic.ts'
 
 /**
@@ -30,10 +31,21 @@ const reviewer1 = await login('usr_acme_reviewer')
 const reviewer2 = await login('usr_acme_reviewer2')
 const globex = await login('usr_globex_reviewer')
 const jd = (await call('GET', '/job-descriptions', recruiter)).json[0]
-const created = await call('POST', '/interviews', recruiter, { candidate: { name: 'E2E Synthetic Candidate', email: `e2e-${Date.now()}@candidate.example.test` }, jobDescriptionId: jd.jobDescriptionId, channel: 'voice', timezone: 'Asia/Kolkata', plannedDurationMin: 20, deadlineHours: 48, questionCount: 8 })
+// sendInvite:false — synthetic addresses must never be handed to a real SMTP server.
+const created = await call('POST', '/interviews', recruiter, { candidate: { name: 'E2E Synthetic Candidate', email: `e2e-${Date.now()}@candidate.example.test` }, jobDescriptionId: jd.jobDescriptionId, channel: 'voice', timezone: 'Asia/Kolkata', plannedDurationMin: 20, deadlineHours: 48, questionCount: 8, sendInvite: false })
 check('schedule interview (questions from JD)', created.status === 201, `${created.json.interview.questions.length} questions, plan ${created.json.interview.questionPlanSource.provider} ${created.json.interview.questionPlanSource.modelId}`)
 const id: string = created.json.interview.interviewId
-const candidate = decodeURIComponent(created.json.candidateLink.split('#token=')[1])
+const linkToken = decodeURIComponent(created.json.candidateLink.split('#token=')[1])
+
+// The link alone does not open the interview while CANDIDATE_EMAIL_OTP is on. The code would go to a
+// synthetic inbox, so this script mints the verified token with the dev secret instead of reading mail.
+const gate = await call('GET', '/candidate/session', linkToken)
+let candidate = linkToken
+if (gate.status === 403) {
+  check('link alone is refused until the emailed code is entered', gate.json.code === 'verification_required', `masked ${gate.json.maskedEmail}`)
+  const claims = JSON.parse(Buffer.from(linkToken.split('.')[0]!, 'base64url').toString('utf8'))
+  candidate = issueDevToken(process.env.DEV_AUTH_SECRET ?? '', { kind: 'candidate', sub: claims.sub, tid: claims.tid, iid: claims.iid, ev: 1 }, 3600)
+}
 
 const session = (await call('GET', '/candidate/session', candidate)).json
 check('candidate session', session.questions.length === 8 && session.lastSeq === 0)

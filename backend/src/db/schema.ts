@@ -130,7 +130,8 @@ export const collections: CollectionDef[] = [
       evaluationId: id,
       tenantId: id,
       label: { enum: ['answered', 'partial', 'off_topic', 'dont_know', 'filler', 'silence', 'unintelligible', 'not_asked', 'needs_human_review'] },
-      score: { bsonType: ['int', 'long', 'null'], minimum: 0, maximum: 4 },
+      // 0–5 since scoring@3 (older reports hold 0–4 with maxScore 4).
+      score: { bsonType: ['int', 'long', 'null'], minimum: 0, maximum: 5 },
       evidence: { bsonType: 'array', maxItems: 8 },
       status: { enum: ['scored', 'non_answer', 'excluded', 'needs_human_review'] },
     }),
@@ -229,6 +230,22 @@ export const collections: CollectionDef[] = [
       // emailId = invite:<interviewId>:<n> — a retried request or job can never create a second copy.
       { name: 'uniq_emailId', key: { emailId: 1 }, options: unique },
       { name: 'tenant_interview_createdAt', key: { tenantId: 1, interviewId: 1, createdAt: -1 } },
+    ],
+  },
+  {
+    name: 'verification_codes',
+    validator: schema(['codeId', 'tenantId', 'interviewId', 'codeHash', 'attempts', 'expiresAt', 'createdAt'], {
+      codeId: id,
+      tenantId: id,
+      interviewId: id,
+      codeHash: str,
+      attempts: { bsonType: ['int', 'long'], minimum: 0 },
+    }),
+    indexes: [
+      { name: 'uniq_codeId', key: { codeId: 1 }, options: unique },
+      { name: 'tenant_interview_createdAt', key: { tenantId: 1, interviewId: 1, createdAt: -1 } },
+      // Codes are useless after 10 minutes; MongoDB deletes them a day later.
+      { name: 'ttl_createdAt', key: { createdAt: 1 }, options: { expireAfterSeconds: 86_400 } },
     ],
   },
   {

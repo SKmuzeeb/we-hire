@@ -82,11 +82,12 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
   )
 
   const present = useCallback(
-    async (i: number) => {
+    async (i: number, afterAnswer = false) => {
       const q = session.questions[i]
       if (!q) return
       void outbox.send([{ type: 'question.asked', payload: { questionId: q.questionId } }]).catch(() => {})
-      await speak({ kind: 'present_question', questionId: q.questionId, language })
+      // After an answer the server reacts to it and links this question to it (or says "no worries" for a non-answer).
+      await speak({ kind: 'present_question', questionId: q.questionId, language, afterAnswer })
       // Only once the question has been fully presented is it "heard" (else a drop makes it `unheard` and it is re-asked).
       void outbox.send([{ type: 'question.audio_completed', payload: { questionId: q.questionId } }]).catch(() => {})
     },
@@ -155,13 +156,13 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
         setDraftState('')
         const next = firstOpen()
         if (next === -1) {
-          await speak({ kind: 'closing', language })
+          await speak({ kind: 'closing', language, afterAnswer: true })
           onFinished('completed')
           return true
         }
         setIndex(next)
         setDraftState(readDraft(draftKey(session.interviewId, session.questions[next]!.questionId)))
-        await present(next)
+        await present(next, true)
         return true
       } catch (err) {
         setSave({ kind: 'failed', message: err instanceof Error ? err.message : 'Not saved' })

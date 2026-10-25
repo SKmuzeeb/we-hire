@@ -81,7 +81,12 @@ export function InterviewRoomPage() {
                     <Input id="c-email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="name@candidate.example.test" />
                   </div>
                   <div className="space-y-1.5 sm:col-span-2">
-                    <Label htmlFor="c-jd">Job description</Label>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="c-jd">Job description</Label>
+                      <Link to="/job-descriptions" className="text-xs text-primary hover:underline">
+                        + Create a job description
+                      </Link>
+                    </div>
                     <Select id="c-jd" value={form.jobDescriptionId || list[0]?.jobDescriptionId || ''} onChange={(e) => set('jobDescriptionId', e.target.value)}>
                       {list.map((j) => (
                         <option key={j.jobDescriptionId} value={j.jobDescriptionId}>

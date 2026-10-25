@@ -1,9 +1,9 @@
 # Scenario run
 
-- Date: 2026-10-24T20:09:01.387Z
+- Date: 2026-10-25T03:21:22.707Z
 - Database: local single-node replica set (mongodb-memory-server, real mongod)
 - LLM: deterministic stub (scores are rubric checks; costs projected at Groq prices)
-- Result: **30/30 scenarios passed** in 114 s
+- Result: **30/30 scenarios passed** in 136 s
 
 | # | Scenario | Proves | Result | Assertions | Events delivered | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -14,7 +14,7 @@
 | 5 | Drop before the first answer | N2, N3 | ✅ pass | 8/8 | 41 | — |
 | 6 | Drop after 90% of questions answered | N1, N3 | ✅ pass | 9/9 | 35 | — |
 | 7 | AI interviewer goes silent for 20 seconds | N3 | ✅ pass | 8/8 | 45 | — |
-| 8 | Our own process killed mid-interview | N1, N2, N3 | ✅ pass | 7/7 | 33 | crash: abandoned job apply:tenant_acme:int_6cb30d6ff01448439d9bfde3fff9a783:sim-4ccb492a-fde3fff9a783-18 mid-flight; restarting with a new connection |
+| 8 | Our own process killed mid-interview | N1, N2, N3 | ✅ pass | 7/7 | 33 | crash: abandoned job apply:tenant_acme:int_c8effe915bdd4e859c82914c0cd350be:sim-9f61cb20-914c0cd350be-18 mid-flight; restarting with a new connection |
 | 9 | Candidate says "I want to stop" | N1, N7 | ✅ pass | 8/8 | 14 | — |
 | 10 | Same candidate drops three times | N2, N3 | ✅ pass | 20/20 | 52 | — |
 | 11 | A retry call would fall late at night in the candidate’s timezone | contact policy | ✅ pass | 5/5 | 10 | — |
@@ -67,7 +67,7 @@
 | i1 | attempts.1 | `1` | `1` | ✅ |
 | i1 | attempts.7 | `1` | `1` | ✅ |
 | i1 | attempts.8 | `2` | `2` | ✅ |
-| i1 | score.q8 | `4` | `4` | ✅ |
+| i1 | score.q8 | `5` | `5` | ✅ |
 | _global | invariants | `true` | `true` | ✅ |
 
 ### 03 — Drop while the candidate is mid-answer
@@ -80,7 +80,7 @@
 | i1 | segments | `9` | `9` | ✅ |
 | i1 | segmentsForQuestion.3 | `2` | `2` | ✅ |
 | i1 | attempts.3 | `2` | `2` | ✅ |
-| i1 | score.q3 | `4` | `4` | ✅ |
+| i1 | score.q3 | `5` | `5` | ✅ |
 | i1 | charges | `1` | `1` | ✅ |
 | _global | invariants | `true` | `true` | ✅ |
 
@@ -91,7 +91,7 @@
 | i1 | status | `"completed"` | `"completed"` | ✅ |
 | i1 | attempts.4 | `2` | `2` | ✅ |
 | i1 | label.q4 | `"answered"` | `"answered"` | ✅ |
-| i1 | score.q4 | `4` | `4` | ✅ |
+| i1 | score.q4 | `5` | `5` | ✅ |
 | i1 | noNonAnswerScoredZero | `true` | `true` | ✅ |
 | i1 | continuationCount | `1` | `1` | ✅ |
 | i1 | charges | `1` | `1` | ✅ |
@@ -240,7 +240,7 @@
 | i1 | status | `"completed"` | `"completed"` | ✅ |
 | i1 | lateIgnored | `2` | `2` | ✅ |
 | i1 | excluded | `{"late_after_finalisation":1}` | `{"late_after_finalisation":1}` | ✅ |
-| i1 | score.q3 | `4` | `4` | ✅ |
+| i1 | score.q3 | `5` | `5` | ✅ |
 | i1 | charges | `1` | `1` | ✅ |
 | i1 | rescoreIdentical | `true` | `true` | ✅ |
 | _global | invariants | `true` | `true` | ✅ |
@@ -308,11 +308,11 @@
 
 | Target | Check | Expected | Actual | |
 | --- | --- | --- | --- | --- |
-| i1 | score.q3 | `4` | `4` | ✅ |
+| i1 | score.q3 | `5` | `5` | ✅ |
 | i1 | flagged | `[3]` | `[3]` | ✅ |
 | i1 | overall | `100` | `100` | ✅ |
 | i1 | rescoreIdentical | `true` | `true` | ✅ |
-| i2 | score.q3 | `4` | `4` | ✅ |
+| i2 | score.q3 | `5` | `5` | ✅ |
 | i2 | flagged | `[]` | `[]` | ✅ |
 | i2 | overall | `100` | `100` | ✅ |
 
@@ -322,10 +322,10 @@
 | --- | --- | --- | --- | --- |
 | i1 | label.q1 | `"answered"` | `"answered"` | ✅ |
 | i1 | label.q3 | `"answered"` | `"answered"` | ✅ |
-| i1 | score.q1 | `4` | `4` | ✅ |
-| i1 | score.q3 | `4` | `4` | ✅ |
+| i1 | score.q1 | `5` | `5` | ✅ |
+| i1 | score.q3 | `5` | `5` | ✅ |
 | i2 | label.q3 | `"answered"` | `"answered"` | ✅ |
-| i2 | score.q3 | `4` | `4` | ✅ |
+| i2 | score.q3 | `5` | `5` | ✅ |
 
 ### 24 — AI interviewer invents a question that was not configured
 
@@ -341,7 +341,7 @@
 
 | Target | Check | Expected | Actual | |
 | --- | --- | --- | --- | --- |
-| i1 | score.q1 | `4` | `4` | ✅ |
+| i1 | score.q1 | `5` | `5` | ✅ |
 | i1 | segmentsForQuestion.1 | `2` | `2` | ✅ |
 | i2 | score.q1 | `1` | `1` | ✅ |
 

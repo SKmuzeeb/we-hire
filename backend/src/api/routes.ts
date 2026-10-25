@@ -16,6 +16,7 @@ import { checkInvariants } from '../services/invariants.ts'
 import { listInvites, queueInvite } from '../services/invites.ts'
 import { isOutageOpen } from '../services/outage.ts'
 import { ingestEvents } from '../services/pipeline.ts'
+import { confirmVerification, startVerification } from '../services/verification.ts'
 import { loadScenarios } from '../simulator/catalog.ts'
 import { runScenario } from '../simulator/runner.ts'
 import {
@@ -95,6 +96,11 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   })
 
   // ---- Candidate
+  // Email verification: the only candidate routes open before the emailed code is entered.
+  app.post('/candidate/verify/start', async (req) => startVerification(ctx, candidateOnly(principal(req)), req.correlationId))
+  app.post('/candidate/verify/confirm', async (req) =>
+    confirmVerification(ctx, candidateOnly(principal(req)), req.correlationId, parse(z.object({ code: z.string().regex(/^\d{6}$/, 'must be the 6-digit code') }).strict(), req.body).code),
+  )
   app.get('/candidate/session', async (req) => {
     const p = candidateOnly(principal(req))
     return candidateSession(ctx, p, p.interviewId)

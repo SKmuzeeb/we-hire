@@ -29,14 +29,40 @@ export interface CreateInterviewInput {
  * but only these question ids are ever asked or scored.
  */
 /** Normalise harmless model variations (casing, long key points, out-of-range weights) before strict validation. */
+// Lower-cased words with a plural "s" dropped, so "Database" matches "Databases".
+const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9.+#]+/).filter((w) => w.length > 1).map((w) => (w.length > 3 ? w.replace(/s$/, '') : w)))
+
+/**
+ * Map the model's competency label onto one of the JD's required skills.
+ * Models paraphrase ("Node.js" for "Node.js runtime", "REST API design" for
+ * "API design"), so: exact match, then containment, then the best word overlap.
+ * Anything that matches nothing is left as-is and the plan is rejected.
+ */
+export function matchSkill(label: string, skills: string[]): string | null {
+  const l = label.trim().toLowerCase()
+  if (!l) return null
+  const exact = skills.find((s) => s.toLowerCase() === l)
+  if (exact) return exact
+  const contained = skills.filter((s) => l.includes(s.toLowerCase()) || s.toLowerCase().includes(l)).sort((a, b) => b.length - a.length)[0]
+  if (contained) return contained
+  const lw = words(l)
+  let best: { skill: string; score: number } | null = null
+  for (const s of skills) {
+    const sw = words(s)
+    const overlap = [...lw].filter((w) => sw.has(w)).length
+    const score = overlap / Math.max(1, Math.min(lw.size, sw.size))
+    if (overlap > 0 && (!best || score > best.score)) best = { skill: s, score }
+  }
+  return best && best.score >= 0.5 ? best.skill : null
+}
+
 function normalisePlan(raw: unknown, skills: string[], count: number): unknown {
-  const canon = new Map(skills.map((s) => [s.toLowerCase(), s]))
   const qs = (raw as { questions?: Record<string, unknown>[] })?.questions
   if (!Array.isArray(qs)) return raw
   return {
     questions: qs.slice(0, count).map((q) => ({
       text: String(q.text ?? '').trim().slice(0, 600),
-      competency: canon.get(String(q.competency ?? '').trim().toLowerCase()) ?? String(q.competency ?? ''),
+      competency: matchSkill(String(q.competency ?? ''), skills) ?? String(q.competency ?? ''),
       weight: Math.min(3, Math.max(1, Math.round(Number(q.weight) || 1))),
       answerType: q.answerType === 'closed' ? 'closed' : 'open',
       keyPoints: (Array.isArray(q.keyPoints) ? q.keyPoints : []).map((k) => String(k).trim().slice(0, 60)).filter((k) => k.length >= 2).slice(0, 5),
@@ -146,9 +172,11 @@ export async function createInterview(ctx: AppContext, p: Principal, correlation
   return { interview: doc, candidateLink: candidateLink(ctx, doc) }
 }
 
+/** Candidate tokens live until a week after the deadline (continuations may run past it). */
+export const candidateTokenTtl = (iv: Pick<InterviewDoc, 'deadlineAt'>) => Math.max(3600, Math.round((iv.deadlineAt.getTime() - Date.now()) / 1000) + 7 * 86_400)
+
 export function candidateLink(ctx: AppContext, iv: Pick<InterviewDoc, 'tenantId' | 'interviewId' | 'candidateId' | 'deadlineAt'>) {
-  const ttl = Math.max(3600, Math.round((iv.deadlineAt.getTime() - Date.now()) / 1000) + 7 * 86_400)
-  const token = issueDevToken(ctx.config.DEV_AUTH_SECRET, { kind: 'candidate', sub: iv.candidateId, tid: iv.tenantId, iid: iv.interviewId }, ttl)
+  const token = issueDevToken(ctx.config.DEV_AUTH_SECRET, { kind: 'candidate', sub: iv.candidateId, tid: iv.tenantId, iid: iv.interviewId }, candidateTokenTtl(iv))
   return { url: `${ctx.config.FRONTEND_URL}/interview/${iv.interviewId}#token=${token}`, token }
 }
 

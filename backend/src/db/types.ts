@@ -222,7 +222,8 @@ export type Band = 'strong' | 'consider' | 'weak' | 'insufficient_evidence'
 export interface ReportDoc {
   tenantId: string
   interviewId: string
-  competencyScores: { competency: string; score: number | null; weight: number; scored: number; total: number }[]
+  /** score is 0–5; percent is score / 5 as 0–100 (absent on reports from scoring@2). */
+  competencyScores: { competency: string; score: number | null; percent?: number | null; weight: number; scored: number; total: number }[]
   /** 0–100 over scored questions, or null with no evidence. */
   overall: number | null
   band: Band
@@ -305,6 +306,18 @@ export interface EmailDoc {
   requestedBy: string
   createdAt: Date
   sentAt: Date | null
+}
+
+/** One-time email code proving the person on the link controls the candidate's inbox. Only an HMAC of the code is stored. */
+export interface VerificationCodeDoc {
+  codeId: string
+  tenantId: string
+  interviewId: string
+  codeHash: string
+  attempts: number
+  expiresAt: Date
+  usedAt: Date | null
+  createdAt: Date
 }
 
 export type JobKind =

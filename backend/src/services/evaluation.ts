@@ -122,8 +122,9 @@ export async function evaluateQuestion(
 }
 
 /**
- * Scoring policy (scoring@2):
- *  - competency score = weight-averaged question score (0–4) over SCORED questions only;
+ * Scoring policy (scoring@3):
+ *  - each question is scored 0–5; competency score = weight-averaged question score (0–5)
+ *    over SCORED questions only, also given as a percentage;
  *  - non-answers and not-asked questions are excluded from the denominator (never 0) and lower coverage;
  *  - overall = weight-averaged score as 0–100; coverage = scored weight / asked weight;
  *  - band: coverage < 0.6 → insufficient_evidence; ≥ 75 strong; ≥ 50 consider; else weak.
@@ -153,7 +154,14 @@ export function aggregate(verdicts: Pick<QuestionVerdict, 'competency' | 'weight
   const coverage = askedW ? Math.round((w / askedW) * 1000) / 1000 : 0
   const band: Band = overall === null || coverage < 0.6 ? 'insufficient_evidence' : overall >= 75 ? 'strong' : overall >= 50 ? 'consider' : 'weak'
   return {
-    competencyScores: [...comps.entries()].map(([competency, c]) => ({ competency, score: c.w ? Math.round((c.sum / c.w) * 100) / 100 : null, weight: c.w, scored: c.scored, total: c.total })),
+    competencyScores: [...comps.entries()].map(([competency, c]) => ({
+      competency,
+      score: c.w ? Math.round((c.sum / c.w) * 100) / 100 : null,
+      percent: c.w ? Math.round((c.sum / c.w / MAX_SCORE) * 1000) / 10 : null,
+      weight: c.w,
+      scored: c.scored,
+      total: c.total,
+    })),
     overall,
     coverage,
     band,

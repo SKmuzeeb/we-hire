@@ -1,6 +1,9 @@
 import type { AppContext, Principal } from '../app/context.ts'
 import { AppError, badRequest, notFound } from '../app/errors.ts'
 import { requireInterviewAccess } from '../auth/devAuth.ts'
+import type { ConfiguredQuestion } from '../db/types.ts'
+import { detectInjection } from '../domain/injection.ts'
+import { classifyNonAnswer } from '../domain/nonAnswer.ts'
 import { LLMError, turnOutputSchema, type TurnContext } from '../llm/types.ts'
 import { recordLlmCall } from './costs.ts'
 
@@ -10,12 +13,13 @@ import { recordLlmCall } from './costs.ts'
  * id — the client cannot supply question text — and a reply that names any
  * other question id is discarded in favour of the configured text (scenario 24).
  */
-export async function interviewerTurn(ctx: AppContext, p: Principal, interviewId: string, input: { kind: TurnContext['kind']; questionId?: string; language: 'en' | 'hi' | 'te' }) {
+export async function interviewerTurn(ctx: AppContext, p: Principal, interviewId: string, input: { kind: TurnContext['kind']; questionId?: string; language: 'en' | 'hi' | 'te'; afterAnswer?: boolean }) {
   requireInterviewAccess(p, interviewId)
   const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, { projection: { _id: 0 } })
   if (!iv) throw notFound('Interview')
   const q = input.questionId ? iv.questions.find((x) => x.questionId === input.questionId) : undefined
   if (input.kind === 'present_question' && !q) throw badRequest('questionId must be a configured question of this interview')
+  const previous = input.afterAnswer && input.kind !== 'greeting' ? await previousAnswer(ctx, iv.tenantId, interviewId, iv.questions, q?.questionId) : undefined
   const tctx: TurnContext = {
     kind: input.kind,
     title: iv.title,
@@ -23,18 +27,56 @@ export async function interviewerTurn(ctx: AppContext, p: Principal, interviewId
     question: q ? { questionId: q.questionId, ordinal: q.ordinal, text: q.text } : undefined,
     language: input.language,
     resumed: iv.interruptionCount > 0,
+    previous,
+    jobSkills: [...new Set(iv.questions.map((x) => x.competency))],
   }
-  const fallback = { say: q ? `Question ${q.ordinal} of ${iv.questions.length}. ${q.text}` : 'Let us continue.', questionId: q?.questionId ?? null }
+  const lead = previous?.nonAnswer ? "No worries, let's continue with the next one. " : ''
+  const fallback = { say: q ? `${lead}Question ${q.ordinal} of ${iv.questions.length}. ${q.text}` : 'Let us continue.', questionId: q?.questionId ?? null }
   try {
     const r = await ctx.llm.interviewerTurn(tctx)
     await recordLlmCall(ctx, { tenantId: p.tenantId, interviewId, purpose: 'interviewer_turn', pricedModel: ctx.llm.chatModel }, r)
     const out = turnOutputSchema.safeParse(r.value)
     const expected = input.kind === 'present_question' ? q!.questionId : null
     if (!out.success || out.data.questionId !== expected) return { ...fallback, source: 'configured_text', discarded: out.success ? 'unconfigured_or_mismatched_question' : 'invalid_output' }
-    return { say: out.data.say, questionId: out.data.questionId, source: r.modelId }
+    // A reaction that praises or judges is replaced: the interviewer must not signal a score.
+    const reaction = !previous ? '' : previous.nonAnswer ? lead.trim() : out.data.reaction && !JUDGING.test(out.data.reaction) ? out.data.reaction.trim() : 'Thanks for walking me through that.'
+    let ask = out.data.say.trim()
+    // The question must actually be asked. In English we can check it kept the question's meaning;
+    // if the model only chatted, fall back to the configured wording.
+    if (q && input.language === 'en' && !keepsQuestion(ask, q.text)) ask = `Question ${q.ordinal} of ${iv.questions.length}. ${q.text}`
+    const say = reaction && !ask.toLowerCase().startsWith(reaction.toLowerCase().slice(0, 20)) ? `${reaction} ${ask}` : ask
+    return { say, questionId: out.data.questionId, source: r.modelId }
   } catch {
     return { ...fallback, source: 'configured_text', discarded: 'provider_error' }
   }
+}
+
+const JUDGING = /\b(great|good|excellent|correct|incorrect|right|wrong|impressive|perfect|nice|well done|interesting|awesome|strong|weak)\b/i
+
+const contentWords = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9.+#]+/).filter((w) => w.length > 3))
+/** True when `said` contains at least 40% of the configured question's content words. */
+export function keepsQuestion(said: string, question: string) {
+  const qw = contentWords(question)
+  if (qw.size === 0) return true
+  const sw = contentWords(said)
+  return [...qw].filter((w) => sw.has(w)).length / qw.size >= 0.4
+}
+
+/**
+ * The most recently answered configured question (other than the one about to
+ * be asked) and its merged answer. Loaded from stored segments — never from the
+ * client — and injection-stripped before it goes anywhere near a prompt.
+ */
+async function previousAnswer(ctx: AppContext, tenantId: string, interviewId: string, questions: ConfiguredQuestion[], nextQuestionId: string | undefined): Promise<TurnContext['previous']> {
+  const ids = questions.map((x) => x.questionId).filter((id) => id !== nextQuestionId)
+  const [last] = await ctx.cols.segments.find({ tenantId, interviewId, questionId: { $in: ids } }, { projection: { questionId: 1 } }).sort({ seq: -1 }).limit(1).toArray()
+  if (!last) return undefined
+  const segs = await ctx.cols.segments.find({ tenantId, interviewId, questionId: last.questionId, excludedReason: null }, { projection: { transcript: 1 } }).sort({ seq: 1 }).toArray()
+  const text = segs.map((s) => s.transcript).join(' ').trim()
+  const question = questions.find((x) => x.questionId === last.questionId)!
+  if (classifyNonAnswer(text, null)) return { questionText: question.text, answer: '', nonAnswer: true }
+  const clean = detectInjection(text).sanitized.trim()
+  return clean ? { questionText: question.text, answer: clean.slice(0, 1500), nonAnswer: false } : { questionText: question.text, answer: '', nonAnswer: true }
 }
 
 export async function transcribe(ctx: AppContext, p: Principal, interviewId: string, audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te') {

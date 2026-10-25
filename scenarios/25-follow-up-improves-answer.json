@@ -101,7 +101,7 @@
   "expected": {
     "i1": {
       "scores": {
-        "1": 4
+        "1": 5
       },
       "segmentsForQuestion": {
         "1": 2

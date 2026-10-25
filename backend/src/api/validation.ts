@@ -31,7 +31,13 @@ export const eventsBody = z.union([z.object({ events: z.array(z.unknown()).min(1
 export const decisionBody = z.object({ decision: z.enum(['advance', 'reject', 'hold', 'extend']), reason: text(2000) }).strict()
 export const platformFailureBody = z.object({ reason: text(300) }).strict()
 export const turnBody = z
-  .object({ kind: z.enum(['greeting', 'present_question', 'acknowledge', 'closing']), questionId: idSchema.optional(), language: z.enum(['en', 'hi', 'te']).default('en') })
+  .object({
+    kind: z.enum(['greeting', 'present_question', 'acknowledge', 'closing']),
+    questionId: idSchema.optional(),
+    language: z.enum(['en', 'hi', 'te']).default('en'),
+    /** True right after an answer: the interviewer reacts to it and links the next question to it. */
+    afterAnswer: z.boolean().default(false),
+  })
   .strict()
 export const devLoginBody = z.object({ userId: idSchema }).strict()
 

@@ -72,6 +72,29 @@ describe('candidate interview room (server-backed)', () => {
     expect(await screen.findByText(/missing its access token/i)).toBeInTheDocument()
   })
 
+  it('asks for the emailed code first, then opens the interview with the verified token', async () => {
+    const be = mockBackend({
+      'GET /candidate/session': ({ headers }) =>
+        headers.authorization === 'Bearer verified-token' ? session() : { status: 403, body: { title: 'Verify your email to open this interview', code: 'verification_required', maskedEmail: 'sk••••66@gmail.com' } },
+      'POST /candidate/verify/start': () => ({ sentTo: 'sk••••66@gmail.com', expiresInS: 600 }),
+      'POST /candidate/verify/confirm': ({ body }) => ((body as { code: string }).code === '123456' ? { token: 'verified-token' } : { status: 400, body: { title: 'That code is not right. 4 tries left.', code: 'invalid_code' } }),
+      'GET /health/db': () => ({ status: 'ok', database: 'x', pingMs: 1, transactionsSupported: true }),
+      'GET /health/llm': () => ({ provider: 'stub', ok: true, detail: 'stub' }),
+    })
+    const user = userEvent.setup()
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument()
+    expect(screen.getByText('sk••••66@gmail.com')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Send code' }))
+    await user.type(await screen.findByLabelText('6-digit code'), '000000')
+    await user.click(screen.getByRole('button', { name: /verify and continue/i }))
+    expect(await screen.findByText(/4 tries left/)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('6-digit code'), '123456')
+    await user.click(screen.getByRole('button', { name: /verify and continue/i }))
+    expect(await screen.findByRole('checkbox', { name: /i agree/i })).toBeInTheDocument()
+    expect(sessionStorage.getItem(`exterview.candidate.${ID}`)).toBe('verified-token')
+  })
+
   it('starts, presents the configured question, and saves an answer only after the server acknowledges it', async () => {
     const be = backend()
     const user = userEvent.setup()

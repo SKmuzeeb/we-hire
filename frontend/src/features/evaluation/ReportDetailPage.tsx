@@ -35,7 +35,10 @@ export function ReportDetailPage() {
 
   return (
     <QueryState state={view} rows={8}>
-      {(v) => (
+      {(v) => {
+        // Reports keep the scale they were scored on (older ones are 0–4).
+        const maxScore = v.evaluations[0]?.maxScore ?? 5
+        return (
         <>
           <PageHeader
             title={`Fit report · ${v.interview.title}`}
@@ -137,26 +140,35 @@ export function ReportDetailPage() {
                 <Card>
                   <CardHeader>
                     <div>
-                      <CardTitle>Competencies</CardTitle>
-                      <CardDescription>Weighted mean of scored questions (0–4). Non-answers are excluded, not zero.</CardDescription>
+                      <CardTitle>Skills</CardTitle>
+                      <CardDescription>Weighted mean of scored questions, out of {maxScore}. Non-answers are excluded, not zero.</CardDescription>
                     </div>
                   </CardHeader>
                   <CardContent>
-                    <ul className="space-y-2 text-sm">
-                      {v.report.competencyScores.map((c) => (
-                        <li key={c.competency} className="flex justify-between gap-3">
-                          <span className="text-ink-secondary">
-                            {c.competency} <span className="text-xs text-ink-muted">({c.scored}/{c.total} scored)</span>
-                          </span>
-                          <span className="font-medium tabular-nums">{c.score ?? '—'}</span>
-                        </li>
-                      ))}
+                    <div className="mb-4 rounded-md border border-border bg-surface-muted p-3 text-center">
+                      <p className="text-xs text-ink-muted">Overall</p>
+                      <p className="text-3xl font-semibold text-ink tabular-nums">{v.report.overall === null ? '—' : `${v.report.overall}%`}</p>
+                      {v.report.overall !== null && <p className="text-xs text-ink-muted tabular-nums">{((v.report.overall / 100) * maxScore).toFixed(1)} / {maxScore} average</p>}
+                    </div>
+                    <ul className="space-y-3 text-sm" aria-label="Skill scores">
+                      {v.report.competencyScores.map((c) => {
+                        const pct = c.percent ?? (c.score === null ? null : Math.round((c.score / maxScore) * 1000) / 10)
+                        return (
+                          <li key={c.competency} className="space-y-1">
+                            <div className="flex justify-between gap-3">
+                              <span className="text-ink-secondary">
+                                {c.competency} <span className="text-xs text-ink-muted">({c.scored}/{c.total} scored)</span>
+                              </span>
+                              <span className="font-medium tabular-nums">{c.score === null ? 'Not scored' : `${c.score}/${maxScore} · ${pct}%`}</span>
+                            </div>
+                            <div className="h-1.5 overflow-hidden rounded-full bg-surface-muted" aria-hidden>
+                              <div className="h-full rounded-full bg-primary" style={{ width: `${pct ?? 0}%` }} />
+                            </div>
+                          </li>
+                        )
+                      })}
                     </ul>
                     <dl className="mt-4 space-y-1.5 border-t border-border pt-3 text-sm">
-                      <div className="flex justify-between">
-                        <dt className="text-ink-muted">Overall</dt>
-                        <dd className="font-semibold tabular-nums">{v.report.overall ?? '—'} / 100</dd>
-                      </div>
                       <div className="flex justify-between">
                         <dt className="text-ink-muted">Coverage</dt>
                         <dd className="tabular-nums">{Math.round(v.report.coverage * 100)}%</dd>
@@ -183,7 +195,8 @@ export function ReportDetailPage() {
             </div>
           )}
         </>
-      )}
+        )
+      }}
     </QueryState>
   )
 }

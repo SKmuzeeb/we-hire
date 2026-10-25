@@ -58,7 +58,7 @@ describe('A3 continuation', () => {
           { do: 'advance', at: 800 },
         ] as never,
         expected: {
-          midAnswer: { status: 'completed', charges: 1, attempts: { 1: 1, 3: 1, 4: 2 }, segmentsForQuestion: { 4: 2 }, scores: { 4: 4 } },
+          midAnswer: { status: 'completed', charges: 1, attempts: { 1: 1, 3: 1, 4: 2 }, segmentsForQuestion: { 4: 2 }, scores: { 4: 5 } },
           midQuestion: { status: 'completed', charges: 1, attempts: { 1: 1, 2: 1, 3: 2 }, labels: { 3: 'answered' } },
           nearEnd: { status: 'completed', charges: 1, attempts: { 7: 1, 8: 2 }, answered: 8 },
           _global: { invariants: true },

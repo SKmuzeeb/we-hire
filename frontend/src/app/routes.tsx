@@ -5,6 +5,7 @@ import { OverviewPage } from '@/features/dashboard/OverviewPage'
 import { InterviewsPage } from '@/features/interviews/InterviewsPage'
 import { InterviewDetailPage } from '@/features/interviews/InterviewDetailPage'
 import { InterviewRoomPage } from '@/features/interview-room/InterviewRoomPage'
+import { JobDescriptionsPage } from '@/features/job-descriptions/JobDescriptionsPage'
 import { CandidateInterviewRoute } from '@/features/candidate-interview/CandidateInterviewRoute'
 import { ReportsPage } from '@/features/evaluation/ReportsPage'
 import { ReportDetailPage } from '@/features/evaluation/ReportDetailPage'
@@ -20,6 +21,7 @@ export const routes: RouteObject[] = [
     element: <AppShell />,
     children: [
       { index: true, element: <OverviewPage /> },
+      { path: 'job-descriptions', element: <JobDescriptionsPage /> },
       { path: 'interviews', element: <InterviewsPage /> },
       { path: 'interviews/:interviewId', element: <InterviewDetailPage /> },
       { path: 'interview-room', element: <InterviewRoomPage /> },
