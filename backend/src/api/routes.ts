@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { AppContext, Principal } from '../app/context.ts'
@@ -20,6 +21,7 @@ import { platformCompanyInterviews, platformOverview, recordPayment } from '../s
 import { confirmVerification, startVerification } from '../services/verification.ts'
 import { loadScenarios } from '../simulator/catalog.ts'
 import { runScenario } from '../simulator/runner.ts'
+import { StubProvider } from '../llm/StubProvider.ts'
 import {
   createInterviewBody,
   createJobDescriptionBody,
@@ -212,6 +214,17 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const n = parse(z.coerce.number().int().min(1).max(99), (req.params as { number: string }).number, 'scenario number')
     const scenario = loadScenarios().find((s) => s.number === n)
     if (!scenario) throw notFound('Scenario')
-    return runScenario(ctx, scenario, { tenantId: p.tenantId })
+    // Scenario files assert exact scores from the deterministic scorer (as the automated tests do).
+    // Running them on the live model would make results unrepeatable and spend the Groq quota
+    // (scenario 17 alone runs 300 interviews), so simulations always use the stub.
+    // Its own job lane: the live worker (real clock, live AI) must not run this simulation's timers
+    // or scoring, which run on the simulation's virtual clock.
+    const lane = `sim:${randomUUID()}`
+    try {
+      return await runScenario({ ...ctx, llm: new StubProvider(ctx.llm.chatModel, ctx.llm.evalModel), jobLane: lane }, scenario, { tenantId: p.tenantId })
+    } finally {
+      // Timers still in the future when the run ends belong to the finished simulation.
+      await ctx.cols.jobs.updateMany({ lane, status: { $in: ['pending', 'processing'] } }, { $set: { status: 'done', doneAt: ctx.now(), lockedUntil: null, lastError: 'simulation finished' } })
+    }
   })
 }

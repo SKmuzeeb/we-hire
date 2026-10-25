@@ -1,9 +1,9 @@
 # Scenario run
 
-- Date: 2026-10-25T03:21:22.707Z
+- Date: 2026-10-25T09:12:48.776Z
 - Database: local single-node replica set (mongodb-memory-server, real mongod)
 - LLM: deterministic stub (scores are rubric checks; costs projected at Groq prices)
-- Result: **30/30 scenarios passed** in 136 s
+- Result: **30/30 scenarios passed** in 367 s
 
 | # | Scenario | Proves | Result | Assertions | Events delivered | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -14,7 +14,7 @@
 | 5 | Drop before the first answer | N2, N3 | ✅ pass | 8/8 | 41 | — |
 | 6 | Drop after 90% of questions answered | N1, N3 | ✅ pass | 9/9 | 35 | — |
 | 7 | AI interviewer goes silent for 20 seconds | N3 | ✅ pass | 8/8 | 45 | — |
-| 8 | Our own process killed mid-interview | N1, N2, N3 | ✅ pass | 7/7 | 33 | crash: abandoned job apply:tenant_acme:int_c8effe915bdd4e859c82914c0cd350be:sim-9f61cb20-914c0cd350be-18 mid-flight; restarting with a new connection |
+| 8 | Our own process killed mid-interview | N1, N2, N3 | ✅ pass | 7/7 | 33 | crash: abandoned job apply:tenant_acme:int_a7059e936ae9455f8eb2e0d9fa207326:sim-2a418741-e0d9fa207326-18 mid-flight; restarting with a new connection |
 | 9 | Candidate says "I want to stop" | N1, N7 | ✅ pass | 8/8 | 14 | — |
 | 10 | Same candidate drops three times | N2, N3 | ✅ pass | 20/20 | 52 | — |
 | 11 | A retry call would fall late at night in the candidate’s timezone | contact policy | ✅ pass | 5/5 | 10 | — |

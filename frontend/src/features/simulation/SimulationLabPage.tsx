@@ -12,6 +12,7 @@ import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
 import type { ScenarioRun } from '@/api/types'
 import { cn } from '@/utils/cn'
+import { describeCheck, describeTarget, describeValue } from './describeCheck'
 
 /**
  * Runs the brief's scenario files against the REAL backend pipeline (ingest →
@@ -102,37 +103,42 @@ export function SimulationLabPage() {
                     </p>
                   )}
                   {r && (
-                    <div className="space-y-2">
-                      <p className={cn('font-medium', r.passed ? 'text-success' : 'text-danger')}>
-                        {r.passed ? 'PASSED' : 'FAILED'} — {r.assertions.filter((a) => a.pass).length}/{r.assertions.length} assertions, {r.eventsDelivered} events, {r.durationMs} ms
-                      </p>
-                      <table className="w-full text-xs">
-                        <thead>
-                          <tr className="text-left text-ink-muted">
-                            <th className="py-1">Check</th>
-                            <th>Expected</th>
-                            <th>Observed</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {r.assertions.map((a, i) => (
-                            <tr key={i} className={a.pass ? '' : 'text-danger'}>
-                              <td className="py-1 pr-2">
-                                {a.pass ? '✓' : '✗'} {a.target}.{a.check}
-                              </td>
-                              <td className="pr-2 font-mono">{JSON.stringify(a.expected)}</td>
-                              <td className="font-mono">{JSON.stringify(a.actual)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                    <div className="space-y-3">
+                      {(() => {
+                        const failed = r.assertions.filter((a) => !a.pass).length
+                        return (
+                          <div className={cn('rounded-md px-3 py-2', r.passed ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger')}>
+                            <p className="font-semibold">{r.passed ? `Passed: all ${r.assertions.length} checks matched` : `${failed} of ${r.assertions.length} checks did not match`}</p>
+                            <p className="text-xs opacity-90">
+                              {r.eventsDelivered} events delivered in {(r.durationMs / 1000).toFixed(1)} s
+                            </p>
+                          </div>
+                        )
+                      })()}
+                      <p className="text-xs text-ink-muted">Each check compares what the scenario expects with what actually happened in this run. Scored with the built-in deterministic scorer, so runs are repeatable and use no AI quota.</p>
+                      <ul className="divide-y divide-border rounded-md border border-border" aria-label="Checks">
+                        {r.assertions.map((a, i) => (
+                          <li key={i} className={cn('flex gap-2 px-3 py-2', !a.pass && 'bg-danger-soft/40')}>
+                            {a.pass ? <CheckCircle2 aria-label="matched" className="mt-0.5 size-4 shrink-0 text-success" /> : <XCircle aria-label="did not match" className="mt-0.5 size-4 shrink-0 text-danger" />}
+                            <div className="min-w-0 text-sm">
+                              <p className="text-ink">
+                                <span className="text-ink-muted">{describeTarget(a.target)} · </span>
+                                {describeCheck(a.check)}
+                              </p>
+                              <p className={cn('text-xs break-words', a.pass ? 'text-ink-muted' : 'text-danger')}>
+                                {a.pass ? describeValue(a.actual) : `Expected ${describeValue(a.expected)}, got ${describeValue(a.actual)}`}
+                              </p>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
                       {r.notes.length > 0 && <p className="text-xs text-ink-muted">Notes: {r.notes.join(' · ')}</p>}
                       <div className="flex flex-wrap gap-2 pt-1">
                         {Object.entries(r.interviews)
                           .slice(0, 6)
                           .map(([k, id]) => (
                             <Link key={id} to={`/interviews/${id}`} className="text-xs text-primary hover:underline">
-                              {k} → {id.slice(0, 16)}…
+                              Open {describeTarget(k).toLowerCase()} →
                             </Link>
                           ))}
                       </div>

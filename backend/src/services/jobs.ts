@@ -18,7 +18,7 @@ export async function enqueueJob(
 ) {
   try {
     await ctx.cols.jobs.insertOne(
-      { ...job, payload: job.payload ?? {}, status: 'pending', attempts: 0, lockedUntil: null, lastError: null, createdAt: ctx.now(), doneAt: null },
+      { ...job, payload: job.payload ?? {}, status: 'pending', attempts: 0, lockedUntil: null, lastError: null, createdAt: ctx.now(), doneAt: null, lane: ctx.jobLane ?? null },
       { session },
     )
     return true
@@ -50,13 +50,16 @@ export async function recordSideEffectOnce(ctx: AppContext, effect: Omit<SideEff
  */
 export async function claimJob(ctx: AppContext, kinds?: JobKind[]): Promise<JobDoc | null> {
   const now = ctx.now()
+  const lane = ctx.jobLane ?? null
   return ctx.cols.jobs.findOneAndUpdate(
     {
       ...(kinds ? { kind: { $in: kinds } } : {}),
       attempts: { $lt: MAX_JOB_ATTEMPTS },
+      // Only this context's lane (`lane: null` also matches jobs written before lanes existed).
+      // The lane sits inside each branch so both use the (lane, status, runAt) index directly.
       $or: [
-        { status: 'pending', runAt: { $lte: now } },
-        { status: 'processing', lockedUntil: { $lte: now } },
+        { lane: lane, status: 'pending', runAt: { $lte: now } },
+        { lane: lane, status: 'processing', lockedUntil: { $lte: now } },
       ],
     },
     { $set: { status: 'processing', lockedUntil: new Date(now.getTime() + ctx.config.JOB_LEASE_MS) }, $inc: { attempts: 1 } },

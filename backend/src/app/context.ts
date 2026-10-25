@@ -12,6 +12,11 @@ export interface AppContext {
   llm: LLMProvider
   /** Candidate invite delivery (SMTP, or log-only by default). */
   email: EmailSender
+  /**
+   * Job lane. Live work uses none; a Simulation Lab run uses its own lane so the live worker
+   * (real clock, live AI) never runs the simulation's jobs, and the simulation never runs live ones.
+   */
+  jobLane?: string
   /** Injectable clock: real time in production, virtual time in the simulator. */
   now: () => Date
 }

@@ -206,6 +206,8 @@ export const collections: CollectionDef[] = [
       // Deterministic effect key: the same job can never be enqueued twice.
       { name: 'uniq_jobId', key: { jobId: 1 }, options: unique },
       { name: 'status_runAt', key: { status: 1, runAt: 1 } },
+      // Workers claim only their own lane (live = null, Simulation Lab = sim:<runId>).
+      { name: 'lane_status_runAt', key: { lane: 1, status: 1, runAt: 1 } },
       { name: 'tenant_interview', key: { tenantId: 1, interviewId: 1 } },
     ],
   },

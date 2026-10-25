@@ -13,7 +13,7 @@ import type { Effect } from '../domain/reducer.ts'
 export async function enqueueJobTx(ctx: AppContext, session: ClientSession | undefined, job: { jobId: string; tenantId: string; kind: JobKind; interviewId: string | null; runAt: Date; payload?: Record<string, string | number | boolean | null> }) {
   const r = await ctx.cols.jobs.updateOne(
     { jobId: job.jobId },
-    { $setOnInsert: { ...job, payload: job.payload ?? {}, status: 'pending', attempts: 0, lockedUntil: null, lastError: null, createdAt: ctx.now(), doneAt: null } },
+    { $setOnInsert: { ...job, payload: job.payload ?? {}, status: 'pending', attempts: 0, lockedUntil: null, lastError: null, createdAt: ctx.now(), doneAt: null, lane: ctx.jobLane ?? null } },
     { upsert: true, session },
   )
   return r.upsertedCount === 1

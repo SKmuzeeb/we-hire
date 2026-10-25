@@ -363,6 +363,8 @@ export interface JobDoc {
   lastError: string | null
   createdAt: Date
   doneAt: Date | null
+  /** Live jobs have no lane (null/absent); Simulation Lab runs use `sim:<runId>`. */
+  lane?: string | null
 }
 
 /** Record of an executed external side effect. Unique effectKey ⇒ never executed twice. */

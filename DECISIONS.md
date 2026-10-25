@@ -8,7 +8,7 @@ Every decision the brief asks for, the trade-offs I made, what I cut, and what I
 - **Libraries:** Fastify and Zod for the API, the official `mongodb` driver, and `luxon` for timezones.
 - **Database:** MongoDB Atlas (free tier), the customer's choice for this build. It satisfies "multi-tenant NoSQL with concurrency control" and supports transactions.
 - **No Docker:** "one command" is `npm run setup && npm run dev` against Atlas. `npm run dev:local-db` starts a real local `mongod` replica set when Atlas isn't available.
-
+ 
 ## Event model
 
 - **Envelope:** `{ eventId, interviewId, type, seq, occurredAt, source, payload }`. The tenant is never in the envelope: it comes from the authenticated caller.
@@ -176,6 +176,10 @@ Prompt injection isn't a label: it's an **integrity flag** on top of whatever la
   - The model returns `reaction` and `say` separately. The server rejects a reaction that praises or judges, so the interviewer never signals a score, and it falls back to the configured wording if the question was not actually asked.
 - **Scores are 0–5** (`scoring@3`), with each skill and the overall result also shown as a percentage. Reports made before keep their 0–4 scale (`maxScore` is stored per evaluation).
 - **Candidate email code.** The link alone does not open the interview: the candidate enters a 6-digit code sent to the address on file. The verified token is an extra claim (`ev`) on the same signed token, so no session store is needed.
+- **Simulation Lab runs are isolated from live work.**
+  - Each run uses the deterministic scorer, because scenario files assert exact scores. This also means runs are repeatable and use no Groq quota.
+  - Each run gets its own **job lane** (`jobs.lane = sim:<runId>`). The live worker runs on the real clock with live AI, so before lanes existed it could pick up a simulation's timers and scoring jobs. That turned 20 s pauses into interruptions and expired interviews early.
+  - Exception: the outage breaker is platform-wide by design, so scenario 17 still affects live starts when run from the Lab.
 - **Invite emails** use plain SMTP (nodemailer) rather than a vendor SDK, so any free provider works. The default is log-only, so nothing is delivered until credentials are added. Sends go through the job queue (`invite:<interviewId>:<n>`) to get crash safety and retries without double sends. The link is generated at send time so the token is never stored.
 
 ## Next two weeks
