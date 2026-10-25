@@ -16,3 +16,8 @@ credentials*.json
 .idea
 .DS_Store
 *.log
+
+# Office lock files and single-scenario run reports
+~$*
+reports/scenario-[0-9]*.json
+reports/scenario-[0-9]*.md
