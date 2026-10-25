@@ -75,9 +75,12 @@ This repository is an AI screening-interview system, built in TypeScript on Node
 Choosing **Channel: Avatar** shows a 3D human interviewer that lip-syncs to the interviewer's voice, with eye contact, blinking and idle motion. Everything is free and runs on the candidate's device:
 
 - **Renderer:** [TalkingHead](https://github.com/met4citizen/TalkingHead) 1.7 (MIT) on three.js. The ~212 KB gzip chunk loads only for avatar interviews.
-- **Model:** `public/avatars/interviewer.glb`, a CC0 (public domain) MPFB/MakeHuman model, compressed from 37 MB to 16 MB (about 10 MB gzip). See `public/avatars/CREDITS.md`. It is cached after the first visit and starts downloading during the device check.
+- **Model:** `public/avatars/interviewer.glb`, a Ready Player Me avatar (4.5 MB) under **CC BY-NC 4.0**, which allows non-commercial use with attribution. The credit is shown under the avatar.
+  - To ship commercially, replace the file with a commercially licensed GLB; see `public/avatars/CREDITS.md`.
+  - The model is cached after the first visit and starts downloading during the device check.
 - **Voice:** the browser's built-in voice (English, Hindi, Telugu). The lips follow each line from word timings that adapt to the device's speaking rate. English uses TalkingHead's English lip-sync rules; Hindi and Telugu use rhythmic mouth shapes.
-- **Fallback:** without WebGL, or if the model fails to load within 45 s, the illustrated interviewer (Aria) is used. The interview never waits on the avatar.
+- **Fallback:** without WebGL, or if the model fails to load within 45 s, the room shows the plain voice view. The interview never waits on the avatar.
+- **Layout:** the interviewer panel scrolls rather than overflowing, its content starts below the camera tile, and the avatar's height is capped relative to the screen height, so the question is never covered.
 - **Not included:** a photoreal human video. Live video avatars (HeyGen LiveAvatar, D-ID, Tavus) are paid per minute, so they are not part of this free build.
 
 ### Product admin (platform operator)

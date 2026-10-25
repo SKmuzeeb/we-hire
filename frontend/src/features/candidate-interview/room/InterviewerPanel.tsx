@@ -28,7 +28,6 @@ export function InterviewerPanel({
   speaking,
   onReplay,
   channel = 'voice',
-  wordTick = 0,
   onAvatarDriver,
 }: {
   turn: InterviewerTurn | null
@@ -37,23 +36,28 @@ export function InterviewerPanel({
   thinking: boolean
   speaking: boolean
   onReplay: () => void
-  /** "avatar" shows the animated interviewer face; "voice"/"phone" show the voice indicator. */
+  /** "avatar" shows the 3D interviewer; "voice"/"phone" (and avatar on devices without WebGL) show the voice indicator. */
   channel?: Channel
-  wordTick?: number
   /** Receives the 3D avatar's driver once loaded, so speech can move its lips. */
   onAvatarDriver?: (d: AvatarDriver | null) => void
 }) {
+  const voiceIndicator = (
+    <div className="relative flex size-28 items-center justify-center">
+      {speaking && <span aria-hidden className="absolute inset-0 rounded-full bg-primary/20 motion-safe:animate-ping" />}
+      <span className={cn('relative flex size-24 items-center justify-center rounded-full border-2 bg-room-raised', speaking ? 'border-primary' : 'border-room-border')}>
+        <Bot aria-hidden className="size-10 text-primary" />
+      </span>
+    </div>
+  )
   return (
-    <section aria-label="AI interviewer" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-6 py-6 text-center">
+    // Scrolls instead of overflowing; the top padding keeps content clear of the camera tile (top-right).
+    // `my-auto` centres the content when it fits and lets it scroll from the top when it doesn't.
+    <section aria-label="AI interviewer" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-32 pb-6 text-center sm:px-6 sm:pt-40">
+      <div className="my-auto flex w-full flex-col items-center gap-5">
       {channel === 'avatar' ? (
-        <Avatar3D state={speaking ? 'speaking' : thinking ? 'thinking' : 'listening'} wordTick={wordTick} onDriver={onAvatarDriver ?? (() => {})} />
+        <Avatar3D state={speaking ? 'speaking' : thinking ? 'thinking' : 'listening'} onDriver={onAvatarDriver ?? (() => {})} fallback={voiceIndicator} />
       ) : (
-        <div className="relative flex size-28 items-center justify-center">
-          {speaking && <span aria-hidden className="absolute inset-0 rounded-full bg-primary/20 motion-safe:animate-ping" />}
-          <span className={cn('relative flex size-24 items-center justify-center rounded-full border-2 bg-room-raised', speaking ? 'border-primary' : 'border-room-border')}>
-            <Bot aria-hidden className="size-10 text-primary" />
-          </span>
-        </div>
+        voiceIndicator
       )}
       <div className="flex items-center gap-3 text-sm text-room-muted">
         <Waveform active={speaking} />
@@ -85,6 +89,7 @@ export function InterviewerPanel({
       <p className="sr-only" aria-live="polite">
         Question {question.ordinal} of {total}: {question.text}
       </p>
+      </div>
     </section>
   )
 }

@@ -95,14 +95,15 @@ describe('candidate interview room (server-backed)', () => {
     expect(sessionStorage.getItem(`exterview.candidate.${ID}`)).toBe('verified-token')
   })
 
-  it('shows the animated AI interviewer for avatar interviews, and the voice indicator otherwise', async () => {
+  it('avatar interviews use the 3D interviewer, falling back to the voice view without WebGL; voice interviews have no avatar', async () => {
     const user = userEvent.setup()
     const be = backend({ session: { channel: 'avatar' } })
     const { unmount } = renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
     await start(user)
+    // jsdom has no WebGL, so the interview continues with the voice view instead of waiting for 3D.
     const avatar = await screen.findByTestId('avatar-interviewer')
-    expect(avatar).toHaveAccessibleName(/Aria, AI interviewer/)
-    expect(avatar).toHaveAttribute('data-state', 'listening')
+    expect(avatar).toHaveAttribute('data-render', 'voice')
+    expect(avatar).toHaveAccessibleName(/AI interviewer/)
     unmount()
 
     const voice = backend()

@@ -101,7 +101,7 @@ describe('recruiter workspace (live API, no demo data)', () => {
     // Opening a company screen as the product admin redirects to the platform view.
     renderRoute('/interviews', testServices(be.fetchImpl))
     expect(await screen.findByRole('heading', { level: 1, name: 'Companies' })).toBeInTheDocument()
-    const acme = screen.getByText('Acme Talent').closest('tr')!
+    const acme = (await screen.findByText('Acme Talent')).closest('tr')!
     expect(within(acme).getByText('USD 20.00')).toBeInTheDocument()
     expect(within(acme).getAllByText('USD 10.00')).toHaveLength(2) // paid 10 and outstanding 10
     expect(within(screen.getByText('Globex Hiring').closest('tr')!).getByText('Paid up')).toBeInTheDocument()
