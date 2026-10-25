@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, CircleDollarSign, ClipboardCheck, Database, FileClock, ListChecks, PauseCircle, PlayCircle, ServerCrash, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, CircleDollarSign, ClipboardCheck, FileClock, ListChecks, PauseCircle, PlayCircle, type LucideIcon } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/misc'
 import { CompletionChart } from '@/components/charts/CompletionChart'
@@ -34,8 +33,6 @@ function Stat({ label, value, hint, to, icon: Icon }: { label: string; value: Re
 export function OverviewPage() {
   const { api } = useServices()
   const dash = useAsync(() => api.dashboard(), [], { pollMs: 15_000 })
-  const db = useAsync(() => api.healthDb(), [])
-  const llm = useAsync(() => api.healthLlm(), [])
 
   return (
     <>
@@ -63,56 +60,17 @@ export function OverviewPage() {
               <Stat label="Avg model cost / interview" value={formatUsd(d.costs.avgCostPerInterviewUsd)} hint={d.costs.estimated ? 'Stub — projected at Groq prices' : 'Groq usage'} to="/costs" icon={CircleDollarSign} />
             </section>
 
-            <div className="mt-6 grid gap-6 xl:grid-cols-3">
-              <Card className="xl:col-span-2">
-                <CardHeader>
-                  <div>
-                    <CardTitle>Interview completion</CardTitle>
-                    <CardDescription>Completed vs interrupted per day, last 14 days</CardDescription>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <CompletionChart data={d.completionSeries.map((s) => ({ ...s, day: s.day.slice(5) }))} />
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader>
-                  <div>
-                    <CardTitle>System status</CardTitle>
-                    <CardDescription>Live health checks</CardDescription>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <ul className="divide-y divide-border text-sm">
-                    <li className="flex items-center gap-3 py-2.5">
-                      <Database aria-hidden className="size-4 text-ink-muted" />
-                      <span className="flex-1 text-ink">MongoDB</span>
-                      <Badge tone={db.data?.status === 'ok' ? 'success' : 'danger'}>{db.data ? `${db.data.status} · ${db.data.pingMs ?? '—'} ms` : db.error ? 'unreachable' : '…'}</Badge>
-                    </li>
-                    <li className="flex items-center gap-3 py-2.5">
-                      <CircleDollarSign aria-hidden className="size-4 text-ink-muted" />
-                      <span className="flex-1 text-ink">LLM provider</span>
-                      <Badge tone={llm.data?.ok ? (llm.data.provider === 'groq' ? 'success' : 'accent') : 'warning'}>{llm.data ? (llm.data.provider === 'groq' ? 'Groq' : 'Deterministic stub') : '…'}</Badge>
-                    </li>
-                    <li className="flex items-center gap-3 py-2.5">
-                      <ServerCrash aria-hidden className="size-4 text-ink-muted" />
-                      <span className="flex-1 text-ink">Outage circuit breaker</span>
-                      <Badge tone={d.system.outageOpen ? 'danger' : 'success'}>{d.system.outageOpen ? 'OPEN' : 'closed'}</Badge>
-                    </li>
-                    <li className="flex items-center gap-3 py-2.5">
-                      <FileClock aria-hidden className="size-4 text-ink-muted" />
-                      <span className="flex-1 text-ink">Job queue</span>
-                      <Badge tone={d.system.jobsFailed ? 'danger' : 'neutral'}>
-                        {d.system.jobsPending} pending · {d.system.jobsFailed} failed
-                      </Badge>
-                    </li>
-                  </ul>
-                  <p className="mt-3 text-xs text-ink-muted">
-                    Charges: {d.costs.charges} · revenue {d.costs.currency} {d.costs.revenue.toFixed(2)} · model cost {formatUsd(d.costs.totalUsd)}
-                  </p>
-                </CardContent>
-              </Card>
-            </div>
+            <Card className="mt-6">
+              <CardHeader>
+                <div>
+                  <CardTitle>Interview completion</CardTitle>
+                  <CardDescription>Completed vs interrupted per day, last 14 days</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <CompletionChart data={d.completionSeries.map((s) => ({ ...s, day: s.day.slice(5) }))} />
+              </CardContent>
+            </Card>
 
             <div className="mt-6 grid gap-6 xl:grid-cols-2">
               <Card>
