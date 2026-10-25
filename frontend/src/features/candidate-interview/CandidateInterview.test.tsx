@@ -1,238 +1,426 @@
-import { screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
-import { installFakeMedia } from '@/test/fakeMedia'
-import { mockBackend, testServices } from '@/test/mockBackend'
-import { renderRoute } from '@/test/renderRoute'
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it } from "vitest";
+import { installFakeMedia } from "@/test/fakeMedia";
+import { mockBackend, testServices } from "@/test/mockBackend";
+import { renderRoute } from "@/test/renderRoute";
 
-const ID = 'int_cand'
+const ID = "int_cand";
 const session = (over: Record<string, unknown> = {}) => ({
   interviewId: ID,
-  title: 'Senior Backend Engineer (Node.js)',
-  channel: 'voice',
-  status: 'scheduled',
+  title: "Senior Backend Engineer (Node.js)",
+  channel: "voice",
+  status: "scheduled",
   deadlineAt: new Date(Date.now() + 86_400_000).toISOString(),
   remainingS: 600,
   lastSeq: 0,
-  questions: [1, 2].map((n) => ({ questionId: `${ID}_q${n}`, ordinal: n, competency: 'API design', answerType: 'open', text: `Configured question ${n}?`, expectedSeconds: 60 })),
-  progress: [1, 2].map((n) => ({ questionId: `${ID}_q${n}`, status: 'not_asked' })),
+  questions: [1, 2].map((n) => ({
+    questionId: `${ID}_q${n}`,
+    ordinal: n,
+    competency: "API design",
+    answerType: "open",
+    text: `Configured question ${n}?`,
+    expectedSeconds: 60,
+  })),
+  progress: [1, 2].map((n) => ({
+    questionId: `${ID}_q${n}`,
+    status: "not_asked",
+  })),
   currentQuestionId: null,
   drafts: {},
   finalised: false,
   ...over,
-})
+});
 
-function backend(opts: { session?: Record<string, unknown>; failFirstEvents?: number } = {}) {
-  const received: { eventId: string; type: string; seq: number; payload: Record<string, unknown> }[] = []
-  let failures = opts.failFirstEvents ?? 0
+function backend(
+  opts: { session?: Record<string, unknown>; failFirstEvents?: number } = {},
+) {
+  const received: {
+    eventId: string;
+    type: string;
+    seq: number;
+    payload: Record<string, unknown>;
+  }[] = [];
+  let failures = opts.failFirstEvents ?? 0;
   const be = mockBackend({
-    'GET /candidate/session': () => session(opts.session),
-    'GET /health/db': () => ({ status: 'ok', database: 'x', pingMs: 1, transactionsSupported: true }),
-    'GET /health/llm': () => ({ provider: 'stub', ok: true, detail: 'stub' }),
-    'POST /candidate/turn': ({ body }) => {
-      const b = body as { kind: string; questionId?: string }
-      return { say: b.questionId ? `Phrased ${b.questionId}` : 'Welcome', questionId: b.questionId ?? null, source: 'stub-deterministic@2' }
+    "GET /candidate/session": () => session(opts.session),
+    "GET /health/db": () => ({
+      status: "ok",
+      database: "x",
+      pingMs: 1,
+      transactionsSupported: true,
+    }),
+    "GET /health/llm": () => ({ provider: "stub", ok: true, detail: "stub" }),
+    "POST /candidate/turn": ({ body }) => {
+      const b = body as { kind: string; questionId?: string };
+      return {
+        say: b.questionId ? `Phrased ${b.questionId}` : "Welcome",
+        questionId: b.questionId ?? null,
+        source: "stub-deterministic@2",
+      };
     },
-    'POST /events': ({ body }) => {
+    "POST /events": ({ body }) => {
       if (failures > 0) {
-        failures--
-        return { status: 503, body: { title: 'The database is unavailable.' } }
+        failures--;
+        return { status: 503, body: { title: "The database is unavailable." } };
       }
-      const events = (body as { events: typeof received }).events
+      const events = (body as { events: typeof received }).events;
       const results = events.map((e) => {
-        const dup = received.some((r) => r.eventId === e.eventId)
-        if (!dup) received.push(e)
-        return { eventId: e.eventId, status: dup ? 'duplicate' : 'stored' }
-      })
-      return { status: 202, body: { results } }
+        const dup = received.some((r) => r.eventId === e.eventId);
+        if (!dup) received.push(e);
+        return { eventId: e.eventId, status: dup ? "duplicate" : "stored" };
+      });
+      return { status: 202, body: { results } };
     },
-  })
-  return { ...be, received }
+  });
+  return { ...be, received };
 }
 
 beforeEach(() => {
-  installFakeMedia()
-  window.location.hash = ''
-})
+  installFakeMedia();
+  window.location.hash = "";
+});
 
 async function start(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('checkbox', { name: /i agree/i }))
-  const btn = screen.getByRole('button', { name: /(start|resume) interview/i })
-  await waitFor(() => expect(btn).toBeEnabled())
-  await user.click(btn)
-  await screen.findByTestId('interview-room')
+  await user.click(await screen.findByRole("checkbox", { name: /i agree/i }));
+  const btn = screen.getByRole("button", { name: /(start|resume) interview/i });
+  await waitFor(() => expect(btn).toBeEnabled());
+  await user.click(btn);
+  await screen.findByTestId("interview-room");
 }
 
-const path = `/interview/${ID}#token=cand-token`
+const path = `/interview/${ID}#token=cand-token`;
 
-describe('candidate interview room (server-backed)', () => {
-  it('rejects a link without a token', async () => {
-    const be = backend()
-    renderRoute(`/interview/${ID}`, testServices(be.fetchImpl), { signedIn: false })
-    expect(await screen.findByText(/missing its access token/i)).toBeInTheDocument()
-  })
+describe("candidate interview room (server-backed)", () => {
+  it("rejects a link without a token", async () => {
+    const be = backend();
+    renderRoute(`/interview/${ID}`, testServices(be.fetchImpl), {
+      signedIn: false,
+    });
+    expect(
+      await screen.findByText(/missing its access token/i),
+    ).toBeInTheDocument();
+  });
 
-  it('asks for the emailed code first, then opens the interview with the verified token', async () => {
+  it("asks for the emailed code first, then opens the interview with the verified token", async () => {
     const be = mockBackend({
-      'GET /candidate/session': ({ headers }) =>
-        headers.authorization === 'Bearer verified-token' ? session() : { status: 403, body: { title: 'Verify your email to open this interview', code: 'verification_required', maskedEmail: 'sk••••66@gmail.com' } },
-      'POST /candidate/verify/start': () => ({ sentTo: 'sk••••66@gmail.com', expiresInS: 600 }),
-      'POST /candidate/verify/confirm': ({ body }) => ((body as { code: string }).code === '123456' ? { token: 'verified-token' } : { status: 400, body: { title: 'That code is not right. 4 tries left.', code: 'invalid_code' } }),
-      'GET /health/db': () => ({ status: 'ok', database: 'x', pingMs: 1, transactionsSupported: true }),
-      'GET /health/llm': () => ({ provider: 'stub', ok: true, detail: 'stub' }),
-    })
-    const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
-    expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument()
-    expect(screen.getByText('sk••••66@gmail.com')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Send code' }))
-    await user.type(await screen.findByLabelText('6-digit code'), '000000')
-    await user.click(screen.getByRole('button', { name: /verify and continue/i }))
-    expect(await screen.findByText(/4 tries left/)).toBeInTheDocument()
-    await user.type(screen.getByLabelText('6-digit code'), '123456')
-    await user.click(screen.getByRole('button', { name: /verify and continue/i }))
-    expect(await screen.findByRole('checkbox', { name: /i agree/i })).toBeInTheDocument()
-    expect(sessionStorage.getItem(`wehire.candidate.${ID}`)).toBe('verified-token')
-  })
+      "GET /candidate/session": ({ headers }) =>
+        headers.authorization === "Bearer verified-token"
+          ? session()
+          : {
+              status: 403,
+              body: {
+                title: "Verify your email to open this interview",
+                code: "verification_required",
+                maskedEmail: "sk••••66@gmail.com",
+              },
+            },
+      "POST /candidate/verify/start": () => ({
+        sentTo: "sk••••66@gmail.com",
+        expiresInS: 600,
+      }),
+      "POST /candidate/verify/confirm": ({ body }) =>
+        (body as { code: string }).code === "123456"
+          ? { token: "verified-token" }
+          : {
+              status: 400,
+              body: {
+                title: "That code is not right. 4 tries left.",
+                code: "invalid_code",
+              },
+            },
+      "GET /health/db": () => ({
+        status: "ok",
+        database: "x",
+        pingMs: 1,
+        transactionsSupported: true,
+      }),
+      "GET /health/llm": () => ({ provider: "stub", ok: true, detail: "stub" }),
+    });
+    const user = userEvent.setup();
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false });
+    expect(
+      await screen.findByRole("heading", { name: "Verify your email" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("sk••••66@gmail.com")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Send code" }));
+    await user.type(await screen.findByLabelText("6-digit code"), "000000");
+    await user.click(
+      screen.getByRole("button", { name: /verify and continue/i }),
+    );
+    expect(await screen.findByText(/4 tries left/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("6-digit code"), "123456");
+    await user.click(
+      screen.getByRole("button", { name: /verify and continue/i }),
+    );
+    expect(
+      await screen.findByRole("checkbox", { name: /i agree/i }),
+    ).toBeInTheDocument();
+    expect(sessionStorage.getItem(`wehire.candidate.${ID}`)).toBe(
+      "verified-token",
+    );
+  });
 
-  it('an expired link says so (with the deadline) instead of asking for a code or claiming the interview is complete', async () => {
-    const deadlineAt = '2026-01-10T12:00:00.000Z'
+  it("an expired link says so (with the deadline) instead of asking for a code or claiming the interview is complete", async () => {
+    const deadlineAt = "2026-01-10T12:00:00.000Z";
     const unverified = mockBackend({
-      'GET /candidate/session': () => ({ status: 403, body: { title: 'Verify your email', code: 'verification_required', maskedEmail: 'sk••66@gmail.com', linkExpired: true, deadlineAt } }),
-    })
-    const { unmount } = renderRoute(path, testServices(unverified.fetchImpl), { signedIn: false })
-    expect(await screen.findByRole('heading', { name: 'This interview link has expired' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Verify your email' })).not.toBeInTheDocument()
-    expect(screen.getByText(/contact the company/i)).toBeInTheDocument()
-    unmount()
+      "GET /candidate/session": () => ({
+        status: 403,
+        body: {
+          title: "Verify your email",
+          code: "verification_required",
+          maskedEmail: "sk••66@gmail.com",
+          linkExpired: true,
+          deadlineAt,
+        },
+      }),
+    });
+    const { unmount } = renderRoute(path, testServices(unverified.fetchImpl), {
+      signedIn: false,
+    });
+    expect(
+      await screen.findByRole("heading", {
+        name: "This interview link has expired",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Verify your email" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/contact the company/i)).toBeInTheDocument();
+    unmount();
 
-    const verified = backend({ session: { status: 'expired', finalised: true, linkExpired: true, deadlineAt } })
-    renderRoute(path, testServices(verified.fetchImpl), { signedIn: false })
-    expect(await screen.findByRole('heading', { name: 'This interview link has expired' })).toBeInTheDocument()
-    expect(screen.queryByText('Interview complete')).not.toBeInTheDocument()
-  })
+    const verified = backend({
+      session: {
+        status: "expired",
+        finalised: true,
+        linkExpired: true,
+        deadlineAt,
+      },
+    });
+    renderRoute(path, testServices(verified.fetchImpl), { signedIn: false });
+    expect(
+      await screen.findByRole("heading", {
+        name: "This interview link has expired",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Interview complete")).not.toBeInTheDocument();
+  });
 
-  it('avatar interviews use the 3D interviewer, falling back to the voice view without WebGL; voice interviews have no avatar', async () => {
-    const user = userEvent.setup()
-    const be = backend({ session: { channel: 'avatar' } })
-    const { unmount } = renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
-    await start(user)
+  it("avatar interviews use the 3D interviewer, falling back to the voice view without WebGL; voice interviews have no avatar", async () => {
+    const user = userEvent.setup();
+    const be = backend({ session: { channel: "avatar" } });
+    const { unmount } = renderRoute(path, testServices(be.fetchImpl), {
+      signedIn: false,
+    });
+    await start(user);
     // jsdom has no WebGL, so the interview continues with the voice view instead of waiting for 3D.
-    const avatar = await screen.findByTestId('avatar-interviewer')
-    expect(avatar).toHaveAttribute('data-render', 'voice')
-    expect(avatar).toHaveAccessibleName(/AI interviewer/)
-    unmount()
+    const avatar = await screen.findByTestId("avatar-interviewer");
+    expect(avatar).toHaveAttribute("data-render", "voice");
+    expect(avatar).toHaveAccessibleName(/AI interviewer/);
+    unmount();
 
-    const voice = backend()
-    renderRoute(path, testServices(voice.fetchImpl), { signedIn: false })
-    await start(user)
-    expect(screen.queryByTestId('avatar-interviewer')).not.toBeInTheDocument()
-  })
+    const voice = backend();
+    renderRoute(path, testServices(voice.fetchImpl), { signedIn: false });
+    await start(user);
+    expect(screen.queryByTestId("avatar-interviewer")).not.toBeInTheDocument();
+  });
 
-  it('starts, presents the configured question, and saves an answer only after the server acknowledges it', async () => {
-    const be = backend()
-    const user = userEvent.setup()
-    window.history.replaceState(null, '', path)
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
-    await start(user)
-    expect(await screen.findByText('Configured question 1?')).toBeInTheDocument()
-    await waitFor(() => expect(be.received.map((e) => e.type)).toEqual(expect.arrayContaining(['interview.started', 'question.asked', 'question.audio_completed'])))
-    await user.type(screen.getByRole('textbox', { name: /your answer/i }), 'Use an idempotency key under a unique index.')
-    await user.click(screen.getByRole('button', { name: /submit answer/i }))
-    expect(await screen.findByText('Configured question 2?')).toBeInTheDocument()
-    expect(screen.getByText('Saved to server')).toBeInTheDocument()
-    const seg = be.received.find((e) => e.type === 'answer.segment')!
-    expect(seg.payload).toMatchObject({ questionId: `${ID}_q1`, transcript: 'Use an idempotency key under a unique index.' })
-    expect(be.received.some((e) => e.type === 'answer.completed' && e.payload.questionId === `${ID}_q1`)).toBe(true)
+  it("starts, presents the configured question, and saves an answer only after the server acknowledges it", async () => {
+    const be = backend();
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", path);
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false });
+    await start(user);
+    expect(
+      await screen.findByText("Configured question 1?"),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(be.received.map((e) => e.type)).toEqual(
+        expect.arrayContaining([
+          "interview.started",
+          "question.asked",
+          "question.audio_completed",
+        ]),
+      ),
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: /your answer/i }),
+      "Use an idempotency key under a unique index.",
+    );
+    await user.click(screen.getByRole("button", { name: /submit answer/i }));
+    expect(
+      await screen.findByText("Configured question 2?"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Saved to server")).toBeInTheDocument();
+    const seg = be.received.find((e) => e.type === "answer.segment")!;
+    expect(seg.payload).toMatchObject({
+      questionId: `${ID}_q1`,
+      transcript: "Use an idempotency key under a unique index.",
+    });
+    expect(
+      be.received.some(
+        (e) =>
+          e.type === "answer.completed" && e.payload.questionId === `${ID}_q1`,
+      ),
+    ).toBe(true);
     // Seq numbers are monotonic and event ids are deterministic per seq.
-    const seqs = be.received.map((e) => e.seq)
-    expect([...seqs].sort((a, b) => a - b)).toEqual(seqs)
-    expect(be.received.every((e) => e.eventId === `${ID}-c${e.seq}`)).toBe(true)
-    expect(be.calls.find((c) => c.path === '/events')?.headers.authorization).toBe('Bearer cand-token')
-  })
+    const seqs = be.received.map((e) => e.seq);
+    expect([...seqs].sort((a, b) => a - b)).toEqual(seqs);
+    expect(be.received.every((e) => e.eventId === `${ID}-c${e.seq}`)).toBe(
+      true,
+    );
+    expect(
+      be.calls.find((c) => c.path === "/events")?.headers.authorization,
+    ).toBe("Bearer cand-token");
+  });
 
-  it('rejects an empty answer without sending anything', async () => {
-    const be = backend()
-    const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
-    await start(user)
-    await screen.findByText('Configured question 1?')
-    await user.click(screen.getByRole('button', { name: /submit answer/i }))
-    expect(screen.getByRole('alert')).toHaveTextContent(/your answer is empty/i)
-    expect(be.received.some((e) => e.type === 'answer.completed')).toBe(false)
-  })
+  it("rejects an empty answer without sending anything", async () => {
+    const be = backend();
+    const user = userEvent.setup();
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false });
+    await start(user);
+    await screen.findByText("Configured question 1?");
+    await user.click(screen.getByRole("button", { name: /submit answer/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /your answer is empty/i,
+    );
+    expect(be.received.some((e) => e.type === "answer.completed")).toBe(false);
+  });
 
-  it('when the server is unavailable, keeps the answer queued and retries with the SAME event ids', async () => {
-    const be = backend()
-    const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
-    await start(user)
-    await screen.findByText('Configured question 1?')
-    await waitFor(() => expect(be.received.length).toBeGreaterThanOrEqual(3))
-    let fail = 1
-    const attempts: string[] = []
-    const original = be.fetchImpl.getMockImplementation()!
+  it("when the server is unavailable, keeps the answer queued and retries with the SAME event ids", async () => {
+    const be = backend();
+    const user = userEvent.setup();
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false });
+    await start(user);
+    await screen.findByText("Configured question 1?");
+    await waitFor(() => expect(be.received.length).toBeGreaterThanOrEqual(3));
+    let fail = 1;
+    const attempts: string[] = [];
+    const original = be.fetchImpl.getMockImplementation()!;
     be.fetchImpl.mockImplementation(async (input, init) => {
-      if (String(input).endsWith('/events')) {
-        attempts.push((JSON.parse(String(init?.body)) as { events: { eventId: string }[] }).events.map((e) => e.eventId).join(','))
-        if (fail-- > 0) return new Response(JSON.stringify({ title: 'The database is unavailable.' }), { status: 503 })
+      if (String(input).endsWith("/events")) {
+        attempts.push(
+          (
+            JSON.parse(String(init?.body)) as { events: { eventId: string }[] }
+          ).events
+            .map((e) => e.eventId)
+            .join(","),
+        );
+        if (fail-- > 0)
+          return new Response(
+            JSON.stringify({ title: "The database is unavailable." }),
+            { status: 503 },
+          );
       }
-      return original(input, init)
-    })
-    await user.type(screen.getByRole('textbox', { name: /your answer/i }), 'Answer during an outage.')
-    await user.click(screen.getByRole('button', { name: /submit answer/i }))
-    expect((await screen.findAllByText(/Not saved yet/)).length).toBeGreaterThan(0)
+      return original(input, init);
+    });
+    await user.type(
+      screen.getByRole("textbox", { name: /your answer/i }),
+      "Answer during an outage.",
+    );
+    await user.click(screen.getByRole("button", { name: /submit answer/i }));
+    expect(
+      (await screen.findAllByText(/Not saved yet/)).length,
+    ).toBeGreaterThan(0);
     // The typed answer stays on screen while it is not saved.
-    expect(screen.getByRole('textbox', { name: /your answer/i })).toHaveValue('Answer during an outage.')
-    await waitFor(() => expect(screen.getByText('Configured question 2?')).toBeInTheDocument(), { timeout: 4000 })
-    expect(attempts[0]).toBe(attempts[1]) // the retry resent exactly the same events (same ids)
-    expect(be.received.filter((e) => e.type === 'answer.segment')).toHaveLength(1)
-  })
+    expect(screen.getByRole("textbox", { name: /your answer/i })).toHaveValue(
+      "Answer during an outage.",
+    );
+    await waitFor(
+      () =>
+        expect(screen.getByText("Configured question 2?")).toBeInTheDocument(),
+      { timeout: 4000 },
+    );
+    expect(attempts[0]).toBe(attempts[1]); // the retry resent exactly the same events (same ids)
+    expect(be.received.filter((e) => e.type === "answer.segment")).toHaveLength(
+      1,
+    );
+  });
 
-  it('resumes after a reload: continues seq from the server and shows the already-saved answer count', async () => {
-    const be = backend({ session: { status: 'interrupted', lastSeq: 9, progress: [{ questionId: `${ID}_q1`, status: 'answered' }, { questionId: `${ID}_q2`, status: 'partially_answered' }], drafts: { [`${ID}_q2`]: 'half of my answer' } } })
-    const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
-    expect(await screen.findByText(/1 of 2 answers are saved/)).toBeInTheDocument()
-    await start(user)
-    expect(await screen.findByText('Configured question 2?')).toBeInTheDocument()
-    expect(screen.queryByText('Configured question 1?')).not.toBeInTheDocument()
-    expect(screen.getByText('half of my answer')).toBeInTheDocument()
-    await waitFor(() => expect(be.received[0]?.seq).toBe(10))
-  })
+  it("resumes after a reload: continues seq from the server and shows the already-saved answer count", async () => {
+    const be = backend({
+      session: {
+        status: "interrupted",
+        lastSeq: 9,
+        progress: [
+          { questionId: `${ID}_q1`, status: "answered" },
+          { questionId: `${ID}_q2`, status: "partially_answered" },
+        ],
+        drafts: { [`${ID}_q2`]: "half of my answer" },
+      },
+    });
+    const user = userEvent.setup();
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false });
+    expect(
+      await screen.findByText(/1 of 2 answers are saved/),
+    ).toBeInTheDocument();
+    await start(user);
+    expect(
+      await screen.findByText("Configured question 2?"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Configured question 1?"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("half of my answer")).toBeInTheDocument();
+    await waitFor(() => expect(be.received[0]?.seq).toBe(10));
+  });
 
-  it('exiting sends an interruption (not a completion) and stopping sends a withdrawal', async () => {
-    const be = backend()
-    const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
-    await start(user)
-    await screen.findByText('Configured question 1?')
-    await user.click(screen.getByRole('button', { name: /exit interview/i }))
-    await user.click(screen.getByRole('button', { name: /^exit interview$/i }))
-    expect(await screen.findByRole('heading', { name: 'Interview paused' })).toBeInTheDocument()
-    expect(be.received.at(-1)).toMatchObject({ type: 'connection.dropped', payload: { reason: 'device_off' } })
-  })
+  it("exiting sends an interruption (not a completion) and stopping sends a withdrawal", async () => {
+    const be = backend();
+    const user = userEvent.setup();
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false });
+    await start(user);
+    await screen.findByText("Configured question 1?");
+    await user.click(screen.getByRole("button", { name: /exit interview/i }));
+    await user.click(screen.getByRole("button", { name: /^exit interview$/i }));
+    expect(
+      await screen.findByRole("heading", { name: "Interview paused" }),
+    ).toBeInTheDocument();
+    expect(be.received.at(-1)).toMatchObject({
+      type: "connection.dropped",
+      payload: { reason: "device_off" },
+    });
+  });
 
   it('"I want to stop" withdraws and explains it is not a rejection', async () => {
-    const be = backend()
-    const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
-    await start(user)
-    await screen.findByText('Configured question 1?')
-    await user.click(screen.getByRole('button', { name: /i want to stop/i }))
-    await user.click(screen.getAllByRole('button', { name: /i want to stop/i }).at(-1)!)
-    expect(await screen.findByText(/not an automatic rejection/i)).toBeInTheDocument()
-    expect(be.received.at(-1)?.type).toBe('candidate.stop_requested')
-  })
+    const be = backend();
+    const user = userEvent.setup();
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false });
+    await start(user);
+    await screen.findByText("Configured question 1?");
+    await user.click(screen.getByRole("button", { name: /i want to stop/i }));
+    await user.click(
+      screen.getAllByRole("button", { name: /i want to stop/i }).at(-1)!,
+    );
+    expect(
+      await screen.findByText(/not an automatic rejection/i),
+    ).toBeInTheDocument();
+    expect(be.received.at(-1)?.type).toBe("candidate.stop_requested");
+  });
 
-  it('completes after the last answer with the human-decision message', async () => {
-    const be = backend({ session: { progress: [{ questionId: `${ID}_q1`, status: 'answered' }, { questionId: `${ID}_q2`, status: 'not_asked' }], status: 'in_progress', lastSeq: 5 } })
-    const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
-    await start(user)
-    await screen.findByText('Configured question 2?')
-    await user.click(screen.getByRole('button', { name: /skip question/i }))
-    expect(await screen.findByText('Interview complete. A human reviewer will make the decision.')).toBeInTheDocument()
-    expect(be.received.find((e) => e.type === 'answer.segment')?.payload.transcript).toBe('')
-  })
-})
+  it("completes after the last answer with the human-decision message", async () => {
+    const be = backend({
+      session: {
+        progress: [
+          { questionId: `${ID}_q1`, status: "answered" },
+          { questionId: `${ID}_q2`, status: "not_asked" },
+        ],
+        status: "in_progress",
+        lastSeq: 5,
+      },
+    });
+    const user = userEvent.setup();
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false });
+    await start(user);
+    await screen.findByText("Configured question 2?");
+    await user.click(screen.getByRole("button", { name: /skip question/i }));
+    expect(
+      await screen.findByText(
+        "Interview complete. A human reviewer will make the decision.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      be.received.find((e) => e.type === "answer.segment")?.payload.transcript,
+    ).toBe("");
+  });
+});

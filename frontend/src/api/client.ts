@@ -128,10 +128,11 @@ export class ApiClient {
 
   // ---- Product admin (cross-company, aggregate only)
   platformOverview = () => this.request<PlatformOverview>('GET', '/platform/overview')
-  platformCompany = (tenantId: string, q: { status?: InterviewStatus; page?: number } = {}) => {
+  platformCompany = (tenantId: string, q: { status?: InterviewStatus; page?: number; pageSize?: number } = {}) => {
     const p = new URLSearchParams()
     if (q.status) p.set('status', q.status)
     if (q.page) p.set('page', String(q.page))
+    if (q.pageSize) p.set('pageSize', String(q.pageSize))
     return this.request<PlatformCompanyInterviews>('GET', `/platform/companies/${encodeURIComponent(tenantId)}/interviews?${p}`)
   }
   /** The Idempotency-Key must be stable across retries of the SAME payment, so a double submit is stored once. */

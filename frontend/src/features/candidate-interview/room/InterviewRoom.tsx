@@ -1,158 +1,275 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ApiClient } from '@/api/client'
-import type { CandidateSession, Language } from '@/api/types'
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { useServices } from '@/app/providers/ServicesContext'
-import { env } from '@/config/env'
-import { enterFullscreen } from '../media/fullscreen'
-import { useAudioLevel } from '../media/useAudioLevel'
-import type { MediaSession } from '../media/useMediaSession'
-import { AnswerPanel } from './AnswerPanel'
-import { BottomBar } from './BottomBar'
-import { withAvatarLips, type AvatarDriver } from './avatar3d/talkingAvatar'
-import { InterviewerPanel } from './InterviewerPanel'
-import { RoomBanners, type BannerSpec } from './RoomBanners'
-import { SelfViewTile } from './SelfViewTile'
-import { useEnvironmentMonitor } from './useEnvironmentMonitor'
-import { useInterviewSession, type Finish } from './useInterviewSession'
-import { useSilenceTimer } from './useSilenceTimer'
-import { useSpeechInput } from './useSpeechInput'
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ApiClient } from "@/api/client";
+import type { CandidateSession, Language } from "@/api/types";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useServices } from "@/app/providers/ServicesContext";
+import { env } from "@/config/env";
+import { enterFullscreen } from "../media/fullscreen";
+import { useAudioLevel } from "../media/useAudioLevel";
+import type { MediaSession } from "../media/useMediaSession";
+import { AnswerPanel } from "./AnswerPanel";
+import { BottomBar } from "./BottomBar";
+import { withAvatarLips, type AvatarDriver } from "./avatar3d/talkingAvatar";
+import { InterviewerPanel } from "./InterviewerPanel";
+import { RoomBanners, type BannerSpec } from "./RoomBanners";
+import { SelfViewTile } from "./SelfViewTile";
+import { useEnvironmentMonitor } from "./useEnvironmentMonitor";
+import { useInterviewSession, type Finish } from "./useInterviewSession";
+import { useSilenceTimer } from "./useSilenceTimer";
+import { useSpeechInput } from "./useSpeechInput";
 
 function useSecondsSince(resetKey: string) {
-  const [start, setStart] = useState(() => Date.now())
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => setStart(Date.now()), [resetKey])
+  const [start, setStart] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => setStart(Date.now()), [resetKey]);
   useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [])
-  return Math.max(0, Math.round((now - start) / 1000))
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return Math.max(0, Math.round((now - start) / 1000));
 }
 
-function setTracksEnabled(stream: MediaStream | null, kind: 'audio' | 'video', enabled: boolean) {
-  const tracks = kind === 'audio' ? stream?.getAudioTracks() : stream?.getVideoTracks()
-  tracks?.forEach((t) => (t.enabled = enabled))
+function setTracksEnabled(
+  stream: MediaStream | null,
+  kind: "audio" | "video",
+  enabled: boolean,
+) {
+  const tracks =
+    kind === "audio" ? stream?.getAudioTracks() : stream?.getVideoTracks();
+  tracks?.forEach((t) => (t.enabled = enabled));
 }
 
 /** Fullscreen, distraction-free interview room backed by the server. */
-export function InterviewRoom({ api, session, language, media, onFinished }: { api: ApiClient; session: CandidateSession; language: Language; media: MediaSession; onFinished: (f: Finish) => void }) {
-  const services = useServices()
-  const [speechInputs] = useState(() => services.speechInputs(api))
+export function InterviewRoom({
+  api,
+  session,
+  language,
+  media,
+  onFinished,
+}: {
+  api: ApiClient;
+  session: CandidateSession;
+  language: Language;
+  media: MediaSession;
+  onFinished: (f: Finish) => void;
+}) {
+  const services = useServices();
+  const [speechInputs] = useState(() => services.speechInputs(api));
   // Avatar interviews: the same free browser voice, wrapped so each spoken line also moves the 3D avatar's lips.
-  const avatarDriver = useRef<AvatarDriver | null>(null)
-  const [tts] = useState(() => (session.channel === 'avatar' ? withAvatarLips(services.speechOutput, () => avatarDriver.current) : services.speechOutput))
-  const s = useInterviewSession({ api, session, language, tts, onFinished })
-  const monitor = useEnvironmentMonitor({ stream: media.stream, log: () => {} })
-  const [micOn, setMicOn] = useState(true)
-  const [cameraOn, setCameraOn] = useState(true)
-  const [typing, setTyping] = useState(speechInputs.length === 0)
-  const [exitOpen, setExitOpen] = useState(false)
-  const [stopOpen, setStopOpen] = useState(false)
-  const [answerError, setAnswerError] = useState<string | null>(null)
-  const [hiddenDismissed, setHiddenDismissed] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const level = useAudioLevel(media.stream, micOn)
-  const questionId = s.current?.questionId ?? ''
-  const elapsed = useSecondsSince('session')
-  const questionSeconds = useSecondsSince(questionId)
+  const avatarDriver = useRef<AvatarDriver | null>(null);
+  const [tts] = useState(() =>
+    session.channel === "avatar"
+      ? withAvatarLips(services.speechOutput, () => avatarDriver.current)
+      : services.speechOutput,
+  );
+  const s = useInterviewSession({ api, session, language, tts, onFinished });
+  const monitor = useEnvironmentMonitor({
+    stream: media.stream,
+    log: () => {},
+  });
+  const [micOn, setMicOn] = useState(true);
+  const [cameraOn, setCameraOn] = useState(true);
+  const [typing, setTyping] = useState(speechInputs.length === 0);
+  const [exitOpen, setExitOpen] = useState(false);
+  const [stopOpen, setStopOpen] = useState(false);
+  const [answerError, setAnswerError] = useState<string | null>(null);
+  const [hiddenDismissed, setHiddenDismissed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const level = useAudioLevel(media.stream, micOn);
+  const questionId = s.current?.questionId ?? "";
+  const elapsed = useSecondsSince("session");
+  const questionSeconds = useSecondsSince(questionId);
 
   // Offline periods are reported after reconnecting, with real timestamps; the server decides pause vs interruption.
-  const offlineSince = useRef<Date | null>(null)
+  const offlineSince = useRef<Date | null>(null);
   useEffect(() => {
-    if (!monitor.online && !offlineSince.current) offlineSince.current = new Date()
+    if (!monitor.online && !offlineSince.current)
+      offlineSince.current = new Date();
     if (monitor.online && offlineSince.current) {
-      s.reportOfflinePeriod(offlineSince.current, new Date())
-      offlineSince.current = null
+      s.reportOfflinePeriod(offlineSince.current, new Date());
+      offlineSince.current = null;
     }
-  }, [monitor.online, s])
+  }, [monitor.online, s]);
 
   // G5: tell the server this room is still open (every 15 s while online). If the tab is closed or the
   // device dies, the heartbeats stop and the server interrupts the interview after a short grace period.
   useEffect(() => {
-    if (!monitor.online) return
-    const beat = () => void api.heartbeat().catch(() => {})
-    beat()
-    const timer = setInterval(beat, 15_000)
-    return () => clearInterval(timer)
-  }, [api, monitor.online])
+    if (!monitor.online) return;
+    const beat = () => void api.heartbeat().catch(() => {});
+    beat();
+    const timer = setInterval(beat, 15_000);
+    return () => clearInterval(timer);
+  }, [api, monitor.online]);
 
-  const silence = useSilenceTimer({ seconds: env.silenceSeconds, enabled: !s.speaking && !s.thinking && !submitting && !exitOpen, resetKey: questionId, onSilenceRecorded: () => {} })
-  const speech = useSpeechInput({ providers: speechInputs, stream: media.stream, language, enabled: !typing && micOn && !s.speaking && !submitting && !exitOpen, onFinal: s.captureSpeech, onActivity: silence.activity })
+  const silence = useSilenceTimer({
+    seconds: env.silenceSeconds,
+    enabled: !s.speaking && !s.thinking && !submitting && !exitOpen,
+    resetKey: questionId,
+    onSilenceRecorded: () => {},
+  });
+  const speech = useSpeechInput({
+    providers: speechInputs,
+    stream: media.stream,
+    language,
+    enabled: !typing && micOn && !s.speaking && !submitting && !exitOpen,
+    onFinal: s.captureSpeech,
+    onActivity: silence.activity,
+  });
 
   useEffect(() => {
-    if (speech.unavailable && !typing) setTyping(true)
-  }, [speech.unavailable, typing])
-  useEffect(() => setTracksEnabled(media.stream, 'audio', micOn), [media.stream, micOn])
-  useEffect(() => setTracksEnabled(media.stream, 'video', cameraOn), [media.stream, cameraOn])
-  useEffect(() => setAnswerError(null), [questionId])
+    if (speech.unavailable && !typing) setTyping(true);
+  }, [speech.unavailable, typing]);
+  useEffect(
+    () => setTracksEnabled(media.stream, "audio", micOn),
+    [media.stream, micOn],
+  );
+  useEffect(
+    () => setTracksEnabled(media.stream, "video", cameraOn),
+    [media.stream, cameraOn],
+  );
+  useEffect(() => setAnswerError(null), [questionId]);
   useEffect(() => {
-    if (!monitor.wasHidden) setHiddenDismissed(false)
-  }, [monitor.wasHidden])
+    if (!monitor.wasHidden) setHiddenDismissed(false);
+  }, [monitor.wasHidden]);
 
   const submit = useCallback(
     async (nonAnswer = false) => {
       if (!nonAnswer && !s.draft.trim() && !s.captured) {
-        setAnswerError('Your answer is empty. Speak or type an answer, or use “Skip question”. Saying “I don’t know” is fine.')
-        return
+        setAnswerError(
+          "Your answer is empty. Speak or type an answer, or use “Skip question”. Saying “I don’t know” is fine.",
+        );
+        return;
       }
-      setAnswerError(null)
-      silence.dismiss()
-      setSubmitting(true)
-      await s.submit({ nonAnswer })
-      setSubmitting(false)
+      setAnswerError(null);
+      silence.dismiss();
+      setSubmitting(true);
+      await s.submit({ nonAnswer });
+      setSubmitting(false);
     },
     [s, silence],
-  )
+  );
 
-  const handlers = { submit, toggleMic: () => setMicOn((v) => !v), toggleCam: () => setCameraOn((v) => !v), toggleType: () => setTyping((v) => !v) }
-  const shortcuts = useRef(handlers)
-  shortcuts.current = handlers
+  const handlers = {
+    submit,
+    toggleMic: () => setMicOn((v) => !v),
+    toggleCam: () => setCameraOn((v) => !v),
+    toggleType: () => setTyping((v) => !v),
+  };
+  const shortcuts = useRef(handlers);
+  shortcuts.current = handlers;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault()
-        void shortcuts.current.submit()
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        void shortcuts.current.submit();
       } else if (e.altKey && !e.ctrlKey && !e.metaKey) {
-        const k = e.key.toLowerCase()
-        if (k === 'm') shortcuts.current.toggleMic()
-        else if (k === 'v') shortcuts.current.toggleCam()
-        else if (k === 't') shortcuts.current.toggleType()
-        else if (k === 'f') void enterFullscreen()
-        else return
-        e.preventDefault()
+        const k = e.key.toLowerCase();
+        if (k === "m") shortcuts.current.toggleMic();
+        else if (k === "v") shortcuts.current.toggleCam();
+        else if (k === "t") shortcuts.current.toggleType();
+        else if (k === "f") void enterFullscreen();
+        else return;
+        e.preventDefault();
       }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
-  const banners: BannerSpec[] = []
-  if (!monitor.online) banners.push({ id: 'offline', tone: 'warning', text: 'You are offline. Keep going — your answers are queued in this browser and sent automatically when you reconnect.' })
-  if (s.save.kind === 'failed') banners.push({ id: 'save', tone: 'danger', text: `Not saved yet (${s.save.message}). Your answer is kept and will be retried.`, action: { label: 'Retry now', onClick: s.retrySave, icon: 'retry' } })
+  const banners: BannerSpec[] = [];
+  if (!monitor.online)
+    banners.push({
+      id: "offline",
+      tone: "warning",
+      text: "You are offline. Keep going — your answers are queued in this browser and sent automatically when you reconnect.",
+    });
+  if (s.save.kind === "failed")
+    banners.push({
+      id: "save",
+      tone: "danger",
+      text: `Not saved yet (${s.save.message}). Your answer is kept and will be retried.`,
+      action: { label: "Retry now", onClick: s.retrySave, icon: "retry" },
+    });
   if (monitor.deviceLost)
-    banners.push({ id: 'device', tone: 'danger', text: `${monitor.deviceLost} disconnected or permission was revoked. You can keep answering by typing.`, action: { label: 'Reconnect devices', onClick: () => void media.request().then((x) => x && monitor.clearDeviceLost()), icon: 'retry' } })
-  if (monitor.leftFullscreen) banners.push({ id: 'fullscreen', tone: 'info', text: 'You left full screen. The interview is still running.', action: { label: 'Return to full screen', onClick: () => void enterFullscreen(), icon: 'fullscreen' } })
-  if (monitor.wasHidden && !hiddenDismissed) banners.push({ id: 'hidden', tone: 'info', text: 'Welcome back. Please keep this window in focus during the interview.', onDismiss: () => setHiddenDismissed(true) })
-  if (speech.unavailable && speechInputs.length > 0 && speech.lastError) banners.push({ id: 'speech', tone: 'warning', text: `Voice input stopped (${speech.lastError.message}). Type your answer instead.` })
+    banners.push({
+      id: "device",
+      tone: "danger",
+      text: `${monitor.deviceLost} disconnected or permission was revoked. You can keep answering by typing.`,
+      action: {
+        label: "Reconnect devices",
+        onClick: () =>
+          void media.request().then((x) => x && monitor.clearDeviceLost()),
+        icon: "retry",
+      },
+    });
+  if (monitor.leftFullscreen)
+    banners.push({
+      id: "fullscreen",
+      tone: "info",
+      text: "You left full screen. The interview is still running.",
+      action: {
+        label: "Return to full screen",
+        onClick: () => void enterFullscreen(),
+        icon: "fullscreen",
+      },
+    });
+  if (monitor.wasHidden && !hiddenDismissed)
+    banners.push({
+      id: "hidden",
+      tone: "info",
+      text: "Welcome back. Please keep this window in focus during the interview.",
+      onDismiss: () => setHiddenDismissed(true),
+    });
+  if (speech.unavailable && speechInputs.length > 0 && speech.lastError)
+    banners.push({
+      id: "speech",
+      tone: "warning",
+      text: `Voice input stopped (${speech.lastError.message}). Type your answer instead.`,
+    });
 
-  if (!s.current) return null
+  if (!s.current) return null;
 
   return (
-    <div className="fixed inset-0 z-40 flex h-dvh w-screen flex-col overflow-hidden bg-room text-room-ink" data-testid="interview-room">
+    <div
+      className="fixed inset-0 z-40 flex h-dvh w-screen flex-col overflow-hidden bg-room text-room-ink"
+      data-testid="interview-room"
+    >
       <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="relative flex min-h-0 flex-1 flex-col">
           <RoomBanners banners={banners} />
-          <SelfViewTile stream={media.stream} cameraOn={cameraOn} micOn={micOn} level={level} />
-          <InterviewerPanel turn={s.turn} question={s.current} total={s.total} thinking={s.thinking} speaking={s.speaking} onReplay={s.replay} channel={session.channel} onAvatarDriver={(d) => (avatarDriver.current = d)} />
+          <SelfViewTile
+            stream={media.stream}
+            cameraOn={cameraOn}
+            micOn={micOn}
+            level={level}
+          />
+          <InterviewerPanel
+            turn={s.turn}
+            question={s.current}
+            total={s.total}
+            thinking={s.thinking}
+            speaking={s.speaking}
+            onReplay={s.replay}
+            channel={session.channel}
+            onAvatarDriver={(d) => (avatarDriver.current = d)}
+          />
         </div>
         <AnswerPanel
           captured={s.captured}
           draft={s.draft}
           onDraftChange={(t) => {
-            s.setDraft(t)
-            silence.activity()
-            if (answerError) setAnswerError(null)
+            s.setDraft(t);
+            silence.activity();
+            if (answerError) setAnswerError(null);
           }}
           interim={speech.interim}
           typing={typing}
@@ -192,7 +309,11 @@ export function InterviewRoom({ api, session, language, media, onFinished }: { a
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Exit the interview?</DialogTitle>
-            <DialogDescription>Exiting pauses the interview — it does not complete it. Everything you have answered is saved on the server. Reopen your link to continue where you left off.</DialogDescription>
+            <DialogDescription>
+              Exiting pauses the interview — it does not complete it. Everything
+              you have answered is saved on the server. Reopen your link to
+              continue where you left off.
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <DialogClose asChild>
@@ -208,7 +329,10 @@ export function InterviewRoom({ api, session, language, media, onFinished }: { a
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Stop the interview?</DialogTitle>
-            <DialogDescription>Your answers so far are kept. Stopping is not a rejection — a person at the company will review and decide the next step.</DialogDescription>
+            <DialogDescription>
+              Your answers so far are kept. Stopping is not a rejection — a
+              person at the company will review and decide the next step.
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <DialogClose asChild>
@@ -221,5 +345,5 @@ export function InterviewRoom({ api, session, language, media, onFinished }: { a
         </DialogContent>
       </Dialog>
     </div>
-  )
+  );
 }
