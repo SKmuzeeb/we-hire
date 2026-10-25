@@ -50,7 +50,7 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
 
   app.setErrorHandler((err, req, reply) => {
     const problem = (status: number, code: string, title: string, extra: Record<string, unknown> = {}) =>
-      reply.status(status).type('application/problem+json').send({ type: `https://exterview.dev/problems/${code}`, title, status, code, correlationId: req.correlationId, ...extra })
+      reply.status(status).type('application/problem+json').send({ type: `https://wehire.dev/problems/${code}`, title, status, code, correlationId: req.correlationId, ...extra })
     if (err instanceof AppError) return problem(err.status, err.code, err.message, err.extra)
     const e = err as { statusCode?: number; code?: string; message?: string; name?: string }
     if (e.statusCode === 413) return problem(413, 'payload_too_large', 'Request body is too large')

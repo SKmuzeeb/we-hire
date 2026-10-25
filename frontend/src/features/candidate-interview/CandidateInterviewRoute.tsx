@@ -30,7 +30,7 @@ function Centered({ icon: Icon, tone, title, children }: { icon: typeof CheckCir
 /** The candidate's signed token arrives in the URL fragment (never sent to servers or logs) and is kept for this tab. */
 function useCandidateToken(interviewId: string) {
   const { hash } = useLocation()
-  const key = `exterview.candidate.${interviewId}`
+  const key = `wehire.candidate.${interviewId}`
   const initial = useMemo(() => {
     const fromHash = new URLSearchParams(hash.slice(1)).get('token')
     try {

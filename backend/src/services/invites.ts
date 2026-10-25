@@ -97,7 +97,7 @@ export async function sendEmailJob(ctx: AppContext, job: JobDoc) {
 <p style="color:#64748b;font-size:12px">This link is personal — please do not share it.</p>`
 
   try {
-    const r = await ctx.email.send({ to: email.to, subject: email.subject, text, html, messageId: `<${emailId.replace(/:/g, '.')}@exterview.local>` })
+    const r = await ctx.email.send({ to: email.to, subject: email.subject, text, html, messageId: `<${emailId.replace(/:/g, '.')}@wehire.local>` })
     await ctx.cols.emails.updateOne(
       { emailId },
       { $set: { status: ctx.email.provider === 'smtp' ? 'sent' : 'logged', provider: ctx.email.provider, providerMessageId: r.providerMessageId, error: null, sentAt: ctx.now() }, $inc: { attempts: 1 } },

@@ -7,7 +7,7 @@ import { EventOutbox } from './eventOutbox'
 export type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved' } | { kind: 'failed'; message: string }
 export type Finish = 'completed' | 'withdrawn' | 'interrupted'
 
-const draftKey = (interviewId: string, questionId: string) => `exterview.draft.${interviewId}.${questionId}`
+const draftKey = (interviewId: string, questionId: string) => `wehire.draft.${interviewId}.${questionId}`
 const readDraft = (k: string) => {
   try {
     return sessionStorage.getItem(k) ?? ''

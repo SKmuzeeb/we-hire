@@ -1,4 +1,4 @@
-# Exterview — Resilient Interview Swarm
+# We Hire — Resilient Interview Swarm
 
 > **Loom walkthrough:** _add your Loom link here after recording._ The chapters to cover are listed at the end of this README.
 
@@ -99,7 +99,7 @@ Scheduling an interview emails the candidate their personal link. The **Email th
 - **Opted-out candidates** (do-not-contact) are never emailed.
 - **`EMAIL_PROVIDER=log` (the default)** records the email but delivers nothing.
 - **`EMAIL_PROVIDER=smtp`** delivers through any SMTP server. Two free options:
-  - Gmail: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USER=<you>@gmail.com`, `SMTP_PASS=<16-character app password>`, `EMAIL_FROM="Exterview <you@gmail.com>"`;
+  - Gmail: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USER=<you>@gmail.com`, `SMTP_PASS=<16-character app password>`, `EMAIL_FROM="We Hire <you@gmail.com>"`;
   - Brevo's free tier: `smtp-relay.brevo.com:587`.
 
   Credentials go in `backend/.env` only.

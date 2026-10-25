@@ -5,7 +5,7 @@ import { BrowserSpeechRecognitionProvider, BrowserSpeechSynthesisProvider } from
 import type { SpeechToTextProvider, TextToSpeechProvider } from '@/services/speech/types'
 import { WhisperTranscriptionProvider } from '@/services/speech/WhisperTranscriptionProvider'
 
-export const TOKEN_KEY = 'exterview.token'
+export const TOKEN_KEY = 'wehire.token'
 
 export function readToken(): string | null {
   try {

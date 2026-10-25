@@ -14,7 +14,7 @@ export function Logo({ subtitle }: { subtitle?: string }) {
     <div className="flex items-center gap-2.5">
       <LogoMark />
       <div className="leading-tight">
-        <p className="text-sm font-semibold tracking-tight text-ink">Exterview</p>
+        <p className="text-sm font-semibold tracking-tight text-ink">We Hire</p>
         {subtitle && <p className="text-[11px] text-ink-muted">{subtitle}</p>}
       </div>
     </div>

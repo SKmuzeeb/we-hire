@@ -45,10 +45,10 @@ export async function startVerification(ctx: AppContext, principal: Principal, c
   try {
     await ctx.email.send({
       to: cand.email,
-      subject: `${code} is your Exterview verification code`,
+      subject: `${code} is your We Hire verification code`,
       text: `Hi ${cand.name},\n\nYour code to open the "${iv.title}" interview is: ${code}\n\nIt expires in 10 minutes. If you did not request it, ignore this email.`,
       html: `<p>Hi ${escapeHtml(cand.name)},</p><p>Your code to open the <strong>${escapeHtml(iv.title)}</strong> interview is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in 10 minutes. If you did not request it, ignore this email.</p>`,
-      messageId: `<otp.${p.interviewId}.${now.getTime()}@exterview.local>`,
+      messageId: `<otp.${p.interviewId}.${now.getTime()}@wehire.local>`,
     })
   } catch (err) {
     throw new AppError(502, 'email_failed', 'Could not send the verification email. Try again shortly.', { detail: redact(err instanceof Error ? err.message : String(err)).slice(0, 200) })

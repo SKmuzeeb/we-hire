@@ -36,12 +36,12 @@ export async function seedDatabase(db: Db) {
     [SEED.tenants.acme, 'Acme Talent (synthetic)'],
     [SEED.tenants.globex, 'Globex Hiring (synthetic)'],
     // The product operator's own tenant. It has no interviews; it only holds platform_admin users.
-    [SEED.tenants.platform, 'Exterview (product admin)'],
+    [SEED.tenants.platform, 'We Hire (product admin)'],
   ] as const) {
     inserted += await upsert(db, 'tenants', { tenantId }, { tenantId, name, status: 'active', createdAt: T0, updatedAt: T0 })
   }
   const users = [
-    [SEED.users.platformAdmin, SEED.tenants.platform, 'product-admin@exterview.example.test', 'Product Admin', 'platform_admin'],
+    [SEED.users.platformAdmin, SEED.tenants.platform, 'product-admin@wehire.example.test', 'Product Admin', 'platform_admin'],
     [SEED.users.acmeAdmin, SEED.tenants.acme, 'admin@acme.example.test', 'Acme Admin', 'admin'],
     [SEED.users.acmeRecruiter, SEED.tenants.acme, 'recruiter@acme.example.test', 'Acme Recruiter', 'recruiter'],
     [SEED.users.acmeReviewer, SEED.tenants.acme, 'reviewer@acme.example.test', 'Acme Reviewer One', 'reviewer'],

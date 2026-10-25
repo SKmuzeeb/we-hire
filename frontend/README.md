@@ -1,6 +1,6 @@
-# Exterview frontend
+# We Hire frontend
 
-The React app for Exterview. **All data comes from the backend API.** There is no demo or mock data in the app.
+The React app for We Hire. **All data comes from the backend API.** There is no demo or mock data in the app.
 
 - **Recruiter workspace:** Overview, Interviews, AI Interview Room (schedule an interview, then send the candidate link), Evaluation Reports (re-score / replay), Review Inbox (exactly-once decisions), Costs, Simulation Lab (runs the 30 scenarios against the real pipeline), Reliability Center, Settings.
 - **Candidate room:** `/interview/:id#token=…`.

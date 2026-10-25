@@ -92,7 +92,7 @@ describe('candidate interview room (server-backed)', () => {
     await user.type(screen.getByLabelText('6-digit code'), '123456')
     await user.click(screen.getByRole('button', { name: /verify and continue/i }))
     expect(await screen.findByRole('checkbox', { name: /i agree/i })).toBeInTheDocument()
-    expect(sessionStorage.getItem(`exterview.candidate.${ID}`)).toBe('verified-token')
+    expect(sessionStorage.getItem(`wehire.candidate.${ID}`)).toBe('verified-token')
   })
 
   it('avatar interviews use the 3D interviewer, falling back to the voice view without WebGL; voice interviews have no avatar', async () => {

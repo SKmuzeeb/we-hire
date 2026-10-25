@@ -2,7 +2,7 @@ import { collectionNames } from '../src/db/schema.ts'
 import { connectFromEnv } from './_connect.ts'
 
 /**
- * DESTRUCTIVE. Drops Exterview's collections in the configured database.
+ * DESTRUCTIVE. Drops We Hire's collections in the configured database.
  * Never run automatically. Requires --confirm=<database name>.
  */
 const dbName = process.env.MONGODB_DB_NAME ?? 'exterview'

@@ -6,6 +6,7 @@
   - `db:check` verifies the schema;
   - `db:seed` inserts synthetic tenants, users and job descriptions only, with `$setOnInsert`, so it is safe to re-run.
 - **Destructive reset:** only `db:reset:DANGEROUS -- --confirm=<db>`, run by hand.
+- **Why the database is still called `exterview_v2`:** the product was renamed to We Hire, but the database keeps its original name on purpose. Renaming it would point the app at a new, empty database. To move, copy the collections into a new database (e.g. `wehire`) and set `MONGODB_DB_NAME`.
 - **Why `exterview_v2`:** v2 uses a fresh database name so the redesign needed no destructive migration. The earlier `exterview` database on Atlas is untouched; delete it in Atlas whenever you like.
 
 ## Conventions

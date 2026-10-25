@@ -151,7 +151,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const key = parse(idempotencyKeyHeader, req.headers['idempotency-key'], 'Idempotency-Key header')
     const r = await decide(ctx, principal(req), req.correlationId, param(req, 'id'), key, parse(decisionBody, req.body))
     if (r.replayed) reply.header('Idempotent-Replayed', 'true')
-    if (r.httpStatus === 409) return reply.status(409).type('application/problem+json').send({ type: 'https://exterview.dev/problems/already_resolved', title: 'This Inbox item was already resolved', status: 409, ...r.body })
+    if (r.httpStatus === 409) return reply.status(409).type('application/problem+json').send({ type: 'https://wehire.dev/problems/already_resolved', title: 'This Inbox item was already resolved', status: 409, ...r.body })
     return reply.status(200).send(r.body)
   })
 
