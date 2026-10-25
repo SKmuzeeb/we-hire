@@ -1,76 +1,38 @@
-import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
-import {
-  ArrowUpRight,
-  CircleDollarSign,
-  ClipboardCheck,
-  FileClock,
-  ListChecks,
-  PauseCircle,
-  PlayCircle,
-  type LucideIcon,
-} from "lucide-react";
-import { PageHeader } from "@/components/layout/PageHeader";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/misc";
-import { CompletionChart } from "@/components/charts/CompletionChart";
-import { HumanDecisionStatement } from "@/components/feedback/Notices";
-import { QueryState } from "@/components/feedback/QueryState";
-import {
-  EventStatusBadge,
-  InterviewStatusBadge,
-} from "@/components/feedback/StatusBadge";
-import { EmptyState } from "@/components/feedback/EmptyState";
-import { useServices } from "@/app/providers/ServicesContext";
-import { useAsync } from "@/hooks/useAsync";
-import { formatRelative, formatUsd } from "@/utils/format";
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowUpRight, CircleDollarSign, ClipboardCheck, FileClock, ListChecks, PauseCircle, PlayCircle, type LucideIcon } from 'lucide-react'
+import { PageHeader } from '@/components/layout/PageHeader'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/misc'
+import { CompletionChart } from '@/components/charts/CompletionChart'
+import { HumanDecisionStatement } from '@/components/feedback/Notices'
+import { QueryState } from '@/components/feedback/QueryState'
+import { EventStatusBadge, InterviewStatusBadge } from '@/components/feedback/StatusBadge'
+import { EmptyState } from '@/components/feedback/EmptyState'
+import { useServices } from '@/app/providers/ServicesContext'
+import { useAsync } from '@/hooks/useAsync'
+import { formatRelative, formatUsd } from '@/utils/format'
 
-function Stat({
-  label,
-  value,
-  hint,
-  to,
-  icon: Icon,
-}: {
-  label: string;
-  value: ReactNode;
-  hint: string;
-  to: string;
-  icon: LucideIcon;
-}) {
+function Stat({ label, value, hint, to, icon: Icon }: { label: string; value: ReactNode; hint: string; to: string; icon: LucideIcon }) {
   return (
-    <Link
-      to={to}
-      className="group flex flex-col rounded-lg border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition-colors hover:border-primary/40"
-    >
+    <Link to={to} className="group flex flex-col rounded-lg border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition-colors hover:border-primary/40">
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-2 text-xs font-medium text-ink-secondary">
           <Icon aria-hidden className="size-4 text-ink-muted" />
           {label}
         </span>
-        <ArrowUpRight
-          aria-hidden
-          className="size-4 text-ink-muted opacity-0 transition-opacity group-hover:opacity-100"
-        />
+        <ArrowUpRight aria-hidden className="size-4 text-ink-muted opacity-0 transition-opacity group-hover:opacity-100" />
       </div>
-      <span className="mt-3 text-2xl font-semibold tracking-tight text-ink tabular-nums">
-        {value}
-      </span>
+      <span className="mt-3 text-2xl font-semibold tracking-tight text-ink tabular-nums">{value}</span>
       <span className="mt-1 text-xs text-ink-muted">{hint}</span>
     </Link>
-  );
+  )
 }
 
 export function OverviewPage() {
-  const { api } = useServices();
-  const dash = useAsync(() => api.dashboard(), [], { pollMs: 15_000 });
+  const { api } = useServices()
+  const dash = useAsync(() => api.dashboard(), [], { pollMs: 15_000 })
 
   return (
     <>
@@ -89,74 +51,24 @@ export function OverviewPage() {
       <QueryState state={dash} rows={6}>
         {(d) => (
           <>
-            <section
-              aria-label="Key metrics"
-              className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
-            >
-              <Stat
-                label="Total interviews"
-                value={d.total}
-                hint="All states"
-                to="/interviews"
-                icon={ListChecks}
-              />
-              <Stat
-                label="In progress"
-                value={(d.counts.in_progress ?? 0) + (d.counts.paused ?? 0)}
-                hint="Answering now or paused"
-                to="/interviews?status=in_progress"
-                icon={PlayCircle}
-              />
-              <Stat
-                label="Interrupted"
-                value={d.counts.interrupted ?? 0}
-                hint="Resumable — never restarted"
-                to="/interviews?status=interrupted"
-                icon={PauseCircle}
-              />
-              <Stat
-                label="Evaluations queued"
-                value={d.evaluationsQueued}
-                hint="Waiting for the worker"
-                to="/reliability"
-                icon={FileClock}
-              />
-              <Stat
-                label="Pending human decisions"
-                value={d.pendingInbox}
-                hint="Review Inbox"
-                to="/inbox"
-                icon={ClipboardCheck}
-              />
-              <Stat
-                label="Avg model cost / interview"
-                value={formatUsd(d.costs.avgCostPerInterviewUsd)}
-                hint={
-                  d.costs.estimated
-                    ? "Stub — projected at Groq prices"
-                    : "Groq usage"
-                }
-                to="/costs"
-                icon={CircleDollarSign}
-              />
+            <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+              <Stat label="Total interviews" value={d.total} hint="All states" to="/interviews" icon={ListChecks} />
+              <Stat label="In progress" value={(d.counts.in_progress ?? 0) + (d.counts.paused ?? 0)} hint="Answering now or paused" to="/interviews?status=in_progress" icon={PlayCircle} />
+              <Stat label="Interrupted" value={d.counts.interrupted ?? 0} hint="Resumable — never restarted" to="/interviews?status=interrupted" icon={PauseCircle} />
+              <Stat label="Evaluations queued" value={d.evaluationsQueued} hint="Waiting for the worker" to="/reliability" icon={FileClock} />
+              <Stat label="Pending human decisions" value={d.pendingInbox} hint="Review Inbox" to="/inbox" icon={ClipboardCheck} />
+              <Stat label="Avg model cost / interview" value={formatUsd(d.costs.avgCostPerInterviewUsd)} hint={d.costs.estimated ? 'Stub — projected at Groq prices' : 'Groq usage'} to="/costs" icon={CircleDollarSign} />
             </section>
 
             <Card className="mt-6">
               <CardHeader>
                 <div>
                   <CardTitle>Interview completion</CardTitle>
-                  <CardDescription>
-                    Completed vs interrupted per day, last 14 days
-                  </CardDescription>
+                  <CardDescription>Completed vs interrupted per day, last 14 days</CardDescription>
                 </div>
               </CardHeader>
               <CardContent>
-                <CompletionChart
-                  data={d.completionSeries.map((s) => ({
-                    ...s,
-                    day: s.day.slice(5),
-                  }))}
-                />
+                <CompletionChart data={d.completionSeries.map((s) => ({ ...s, day: s.day.slice(5) }))} />
               </CardContent>
             </Card>
 
@@ -170,33 +82,18 @@ export function OverviewPage() {
                 </CardHeader>
                 <CardContent className="px-0 pb-2">
                   {d.recentInterviews.length === 0 ? (
-                    <EmptyState
-                      icon={ListChecks}
-                      title="No interviews yet"
-                      description="Schedule one from the AI Interview Room, or run a scenario in the Simulation Lab."
-                    />
+                    <EmptyState icon={ListChecks} title="No interviews yet" description="Schedule one from the AI Interview Room, or run a scenario in the Simulation Lab." />
                   ) : (
                     <ul className="divide-y divide-border">
                       {d.recentInterviews.map((i) => (
                         <li key={i.interviewId}>
-                          <Link
-                            to={`/interviews/${i.interviewId}`}
-                            className="flex items-center gap-4 px-5 py-3 hover:bg-surface-muted/60"
-                          >
+                          <Link to={`/interviews/${i.interviewId}`} className="flex items-center gap-4 px-5 py-3 hover:bg-surface-muted/60">
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium text-ink">
-                                {i.title}
-                              </p>
-                              <p className="truncate font-mono text-xs text-ink-muted">
-                                {i.interviewId}
-                              </p>
+                              <p className="truncate text-sm font-medium text-ink">{i.title}</p>
+                              <p className="truncate font-mono text-xs text-ink-muted">{i.interviewId}</p>
                             </div>
                             <div className="hidden w-24 sm:block">
-                              <Progress
-                                value={i.answered}
-                                max={i.total}
-                                label={`${i.interviewId} progress`}
-                              />
+                              <Progress value={i.answered} max={i.total} label={`${i.interviewId} progress`} />
                               <p className="mt-1 text-[11px] text-ink-muted tabular-nums">
                                 {i.answered}/{i.total} answered
                               </p>
@@ -213,9 +110,7 @@ export function OverviewPage() {
                 <CardHeader>
                   <div>
                     <CardTitle>Recent events</CardTitle>
-                    <CardDescription>
-                      Stored first, applied in sequence order
-                    </CardDescription>
+                    <CardDescription>Stored first, applied in sequence order</CardDescription>
                   </div>
                   <Button asChild variant="link" size="sm">
                     <Link to="/reliability">Reliability Center</Link>
@@ -227,14 +122,9 @@ export function OverviewPage() {
                   ) : (
                     <ul className="divide-y divide-border">
                       {d.recentEvents.map((e) => (
-                        <li
-                          key={e.eventId}
-                          className="flex items-center gap-4 px-5 py-3"
-                        >
+                        <li key={e.eventId} className="flex items-center gap-4 px-5 py-3">
                           <div className="min-w-0 flex-1">
-                            <p className="truncate font-mono text-xs text-ink">
-                              {e.type}
-                            </p>
+                            <p className="truncate font-mono text-xs text-ink">{e.type}</p>
                             <p className="truncate text-xs text-ink-muted">
                               {e.interviewId} · {formatRelative(e.receivedAt)}
                             </p>
@@ -252,5 +142,5 @@ export function OverviewPage() {
       </QueryState>
       <HumanDecisionStatement className="mt-6" />
     </>
-  );
+  )
 }

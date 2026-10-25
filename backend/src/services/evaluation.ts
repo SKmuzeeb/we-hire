@@ -197,7 +197,8 @@ export function aggregate(verdicts: Pick<QuestionVerdict, 'competency' | 'weight
 /** Job handler: evaluate a finalised interview, write evaluations + report, and raise the report-review Inbox item. */
 export async function evaluateInterview(ctx: AppContext, tenantId: string, interviewId: string) {
   const iv = await ctx.cols.interviews.findOne({ tenantId, interviewId }, hide)
-  if (!iv || !iv.outcome) return { skipped: true }
+  // Finalised normally (outcome set) or closed by a human decision before it finished (finalisedAt only).
+  if (!iv || (!iv.outcome && !iv.finalisedAt)) return { skipped: true }
   const segments = await ctx.cols.segments.find({ tenantId, interviewId }, hide).toArray()
   const verdicts: QuestionVerdict[] = []
   for (const q of iv.questions) verdicts.push(await evaluateQuestion(ctx, iv, q, iv.progress.find((p) => p.questionId === q.questionId), segments, { record: true }))
@@ -261,7 +262,7 @@ export async function listReports(ctx: AppContext, p: Principal) {
 export async function rescoreInterview(ctx: AppContext, p: Principal, interviewId: string, opts: { bypassCache: boolean }) {
   requireUser(p, ['admin', 'reviewer'])
   const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, hide)
-  if (!iv || !iv.outcome) throw notFound('Finalised interview')
+  if (!iv || (!iv.outcome && !iv.finalisedAt)) throw notFound('Finalised interview')
   const stored = await ctx.cols.evaluations.find({ tenantId: p.tenantId, interviewId }, hide).toArray()
   const storedReport = await ctx.cols.reports.findOne({ tenantId: p.tenantId, interviewId }, hide)
   const segments = await ctx.cols.segments.find({ tenantId: p.tenantId, interviewId }, hide).toArray()

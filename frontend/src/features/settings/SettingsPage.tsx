@@ -1,29 +1,15 @@
-import type { ReactNode } from "react";
-import { KeyRound } from "lucide-react";
-import { PageHeader } from "@/components/layout/PageHeader";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Notice } from "@/components/feedback/Notices";
-import { useAuth } from "@/app/providers/AuthContext";
-import { useServices } from "@/app/providers/ServicesContext";
-import { useAsync } from "@/hooks/useAsync";
-import { env } from "@/config/env";
+import type { ReactNode } from 'react'
+import { KeyRound } from 'lucide-react'
+import { PageHeader } from '@/components/layout/PageHeader'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Notice } from '@/components/feedback/Notices'
+import { useAuth } from '@/app/providers/AuthContext'
+import { useServices } from '@/app/providers/ServicesContext'
+import { useAsync } from '@/hooks/useAsync'
+import { env } from '@/config/env'
 
-function Section({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description: string;
-  children: ReactNode;
-}) {
+function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
     <Card>
       <CardHeader>
@@ -34,7 +20,7 @@ function Section({
       </CardHeader>
       <CardContent className="space-y-3 text-sm">{children}</CardContent>
     </Card>
-  );
+  )
 }
 
 const Row = ({ k, v }: { k: string; v: ReactNode }) => (
@@ -42,145 +28,53 @@ const Row = ({ k, v }: { k: string; v: ReactNode }) => (
     <dt className="text-ink-muted">{k}</dt>
     <dd className="text-right text-ink">{v}</dd>
   </div>
-);
+)
 
 export function SettingsPage() {
-  const { api } = useServices();
-  const { me } = useAuth();
-  const db = useAsync(() => api.healthDb(), []);
-  const llm = useAsync(() => api.healthLlm(), []);
+  const { api } = useServices()
+  const { me } = useAuth()
+  const db = useAsync(() => api.healthDb(), [])
+  const llm = useAsync(() => api.healthLlm(), [])
   return (
     <>
-      <PageHeader
-        title="Settings"
-        description="Live backend configuration and workspace identity."
-        breadcrumbs={[{ label: "Overview", to: "/" }, { label: "Settings" }]}
-      />
+      <PageHeader title="Settings" description="Live backend configuration and workspace identity." breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Settings' }]} />
       <div className="grid gap-6 xl:grid-cols-2">
-        <Section
-          title="Database"
-          description="MongoDB (Atlas or local replica set), from /health/db"
-        >
+        <Section title="Database" description="MongoDB (Atlas or local replica set), from /health/db">
           <dl className="space-y-2">
-            <Row
-              k="Status"
-              v={
-                <Badge tone={db.data?.status === "ok" ? "success" : "danger"}>
-                  {db.data?.status ?? (db.error ? "unreachable" : "…")}
-                </Badge>
-              }
-            />
-            <Row
-              k="Database"
-              v={
-                <span className="font-mono text-xs">
-                  {db.data?.database ?? "—"}
-                </span>
-              }
-            />
-            <Row
-              k="Ping"
-              v={db.data?.pingMs != null ? `${db.data.pingMs} ms` : "—"}
-            />
-            <Row
-              k="Transactions"
-              v={
-                db.data?.transactionsSupported
-                  ? "supported (replica set)"
-                  : "not supported"
-              }
-            />
-            <Row
-              k="Schema"
-              v={
-                db.data &&
-                !db.data.missingCollections?.length &&
-                !db.data.missingIndexes?.length
-                  ? "complete"
-                  : "run npm run db:setup"
-              }
-            />
-            <Row
-              k="Outage breaker"
-              v={db.data?.outageOpen ? "OPEN" : "closed"}
-            />
+            <Row k="Status" v={<Badge tone={db.data?.status === 'ok' ? 'success' : 'danger'}>{db.data?.status ?? (db.error ? 'unreachable' : '…')}</Badge>} />
+            <Row k="Database" v={<span className="font-mono text-xs">{db.data?.database ?? '—'}</span>} />
+            <Row k="Ping" v={db.data?.pingMs != null ? `${db.data.pingMs} ms` : '—'} />
+            <Row k="Transactions" v={db.data?.transactionsSupported ? 'supported (replica set)' : 'not supported'} />
+            <Row k="Schema" v={db.data && !db.data.missingCollections?.length && !db.data.missingIndexes?.length ? 'complete' : 'run npm run db:setup'} />
+            <Row k="Outage breaker" v={db.data?.outageOpen ? 'OPEN' : 'closed'} />
           </dl>
         </Section>
-        <Section
-          title="AI provider"
-          description="Called only by the backend. Keys never reach the browser."
-        >
+        <Section title="AI provider" description="Called only by the backend. Keys never reach the browser.">
           <dl className="space-y-2">
-            <Row
-              k="Provider"
-              v={
-                <Badge
-                  tone={llm.data?.provider === "groq" ? "success" : "accent"}
-                >
-                  {llm.data?.provider === "groq"
-                    ? "Groq"
-                    : llm.data
-                      ? "Deterministic stub"
-                      : "…"}
-                </Badge>
-              }
-            />
-            <Row
-              k="Interviewer / plan model"
-              v={
-                <span className="font-mono text-xs">
-                  {llm.data?.chatModel ?? "—"}
-                </span>
-              }
-            />
-            <Row
-              k="Scoring model"
-              v={
-                <span className="font-mono text-xs">
-                  {llm.data?.evalModel ?? "—"}
-                </span>
-              }
-            />
-            <Row
-              k="Health"
-              v={
-                llm.data
-                  ? `${llm.data.ok ? "ok" : "unavailable"} — ${llm.data.detail}`
-                  : "—"
-              }
-            />
+            <Row k="Provider" v={<Badge tone={llm.data?.provider === 'groq' ? 'success' : 'accent'}>{llm.data?.provider === 'groq' ? 'Groq' : llm.data ? 'Deterministic stub' : '…'}</Badge>} />
+            <Row k="Interviewer / plan model" v={<span className="font-mono text-xs">{llm.data?.chatModel ?? '—'}</span>} />
+            <Row k="Scoring model" v={<span className="font-mono text-xs">{llm.data?.evalModel ?? '—'}</span>} />
+            <Row k="Health" v={llm.data ? `${llm.data.ok ? 'ok' : 'unavailable'} — ${llm.data.detail}` : '—'} />
           </dl>
           <Notice tone="info" icon={KeyRound} title="Switching providers">
-            Set <code className="font-mono">LLM_PROVIDER=groq</code> and{" "}
-            <code className="font-mono">GROQ_API_KEY</code> in{" "}
-            <code className="font-mono">backend/.env</code>, then restart the
-            backend.
+            Set <code className="font-mono">LLM_PROVIDER=groq</code> and <code className="font-mono">GROQ_API_KEY</code> in <code className="font-mono">backend/.env</code>, then restart the backend.
           </Notice>
         </Section>
         <Section title="Frontend" description="Non-secret build configuration">
           <dl className="space-y-2">
-            <Row
-              k="API base URL"
-              v={<span className="font-mono text-xs">{env.apiBaseUrl}</span>}
-            />
+            <Row k="API base URL" v={<span className="font-mono text-xs">{env.apiBaseUrl}</span>} />
             <Row k="Candidate speech input" v={env.speechInput} />
             <Row k="Silence prompt after" v={`${env.silenceSeconds}s`} />
           </dl>
         </Section>
-        <Section
-          title="Workspace"
-          description="Every API call is scoped to this tenant by your signed token."
-        >
+        <Section title="Workspace" description="Every API call is scoped to this tenant by your signed token.">
           <dl className="space-y-2">
             <Row k="Workspace" v={me?.tenantName} />
-            <Row
-              k="Tenant ID"
-              v={<span className="font-mono text-xs">{me?.tenantId}</span>}
-            />
+            <Row k="Tenant ID" v={<span className="font-mono text-xs">{me?.tenantId}</span>} />
             <Row k="Signed in as" v={`${me?.displayName} (${me?.role})`} />
           </dl>
         </Section>
       </div>
     </>
-  );
+  )
 }

@@ -433,6 +433,8 @@ export interface CandidateSession {
   finalised: boolean
   /** The deadline passed (expired, or never started in time): show "this link has expired". */
   linkExpired?: boolean
+  /** Interrupted more times than allowed: a person at the company must decide before the candidate can continue. */
+  awaitingReview?: boolean
 }
 
 export interface InterviewerTurn {

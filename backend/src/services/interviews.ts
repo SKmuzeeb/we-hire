@@ -4,6 +4,7 @@ import { issueDevToken, requireInterviewAccess, requireUser } from '../auth/devA
 import { isDuplicateKeyError, withTransaction } from '../db/collections.ts'
 import type { CandidateDoc, Channel, ConfiguredQuestion, InterviewDoc, InterviewStatus } from '../db/types.ts'
 import { newId, normalizeEmail } from '../domain/ids.ts'
+import { FINAL_STATUSES, POLICY } from '../domain/policies.ts'
 import { StubProvider } from '../llm/StubProvider.ts'
 import { PLAN_PROMPT_VERSION, planSchema, RUBRIC_VERSION, type PlanQuestion } from '../llm/types.ts'
 import { audit } from './audit.ts'
@@ -285,7 +286,10 @@ export async function candidateSession(ctx: AppContext, p: Principal, interviewI
     progress: iv.progress.map((x) => ({ questionId: x.questionId, status: x.status })),
     currentQuestionId: iv.currentQuestionId,
     drafts,
-    finalised: iv.outcome !== null,
+    // "decided" counts too: a reviewer may close an interview that never finished (no outcome).
+    finalised: iv.outcome !== null || FINAL_STATUSES.has(iv.status),
+    // Interrupted more times than allowed: the candidate cannot continue until a person at the company decides.
+    awaitingReview: iv.status === 'interrupted' && iv.continuationCount >= POLICY.continuationLimit + iv.continuationAllowance,
     // G2: the candidate page shows "this link has expired" (with the deadline) instead of a completion message.
     linkExpired: iv.status === 'expired' || (iv.status === 'scheduled' && ctx.now().getTime() >= iv.deadlineAt.getTime()),
   }

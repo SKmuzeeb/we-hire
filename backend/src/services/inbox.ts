@@ -72,11 +72,17 @@ export async function decide(ctx: AppContext, p: Principal, correlationId: strin
           await enqueueJobTx(ctx, session, { jobId: `resume:${itemId}`, tenantId: p.tenantId, kind: 'resume', interviewId: item.interviewId, runAt: now, payload: { itemId, decision: 'extend', reason: item.kind } })
         } else {
           const final = input.decision === 'advance' || input.decision === 'reject'
+          const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId: item.interviewId }, { projection: { _id: 0, outcome: 1, finalisedAt: 1, startedAt: 1 }, session })
+          // A final decision on an interview that never finished (e.g. continuation limit) closes it: not charged,
+          // and the answers already given are still evaluated so the decision has a report behind it.
+          const closesOpenInterview = final && iv !== null && iv.outcome === null && iv.finalisedAt === null
+          const close = closesOpenInterview ? { finalisedAt: now, billable: false, currentQuestionId: null, ...(iv.startedAt ? { evaluationStatus: 'queued' as const } : {}) } : {}
           await ctx.cols.interviews.updateOne(
             { tenantId: p.tenantId, interviewId: item.interviewId },
-            { $set: { decision: input.decision, decidedBy: p.userId, decidedAt: now, updatedAt: now, ...(final ? { status: 'decided' as const } : {}) }, $inc: { stateVersion: 1 } },
+            { $set: { decision: input.decision, decidedBy: p.userId, decidedAt: now, updatedAt: now, ...(final ? { status: 'decided' as const } : {}), ...close }, $inc: { stateVersion: 1 } },
             { session },
           )
+          if (closesOpenInterview && iv.startedAt) await enqueueJobTx(ctx, session, { jobId: `evaluate:${item.interviewId}`, tenantId: p.tenantId, kind: 'evaluate', interviewId: item.interviewId, runAt: now, payload: {} })
         }
         result = { httpStatus: 200, replayed: false, body: { itemId, interviewId: item.interviewId, kind: item.kind, decision: input.decision, resolvedBy: p.userId, resolvedAt: now.toISOString() } }
       } else {

@@ -126,6 +126,35 @@ describe('G5: a browser that silently disappears', () => {
   })
 })
 
+describe('G7: continuation limit reached in the live room', () => {
+  it('the candidate is told to wait for review; rejecting closes the interview and still evaluates the answers', async () => {
+    const { id, questions, cand } = await schedule()
+    const ev = events(id)
+    const q1 = questions[0]!.questionId
+    await send(cand, [ev('interview.started'), ev('question.asked', { questionId: q1 }), ev('answer.segment', { questionId: q1, transcript: 'I would cache reads in Redis and invalidate the key on every write.', final: true }), ev('answer.completed', { questionId: q1 })])
+    // Four device drops with three allowed continuations in between; the fourth return is refused.
+    for (let i = 0; i < 3; i++) await send(cand, [ev('connection.dropped', { reason: 'device_off' }), ev('interview.started')])
+    await send(cand, [ev('connection.dropped', { reason: 'device_off' }), ev('interview.started')])
+    await drainAll(t.ctx)
+    expect(await get(id)).toMatchObject({ status: 'interrupted', interruptionCount: 4 })
+    const session = (await t.app.inject({ method: 'GET', url: '/candidate/session', headers: cand })).json()
+    expect(session).toMatchObject({ awaitingReview: true, finalised: false })
+    expect((await t.app.inject({ method: 'POST', url: '/candidate/heartbeat', headers: cand })).json()).toEqual({ ok: true, live: false })
+
+    const item = (await t.ctx.cols.inbox.findOne({ interviewId: id, kind: 'continuation_limit' }))!
+    const r = await t.app.inject({ method: 'POST', url: `/inbox/${item.itemId}/decision`, headers: { ...t.auth(SEED.users.acmeAdmin), 'idempotency-key': `rej-${id}` }, payload: { decision: 'reject', reason: 'Too many interruptions to assess fairly.' } })
+    expect(r.statusCode, r.body).toBe(200)
+    await drainAll(t.ctx)
+    const iv = (await get(id))!
+    expect(iv).toMatchObject({ status: 'decided', decision: 'reject', billable: false, evaluationStatus: 'completed' })
+    expect(iv.finalisedAt).not.toBeNull()
+    expect(await t.ctx.cols.reports.countDocuments({ interviewId: id })).toBe(1)
+    expect(await t.ctx.cols.billingLedger.countDocuments({ interviewId: id })).toBe(0)
+    const after = (await t.app.inject({ method: 'GET', url: '/candidate/session', headers: cand })).json()
+    expect(after).toMatchObject({ status: 'decided', finalised: true })
+  })
+})
+
 describe('G6: unclear audio uses the recogniser confidence, weighted by length', () => {
   const seg = (transcript: string, asrConfidence: number | null, seq: number) => ({ segmentId: `s${seq}`, questionId: 'q', seq, transcript, asrConfidence, excludedReason: null, language: 'en' }) as unknown as AnswerSegmentDoc
   it('one mumbled phrase does not make a long clear answer unintelligible; a mostly unclear one is', () => {
