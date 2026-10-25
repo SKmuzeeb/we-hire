@@ -1,4 +1,4 @@
-/** Response contracts of the We Hire backend (see backend/src/db/types.ts). Dates arrive as ISO strings. */
+/** Response contracts of the Resilient Interview Swarm backend (see backend/src/db/types.ts). Dates arrive as ISO strings. */
 
 /** platform_admin = the product operator: sees aggregate usage and billing across companies, never a company's interviews. */
 export type Role = 'admin' | 'recruiter' | 'reviewer' | 'platform_admin'

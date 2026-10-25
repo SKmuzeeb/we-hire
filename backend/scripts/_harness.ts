@@ -27,7 +27,7 @@ export async function harnessDb(dbName: string): Promise<{ uri: string; dbName: 
   if (process.argv.includes('--use-env')) {
     const uri = process.env.MONGODB_URI
     if (!uri) throw new Error('MONGODB_URI is not set')
-    const name = `${process.env.MONGODB_DB_NAME ?? 'exterview_v2'}_${dbName}`
+    const name = `${process.env.MONGODB_DB_NAME ?? 'resilient_interview_swarm'}_${dbName}`
     return { uri, dbName: name, connect: () => connectDatabase(uri, name), stop: async () => {}, where: `MONGODB_URI (database ${name})` }
   }
   const rs = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } })

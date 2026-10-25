@@ -13,7 +13,7 @@ const schema = z.object({
   MONGODB_DB_NAME: z
     .string()
     .regex(/^[A-Za-z0-9_-]{1,38}$/, 'MONGODB_DB_NAME may contain letters, digits, _ and - only')
-    .default('exterview_v2'),
+    .default('resilient_interview_swarm'),
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   HOST: z.string().default('127.0.0.1'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),

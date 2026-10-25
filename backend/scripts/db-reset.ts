@@ -2,10 +2,10 @@ import { collectionNames } from '../src/db/schema.ts'
 import { connectFromEnv } from './_connect.ts'
 
 /**
- * DESTRUCTIVE. Drops We Hire's collections in the configured database.
+ * DESTRUCTIVE. Drops Resilient Interview Swarm's collections in the configured database.
  * Never run automatically. Requires --confirm=<database name>.
  */
-const dbName = process.env.MONGODB_DB_NAME ?? 'exterview'
+const dbName = process.env.MONGODB_DB_NAME ?? 'resilient_interview_swarm'
 const confirm = process.argv.find((a) => a.startsWith('--confirm='))?.slice('--confirm='.length)
 if (confirm !== dbName) {
   console.error(`Refusing to reset. This DELETES ALL DATA in database "${dbName}".\nRe-run with: npm run db:reset:DANGEROUS -- --confirm=${dbName}`)

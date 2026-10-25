@@ -77,7 +77,7 @@ export class ApiClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}${path}`, { method, headers, body })
     } catch {
-      throw new ApiError(0, `Cannot reach the We Hire backend at ${this.baseUrl}. Is it running?`)
+      throw new ApiError(0, `Cannot reach the Resilient Interview Swarm backend at ${this.baseUrl}. Is it running?`)
     }
     const text = await res.text()
     const data = text ? (JSON.parse(text) as unknown) : undefined

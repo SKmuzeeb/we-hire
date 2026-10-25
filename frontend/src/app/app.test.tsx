@@ -20,7 +20,7 @@ const base = {
   'GET /me': () => ME,
   'GET /inbox': () => [],
   'GET /dashboard': () => dashboard,
-  'GET /health/db': () => ({ status: 'ok', database: 'exterview_v2', pingMs: 12, transactionsSupported: true, missingCollections: [], missingIndexes: [] }),
+  'GET /health/db': () => ({ status: 'ok', database: 'resilient_interview_swarm', pingMs: 12, transactionsSupported: true, missingCollections: [], missingIndexes: [] }),
   'GET /health/llm': () => ({ provider: 'stub', ok: true, detail: 'stub' }),
 }
 
@@ -40,7 +40,7 @@ describe('recruiter workspace (live API, no demo data)', () => {
     renderRoute('/', testServices(be.fetchImpl), { signedIn: false })
     await user.click(await screen.findByRole('button', { name: /sign in/i }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
-    expect(sessionStorage.getItem('wehire.token')).toBe('new-token')
+    expect(sessionStorage.getItem('ris.token')).toBe('new-token')
   })
 
   it('renders the overview from /dashboard, including cost per interview', async () => {
@@ -90,7 +90,7 @@ describe('recruiter workspace (live API, no demo data)', () => {
       lastActivityAt: new Date().toISOString(),
     })
     const be = mockBackend({
-      'GET /me': () => ({ ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'We Hire (product admin)', displayName: 'Product Admin' }),
+      'GET /me': () => ({ ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'Resilient Interview Swarm (product admin)', displayName: 'Product Admin' }),
       'GET /platform/overview': () => ({
         currency: 'USD',
         unitPrice: 5,

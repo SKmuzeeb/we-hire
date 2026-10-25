@@ -1,9 +1,9 @@
 {
-  "name": "wehire-backend",
+  "name": "resilient-interview-swarm-backend",
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "We Hire Resilient Interview Swarm backend: event-sourced interview workflow on MongoDB, evaluation, Inbox, simulator.",
+  "description": "Resilient Interview Swarm Resilient Interview Swarm backend: event-sourced interview workflow on MongoDB, evaluation, Inbox, simulator.",
   "engines": {
     "node": ">=20.19"
   },

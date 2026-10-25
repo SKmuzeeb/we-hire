@@ -2,6 +2,7 @@ import type { AppContext, Principal } from '../app/context.ts'
 import { conflict, notFound } from '../app/errors.ts'
 import { requireUser } from '../auth/devAuth.ts'
 import type { EmailDoc, JobDoc } from '../db/types.ts'
+import { PRODUCT_NAME } from '../email/sender.ts'
 import { redact } from '../observability/redact.ts'
 import { audit } from './audit.ts'
 import { enqueueJobTx } from './effects.ts'
@@ -36,7 +37,7 @@ export async function queueInvite(ctx: AppContext, p: Principal, correlationId: 
     interviewId,
     kind: 'candidate_invite',
     to: candidate.email,
-    subject: `Your interview: ${iv.title}`,
+    subject: `Your interview: ${iv.title} — ${PRODUCT_NAME}`,
     status: candidate.doNotContact ? 'skipped' : 'queued',
     provider: null,
     providerMessageId: null,
@@ -87,6 +88,8 @@ export async function sendEmailJob(ctx: AppContext, job: JobDoc) {
     'A person at the company reviews every interview and makes the decision; the AI does not.',
     '',
     'This link is personal — please do not share it.',
+    '',
+    `— ${PRODUCT_NAME}, on behalf of ${company}`,
   ].join('\n')
   const html = `<p>Hi ${escapeHtml(name)},</p>
 <p>${escapeHtml(company)} has invited you to an AI-assisted screening interview for <strong>${escapeHtml(iv.title)}</strong>.</p>
@@ -94,10 +97,11 @@ export async function sendEmailJob(ctx: AppContext, job: JobDoc) {
 <p><a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 18px;background:#4f46e5;color:#fff;border-radius:6px;text-decoration:none">Start your interview</a></p>
 <p>Please complete it before ${escapeHtml(deadline)}. If you get disconnected, open the same link again — you will continue where you stopped.</p>
 <p>A person at the company reviews every interview and makes the decision; the AI does not.</p>
-<p style="color:#64748b;font-size:12px">This link is personal — please do not share it.</p>`
+<p style="color:#64748b;font-size:12px">This link is personal — please do not share it.</p>
+<p style="color:#64748b;font-size:12px">— ${PRODUCT_NAME}, on behalf of ${escapeHtml(company)}</p>`
 
   try {
-    const r = await ctx.email.send({ to: email.to, subject: email.subject, text, html, messageId: `<${emailId.replace(/:/g, '.')}@wehire.local>` })
+    const r = await ctx.email.send({ to: email.to, subject: email.subject, text, html, messageId: `<${emailId.replace(/:/g, '.')}@resilient-interview-swarm.local>` })
     await ctx.cols.emails.updateOne(
       { emailId },
       { $set: { status: ctx.email.provider === 'smtp' ? 'sent' : 'logged', provider: ctx.email.provider, providerMessageId: r.providerMessageId, error: null, sentAt: ctx.now() }, $inc: { attempts: 1 } },

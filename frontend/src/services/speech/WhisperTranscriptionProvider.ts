@@ -15,7 +15,7 @@ export type TranscribeFn = (audio: Blob, language: 'en' | 'hi' | 'te') => Promis
 export class WhisperTranscriptionProvider implements SpeechToTextProvider {
   readonly id = 'whisper' as const
   readonly label = 'Whisper (server)'
-  readonly privacyNote = 'Audio chunks are sent to the We Hire backend, which transcribes them with Groq Whisper.'
+  readonly privacyNote = 'Audio chunks are sent to the Resilient Interview Swarm backend, which transcribes them with Groq Whisper.'
   private recorder: MediaRecorder | null = null
   private timer: ReturnType<typeof setInterval> | null = null
   private levelTimer: ReturnType<typeof setInterval> | null = null

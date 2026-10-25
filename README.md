@@ -1,4 +1,4 @@
-# We Hire — AI Interview Platform
+# Resilient Interview Swarm — AI Interview Platform
 
 ## Video walkthrough
 
@@ -6,7 +6,7 @@
 
 ## What is this?
 
-We Hire runs first-round job interviews with an AI interviewer.
+Resilient Interview Swarm runs first-round job interviews with an AI interviewer.
 
 1. A company adds a job description.
 2. The AI makes 8–10 questions from it.
@@ -42,8 +42,8 @@ It is written in TypeScript. The backend uses Node.js, Fastify and MongoDB Atlas
 ### 2. Get the code
 
 ```bash
-git clone https://github.com/SKmuzeeb/we-hire.git
-cd we-hire
+git clone https://github.com/SKmuzeeb/resilient-interview-swarm.git
+cd resilient-interview-swarm
 ```
 
 ### 3. Create the settings file
@@ -110,7 +110,7 @@ Run these from the main folder.
 | `npm run sim:all` | Run all 28 test stories and write `reports/scenario-run.md` (**writes to your database**) |
 | `npm run load` | Load test: 1,000 interviews with the free scorer |
 | `npm run demo:crash` | Crash test: kills the worker 3 times and checks nothing was lost |
-| `npm --prefix backend run db:reset:DANGEROUS -- --confirm=exterview_v2` | **Deletes all data.** Run `npm run setup` after it |
+| `npm --prefix backend run db:reset:DANGEROUS -- --confirm=resilient_interview_swarm` | **Deletes all data.** Run `npm run setup` after it |
 
 ## How an interview works
 

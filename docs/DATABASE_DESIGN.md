@@ -1,12 +1,12 @@
-# Database design (MongoDB, database `exterview_v2`)
+# Database design (MongoDB, database `resilient_interview_swarm`)
 
 - **Where it is defined:** [`backend/src/db/schema.ts`](../backend/src/db/schema.ts). It lists every collection (table), the rules each document must follow, and every index.
 - **Commands** (run inside `backend/`, or use `npm run setup` from the main folder):
   - `npm run db:setup` — creates missing collections and indexes. **Never deletes anything.**
   - `npm run db:check` — checks that everything is in place.
   - `npm run db:seed` — adds the fake companies, demo users and 2 job descriptions. Safe to run again.
-  - `npm run db:reset:DANGEROUS -- --confirm=exterview_v2` — **deletes all data.** Only run it by hand.
-- **Why is it still called `exterview_v2`?** The product was renamed to We Hire, but renaming the database would point the app at a new empty one. To move, copy the collections to a new database and set `MONGODB_DB_NAME`.
+  - `npm run db:reset:DANGEROUS -- --confirm=resilient_interview_swarm` — **deletes all data.** Only run it by hand.
+- **Database name:** `resilient_interview_swarm` (set by `MONGODB_DB_NAME`). Older databases named `exterview`, `exterview_v2` and `wehire` may still exist on Atlas from earlier versions. The app does not use them, and you can delete them in Atlas.
 
 ## Simple rules we follow
 

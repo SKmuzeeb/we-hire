@@ -1,14 +1,13 @@
 import { cn } from '@/utils/cn'
 
-/** "wH" monogram for We Hire: a lowercase w and a capital H in rounded strokes on the brand square. */
+/** "RIS" monogram for Resilient Interview Swarm: white letters on the brand square. */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden className={cn('size-7', className)}>
       <rect width="32" height="32" rx="8" className="fill-primary" />
-      <g fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M4.8 13l2.6 8.5 2.7-6.3 2.7 6.3 2.6-8.5" />
-        <path d="M19.2 9v13.5M27 9v13.5M19.2 15.8H27" />
-      </g>
+      <text x="16" y="20.5" textAnchor="middle" fill="#fff" fontSize="11.5" fontWeight="700" letterSpacing="0.4" fontFamily="system-ui, -apple-system, 'Segoe UI', sans-serif">
+        RIS
+      </text>
     </svg>
   )
 }
@@ -18,7 +17,7 @@ export function Logo({ subtitle }: { subtitle?: string }) {
     <div className="flex items-center gap-2.5">
       <LogoMark />
       <div className="leading-tight">
-        <p className="text-sm font-semibold tracking-tight text-ink">We Hire</p>
+        <p className="text-sm font-semibold tracking-tight text-ink">Resilient Interview Swarm</p>
         {subtitle && <p className="text-[11px] text-ink-muted">{subtitle}</p>}
       </div>
     </div>

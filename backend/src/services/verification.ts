@@ -3,6 +3,7 @@ import type { AppContext, Principal } from '../app/context.ts'
 import { AppError, notFound } from '../app/errors.ts'
 import { issueDevToken, maskEmail } from '../auth/devAuth.ts'
 import { newId } from '../domain/ids.ts'
+import { PRODUCT_NAME } from '../email/sender.ts'
 import { redact } from '../observability/redact.ts'
 import { audit } from './audit.ts'
 import { candidateTokenTtl } from './interviews.ts'
@@ -45,10 +46,10 @@ export async function startVerification(ctx: AppContext, principal: Principal, c
   try {
     await ctx.email.send({
       to: cand.email,
-      subject: `${code} is your We Hire verification code`,
-      text: `Hi ${cand.name},\n\nYour code to open the "${iv.title}" interview is: ${code}\n\nIt expires in 10 minutes. If you did not request it, ignore this email.`,
-      html: `<p>Hi ${escapeHtml(cand.name)},</p><p>Your code to open the <strong>${escapeHtml(iv.title)}</strong> interview is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in 10 minutes. If you did not request it, ignore this email.</p>`,
-      messageId: `<otp.${p.interviewId}.${now.getTime()}@wehire.local>`,
+      subject: `${code} is your ${PRODUCT_NAME} verification code`,
+      text: `Hi ${cand.name},\n\nYour code to open the "${iv.title}" interview is: ${code}\n\nIt expires in 10 minutes. If you did not request it, ignore this email.\n\n— ${PRODUCT_NAME}`,
+      html: `<p>Hi ${escapeHtml(cand.name)},</p><p>Your code to open the <strong>${escapeHtml(iv.title)}</strong> interview is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in 10 minutes. If you did not request it, ignore this email.</p><p style="color:#64748b;font-size:12px">— ${PRODUCT_NAME}</p>`,
+      messageId: `<otp.${p.interviewId}.${now.getTime()}@resilient-interview-swarm.local>`,
     })
   } catch (err) {
     throw new AppError(502, 'email_failed', 'Could not send the verification email. Try again shortly.', { detail: redact(err instanceof Error ? err.message : String(err)).slice(0, 200) })
