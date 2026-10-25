@@ -5,7 +5,7 @@ import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
 import { cn } from '@/utils/cn'
 import { Logo } from './Logo'
-import { developerNav, footerNav, primaryNav, type NavItem } from './navigation'
+import { developerNav, footerNav, platformNav, primaryNav, type NavItem } from './navigation'
 
 function NavGroup({ items, label, pending, onNavigate }: { items: NavItem[]; label?: string; pending: number; onNavigate?: () => void }) {
   return (
@@ -40,19 +40,27 @@ function NavGroup({ items, label, pending, onNavigate }: { items: NavItem[]; lab
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { api } = useServices()
   const { me } = useAuth()
-  const pending = useAsync(() => api.inbox({ status: 'pending' }).then((x) => x.length), [], { pollMs: 30_000 })
+  const isPlatform = me?.role === 'platform_admin'
+  // The product admin has no company inbox; don't poll an endpoint that would refuse them.
+  const pending = useAsync(() => (isPlatform ? Promise.resolve(0) : api.inbox({ status: 'pending' }).then((x) => x.length)), [isPlatform], { pollMs: 30_000 })
   const count = pending.data ?? 0
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center border-b border-border px-4">
-        <Logo subtitle={me?.tenantName ?? 'Workspace'} />
+        <Logo subtitle={isPlatform ? 'Product admin' : (me?.tenantName ?? 'Workspace')} />
       </div>
       <nav aria-label="Main" className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
-        <NavGroup items={primaryNav} pending={count} onNavigate={onNavigate} />
-        <NavGroup items={developerNav} label="Developer" pending={count} onNavigate={onNavigate} />
-        <div className="mt-auto">
-          <NavGroup items={footerNav} pending={count} onNavigate={onNavigate} />
-        </div>
+        {isPlatform ? (
+          <NavGroup items={platformNav} label="Product admin" pending={0} onNavigate={onNavigate} />
+        ) : (
+          <>
+            <NavGroup items={primaryNav} pending={count} onNavigate={onNavigate} />
+            <NavGroup items={developerNav} label="Developer" pending={count} onNavigate={onNavigate} />
+            <div className="mt-auto">
+              <NavGroup items={footerNav} pending={count} onNavigate={onNavigate} />
+            </div>
+          </>
+        )}
       </nav>
       <div className="border-t border-border px-4 py-3 text-[11px] leading-snug text-ink-muted">Reliable AI interviews. Transparent evaluation. Human decisions.</div>
     </div>

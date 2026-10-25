@@ -98,11 +98,11 @@ export function Topbar() {
       </Dialog>
       <p className="truncate text-sm font-semibold text-ink">{titleForPath(pathname)}</p>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
-        <Badge className="hidden sm:inline-flex" title="Tenant isolation: every request is scoped to this workspace by your signed token">
+        <Badge className="hidden sm:inline-flex" title={me?.role === 'platform_admin' ? 'Product admin: aggregate views across companies only' : 'Tenant isolation: every request is scoped to this workspace by your signed token'}>
           <Building2 aria-hidden />
-          {me?.tenantName ?? me?.tenantId}
+          {me?.role === 'platform_admin' ? 'Product admin' : (me?.tenantName ?? me?.tenantId)}
         </Badge>
-        <Notifications />
+        {me?.role !== 'platform_admin' && <Notifications />}
         <ProfileMenu />
       </div>
     </header>

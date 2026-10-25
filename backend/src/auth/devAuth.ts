@@ -92,7 +92,7 @@ export function maskEmail(email: string) {
   return `${local.slice(0, keep)}${'•'.repeat(Math.max(2, local.length - keep * 2))}${local.length > 4 ? local.slice(-2) : ''}@${domain}`
 }
 
-type Role = 'admin' | 'recruiter' | 'reviewer'
+type Role = 'admin' | 'recruiter' | 'reviewer' | 'platform_admin'
 
 export function requireUser(p: Principal, roles: Role[]): asserts p is Extract<Principal, { kind: 'user' }> {
   if (p.kind !== 'user' || !roles.includes(p.role)) throw new AppError(403, 'forbidden', 'You do not have permission for this action')

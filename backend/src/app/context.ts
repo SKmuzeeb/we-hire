@@ -17,7 +17,7 @@ export interface AppContext {
 }
 
 export type Principal =
-  | { kind: 'user'; userId: string; tenantId: string; role: 'admin' | 'recruiter' | 'reviewer' }
+  | { kind: 'user'; userId: string; tenantId: string; role: 'admin' | 'recruiter' | 'reviewer' | 'platform_admin' }
   | { kind: 'candidate'; candidateId: string; tenantId: string; interviewId: string; /** Entered the code emailed to them. */ emailVerified?: boolean }
   | { kind: 'system'; actorId: string; tenantId: string }
 

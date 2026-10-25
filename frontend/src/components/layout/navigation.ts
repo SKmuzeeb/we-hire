@@ -1,4 +1,4 @@
-import { Activity, CircleDollarSign, FileBarChart2, FileText, FlaskConical, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Settings, type LucideIcon } from 'lucide-react'
+import { Activity, Building2, CircleDollarSign, FileBarChart2, FileText, FlaskConical, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Settings, type LucideIcon } from 'lucide-react'
 
 export interface NavItem {
   label: string
@@ -23,7 +23,10 @@ export const developerNav: NavItem[] = [
 
 export const footerNav: NavItem[] = [{ label: 'Settings', to: '/settings', icon: Settings }]
 
-const all = [...primaryNav, ...developerNav, ...footerNav]
+/** The product admin's menu: cross-company aggregates only. */
+export const platformNav: NavItem[] = [{ label: 'Companies', to: '/platform', icon: Building2 }]
+
+const all = [...primaryNav, ...developerNav, ...footerNav, ...platformNav]
 
 export function titleForPath(pathname: string): string {
   if (pathname === '/') return 'Overview'

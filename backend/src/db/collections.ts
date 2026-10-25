@@ -14,6 +14,7 @@ import type {
   JobDescriptionDoc,
   JobDoc,
   LlmCallDoc,
+  PaymentDoc,
   ReportDoc,
   SideEffectDoc,
   SystemStateDoc,
@@ -40,6 +41,7 @@ export interface Collections {
   contactAttempts: Collection<ContactAttemptDoc>
   emails: Collection<EmailDoc>
   verificationCodes: Collection<VerificationCodeDoc>
+  payments: Collection<PaymentDoc>
   llmCalls: Collection<LlmCallDoc>
   systemState: Collection<SystemStateDoc>
   auditLogs: Collection<AuditLogDoc>
@@ -64,6 +66,7 @@ export function getCollections(db: Db): Collections {
     contactAttempts: db.collection('contact_attempts'),
     emails: db.collection('emails'),
     verificationCodes: db.collection('verification_codes'),
+    payments: db.collection('payments'),
     llmCalls: db.collection('llm_calls'),
     systemState: db.collection('system_state'),
     auditLogs: db.collection('audit_logs'),

@@ -70,6 +70,13 @@ This repository is an AI screening-interview system, built in TypeScript on Node
    - The previous answer is loaded on the server and has injection attempts stripped before it reaches the model.
 5. **Evaluation:** when the interview ends, each question is scored **0–5** (by Groq when `LLM_PROVIDER=groq`). The report shows each skill as a score out of 5 and a percentage, plus an **overall percentage**. Non-answers are labelled, never scored as 0.
 
+### Product admin (platform operator)
+
+Sign in as **Product Admin** (`usr_platform_admin`) to see every company on the platform.
+- **Companies:** for each company, interviews by status (completed, interrupted, scheduled or live, withdrawn or expired), model cost, amount billed, amount paid, and outstanding balance, plus totals.
+- **A company's page:** its interview schedule, with status, progress, drops, model cost and charge for each interview. You can filter by status and record a payment received. Payments are idempotent on `Idempotency-Key`, so a double submit is stored once.
+- **Isolation still holds:** the product admin sees counts, statuses, cost and billing only. Candidate names, emails, answers and reports stay inside each company, and the product admin gets 403 on every company endpoint. Company users get 403 on `/platform/*`. Every product-admin view is written to the audit log (`tests/api/platform.test.ts`).
+
 ### Candidate invite emails
 
 Scheduling an interview emails the candidate their personal link. The **Email the interview link to the candidate** option is on by default, and **Send invite email** on the interview page resends it.

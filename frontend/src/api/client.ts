@@ -22,6 +22,9 @@ import type {
   EventRecord,
   Me,
   Paged,
+  Payment,
+  PlatformCompanyInterviews,
+  PlatformOverview,
   Report,
   ReportView,
   RescoreResult,
@@ -122,6 +125,18 @@ export class ApiClient {
     this.request<Record<string, unknown>>('POST', `/inbox/${encodeURIComponent(id)}/decision`, { body, headers: { 'Idempotency-Key': idempotencyKey } })
 
   costs = () => this.request<Costs>('GET', '/costs')
+
+  // ---- Product admin (cross-company, aggregate only)
+  platformOverview = () => this.request<PlatformOverview>('GET', '/platform/overview')
+  platformCompany = (tenantId: string, q: { status?: InterviewStatus; page?: number } = {}) => {
+    const p = new URLSearchParams()
+    if (q.status) p.set('status', q.status)
+    if (q.page) p.set('page', String(q.page))
+    return this.request<PlatformCompanyInterviews>('GET', `/platform/companies/${encodeURIComponent(tenantId)}/interviews?${p}`)
+  }
+  /** The Idempotency-Key must be stable across retries of the SAME payment, so a double submit is stored once. */
+  recordPayment = (tenantId: string, idempotencyKey: string, body: { amount: number; reference: string; receivedAt?: string }) =>
+    this.request<{ payment: Payment; replayed: boolean }>('POST', `/platform/companies/${encodeURIComponent(tenantId)}/payments`, { body, headers: { 'Idempotency-Key': idempotencyKey } })
   events = (q: { interviewId?: string; type?: string; status?: string; limit?: number } = {}) => {
     const p = new URLSearchParams()
     for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v))

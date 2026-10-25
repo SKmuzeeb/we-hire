@@ -16,6 +16,7 @@ import { checkInvariants } from '../services/invariants.ts'
 import { listInvites, queueInvite } from '../services/invites.ts'
 import { isOutageOpen } from '../services/outage.ts'
 import { ingestEvents } from '../services/pipeline.ts'
+import { platformCompanyInterviews, platformOverview, recordPayment } from '../services/platform.ts'
 import { confirmVerification, startVerification } from '../services/verification.ts'
 import { loadScenarios } from '../simulator/catalog.ts'
 import { runScenario } from '../simulator/runner.ts'
@@ -47,6 +48,22 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       ctx.cols.tenants.findOne({ tenantId: p.tenantId }, { projection: { _id: 0, name: 1 } }),
     ])
     return { ...p, displayName: user?.displayName, email: user?.email, tenantName: tenant?.name }
+  })
+
+  // ---- Product admin (cross-company, aggregate only)
+  app.get('/platform/overview', async (req) => platformOverview(ctx, principal(req), req.correlationId))
+  app.get('/platform/companies/:id/interviews', async (req) => {
+    const q = parse(
+      z.object({ status: z.enum(['scheduled', 'in_progress', 'paused', 'interrupted', 'completed', 'withdrawn', 'expired', 'platform_failed', 'decided']).optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) }).strict(),
+      req.query,
+    )
+    return platformCompanyInterviews(ctx, principal(req), req.correlationId, param(req, 'id'), q)
+  })
+  app.post('/platform/companies/:id/payments', async (req, reply) => {
+    const key = parse(idempotencyKeyHeader, req.headers['idempotency-key'], 'Idempotency-Key header')
+    const body = parse(z.object({ amount: z.number().positive().max(10_000_000), reference: z.string().trim().min(1).max(200), receivedAt: z.string().datetime().optional() }).strict(), req.body)
+    const r = await recordPayment(ctx, principal(req), req.correlationId, param(req, 'id'), key, body)
+    return reply.status(r.replayed ? 200 : 201).send(r)
   })
 
   // ---- Job descriptions

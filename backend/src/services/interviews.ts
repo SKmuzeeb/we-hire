@@ -235,7 +235,7 @@ export async function interviewDetail(ctx: AppContext, p: Principal, interviewId
   const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, hide)
   if (!iv) throw notFound('Interview')
   const f = { tenantId: p.tenantId, interviewId }
-  const [candidate, segments, events, charge, inbox, contacts, cost, report, emails] = await Promise.all([
+  const [candidate, segments, events, charge, inbox, contacts, cost, report, emails, ratings] = await Promise.all([
     ctx.cols.candidates.findOne({ tenantId: p.tenantId, candidateId: iv.candidateId }, { projection: { _id: 0, name: 1, email: 1, doNotContact: 1 } }),
     ctx.cols.segments.find(f, hide).sort({ seq: 1 }).toArray(),
     ctx.cols.events.find(f, { projection: { _id: 0, payload: 0, payloadHash: 0 } }).sort({ seq: 1, receivedAt: 1 }).limit(500).toArray(),
@@ -243,10 +243,18 @@ export async function interviewDetail(ctx: AppContext, p: Principal, interviewId
     ctx.cols.inbox.find(f, hide).toArray(),
     ctx.cols.contactAttempts.find(f, hide).sort({ attemptNo: 1 }).toArray(),
     interviewCost(ctx, p.tenantId, interviewId),
-    ctx.cols.reports.findOne(f, { projection: { _id: 0, band: 1, overall: 1, coverage: 1 } }),
+    ctx.cols.reports.findOne(f, { projection: { _id: 0, band: 1, overall: 1, coverage: 1, rubricVersion: 1, promptVersion: 1 } }),
     ctx.cols.emails.find(f, hide).sort({ createdAt: -1 }).toArray(),
+    // Per-question rating from the current report (one evaluation per question for the report's versions).
+    ctx.cols.evaluations.find(f, { projection: { _id: 0, questionId: 1, score: 1, maxScore: 1, label: 1, rubricVersion: 1, promptVersion: 1, createdAt: 1 } }).sort({ createdAt: -1 }).toArray(),
   ])
-  return { interview: iv, candidate, segments, events, charge, inbox, contacts, cost, report, emails, emailProvider: ctx.email.provider, remainingS: Math.max(0, iv.plannedDurationS - iv.timeUsedS) }
+  // Per-question rating from the evaluations behind the current report (newest per question).
+  const latest = new Map<string, { questionId: string; score: number | null; maxScore: number; label: string }>()
+  for (const r of ratings) {
+    if (report && (r.rubricVersion !== report.rubricVersion || r.promptVersion !== report.promptVersion)) continue
+    if (!latest.has(r.questionId)) latest.set(r.questionId, { questionId: r.questionId, score: r.score, maxScore: r.maxScore, label: r.label })
+  }
+  return { interview: iv, candidate, segments, events, charge, inbox, contacts, cost, report, emails, ratings: [...latest.values()], emailProvider: ctx.email.provider, remainingS: Math.max(0, iv.plannedDurationS - iv.timeUsedS) }
 }
 
 /** What the candidate's browser needs to resume: configured questions, progress and the last seq it sent. */

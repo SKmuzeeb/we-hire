@@ -103,15 +103,23 @@ export function InterviewDetailPage() {
                         const p = iv.progress.find((x) => x.questionId === q.questionId)!
                         const Icon = statusIcon[p.status]
                         const segs = d.segments.filter((s) => s.questionId === q.questionId)
+                        const rating = d.ratings?.find((r) => r.questionId === q.questionId)
                         return (
                           <li key={q.questionId} className="rounded-md border border-border p-3">
                             <div className="flex gap-3">
                               <Icon aria-label={p.status} className={`mt-0.5 size-4 shrink-0 ${p.status === 'answered' ? 'text-success' : 'text-ink-muted'}`} />
                               <div className="min-w-0 flex-1">
-                                <p className="text-sm text-ink">
-                                  <span className="mr-1 font-medium text-ink-muted">Q{q.ordinal}.</span>
-                                  {q.text}
-                                </p>
+                                <div className="flex items-start justify-between gap-3">
+                                  <p className="text-sm text-ink">
+                                    <span className="mr-1 font-medium text-ink-muted">Q{q.ordinal}.</span>
+                                    {q.text}
+                                  </p>
+                                  {rating && (
+                                    <span className="shrink-0 rounded-md border border-border bg-surface-muted px-2 py-0.5 text-sm font-semibold text-ink tabular-nums" title={rating.score === null ? `${rating.label.replace(/_/g, ' ')} — not scored, not wrong` : `Rating ${rating.score} of ${rating.maxScore}`}>
+                                      {rating.score === null ? <span className="text-xs font-medium text-ink-muted">Not scored</span> : `${rating.score}/${rating.maxScore}`}
+                                    </span>
+                                  )}
+                                </div>
                                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                                   <Badge tone="primary">{q.competency}</Badge>
                                   <Badge>{q.answerType}</Badge>

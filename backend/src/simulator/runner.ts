@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { AppContext, Principal } from '../app/context.ts'
 import { getCollections } from '../db/collections.ts'
 import type { Database } from '../db/client.ts'
-import type { InterviewDoc } from '../db/types.ts'
+import type { InterviewDoc, UserRole } from '../db/types.ts'
 import type { EventType } from '../domain/events.ts'
 import { DateTime } from 'luxon'
 import { decide, getInboxItem, listInbox } from '../services/inbox.ts'
@@ -73,7 +73,7 @@ async function resolveUsers(ctx: AppContext, tenantId: string) {
   const reviewers = [...by('reviewer'), ...(admin ? [admin] : [])]
   const other = await ctx.cols.users.findOne({ tenantId: { $ne: tenantId }, status: 'active', role: { $in: ['reviewer', 'admin'] } })
   if (!admin || reviewers.length < 2) throw new Error(`Tenant ${tenantId} needs an admin and at least one reviewer (run npm run db:seed)`)
-  const asPrincipal = (u: { userId: string; tenantId: string; role: 'admin' | 'recruiter' | 'reviewer' }): Principal => ({ kind: 'user', userId: u.userId, tenantId: u.tenantId, role: u.role })
+  const asPrincipal = (u: { userId: string; tenantId: string; role: UserRole }): Principal => ({ kind: 'user', userId: u.userId, tenantId: u.tenantId, role: u.role })
   const recruiter = by('recruiter')[0] ?? admin
   const alias: Record<string, Principal> = {
     admin: asPrincipal(admin),

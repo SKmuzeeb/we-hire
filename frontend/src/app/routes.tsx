@@ -6,6 +6,8 @@ import { InterviewsPage } from '@/features/interviews/InterviewsPage'
 import { InterviewDetailPage } from '@/features/interviews/InterviewDetailPage'
 import { InterviewRoomPage } from '@/features/interview-room/InterviewRoomPage'
 import { JobDescriptionsPage } from '@/features/job-descriptions/JobDescriptionsPage'
+import { PlatformCompanyPage } from '@/features/platform/PlatformCompanyPage'
+import { PlatformOverviewPage } from '@/features/platform/PlatformOverviewPage'
 import { CandidateInterviewRoute } from '@/features/candidate-interview/CandidateInterviewRoute'
 import { ReportsPage } from '@/features/evaluation/ReportsPage'
 import { ReportDetailPage } from '@/features/evaluation/ReportDetailPage'
@@ -21,6 +23,8 @@ export const routes: RouteObject[] = [
     element: <AppShell />,
     children: [
       { index: true, element: <OverviewPage /> },
+      { path: 'platform', element: <PlatformOverviewPage /> },
+      { path: 'platform/companies/:tenantId', element: <PlatformCompanyPage /> },
       { path: 'job-descriptions', element: <JobDescriptionsPage /> },
       { path: 'interviews', element: <InterviewsPage /> },
       { path: 'interviews/:interviewId', element: <InterviewDetailPage /> },

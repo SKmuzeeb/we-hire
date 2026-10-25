@@ -49,6 +49,7 @@ export const testConfig = {
 } satisfies AppConfig
 
 export const tenantOfUser: Record<string, string> = {
+  [SEED.users.platformAdmin]: SEED.tenants.platform,
   [SEED.users.acmeAdmin]: SEED.tenants.acme,
   [SEED.users.acmeRecruiter]: SEED.tenants.acme,
   [SEED.users.acmeReviewer]: SEED.tenants.acme,

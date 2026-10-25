@@ -12,8 +12,9 @@ import { normalizeEmail } from '../domain/ids.ts'
 const T0 = new Date('2026-10-01T09:00:00.000Z')
 
 export const SEED = {
-  tenants: { acme: 'tenant_acme', globex: 'tenant_globex' },
+  tenants: { acme: 'tenant_acme', globex: 'tenant_globex', platform: 'tenant_platform' },
   users: {
+    platformAdmin: 'usr_platform_admin',
     acmeAdmin: 'usr_acme_admin',
     acmeRecruiter: 'usr_acme_recruiter',
     acmeReviewer: 'usr_acme_reviewer',
@@ -34,10 +35,13 @@ export async function seedDatabase(db: Db) {
   for (const [tenantId, name] of [
     [SEED.tenants.acme, 'Acme Talent (synthetic)'],
     [SEED.tenants.globex, 'Globex Hiring (synthetic)'],
+    // The product operator's own tenant. It has no interviews; it only holds platform_admin users.
+    [SEED.tenants.platform, 'Exterview (product admin)'],
   ] as const) {
     inserted += await upsert(db, 'tenants', { tenantId }, { tenantId, name, status: 'active', createdAt: T0, updatedAt: T0 })
   }
   const users = [
+    [SEED.users.platformAdmin, SEED.tenants.platform, 'product-admin@exterview.example.test', 'Product Admin', 'platform_admin'],
     [SEED.users.acmeAdmin, SEED.tenants.acme, 'admin@acme.example.test', 'Acme Admin', 'admin'],
     [SEED.users.acmeRecruiter, SEED.tenants.acme, 'recruiter@acme.example.test', 'Acme Recruiter', 'recruiter'],
     [SEED.users.acmeReviewer, SEED.tenants.acme, 'reviewer@acme.example.test', 'Acme Reviewer One', 'reviewer'],

@@ -39,7 +39,7 @@ export const collections: CollectionDef[] = [
       userId: id,
       tenantId: id,
       emailNormalized: str,
-      role: { enum: ['admin', 'recruiter', 'reviewer'] },
+      role: { enum: ['admin', 'recruiter', 'reviewer', 'platform_admin'] },
       status: { enum: ['active', 'disabled'] },
     }),
     indexes: [
@@ -230,6 +230,20 @@ export const collections: CollectionDef[] = [
       // emailId = invite:<interviewId>:<n> — a retried request or job can never create a second copy.
       { name: 'uniq_emailId', key: { emailId: 1 }, options: unique },
       { name: 'tenant_interview_createdAt', key: { tenantId: 1, interviewId: 1, createdAt: -1 } },
+    ],
+  },
+  {
+    name: 'payments',
+    validator: schema(['paymentId', 'tenantId', 'amount', 'currency', 'reference', 'receivedAt', 'recordedBy', 'createdAt'], {
+      paymentId: str,
+      tenantId: id,
+      amount: { bsonType: ['double', 'int', 'long', 'decimal'], minimum: 0 },
+      currency: str,
+    }),
+    indexes: [
+      // paymentId = pay:<tenantId>:<Idempotency-Key> — a retried "record payment" is stored once.
+      { name: 'uniq_paymentId', key: { paymentId: 1 }, options: unique },
+      { name: 'tenant_receivedAt', key: { tenantId: 1, receivedAt: -1 } },
     ],
   },
   {

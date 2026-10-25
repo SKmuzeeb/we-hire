@@ -1,6 +1,65 @@
 /** Response contracts of the Exterview backend (see backend/src/db/types.ts). Dates arrive as ISO strings. */
 
-export type Role = 'admin' | 'recruiter' | 'reviewer'
+/** platform_admin = the product operator: sees aggregate usage and billing across companies, never a company's interviews. */
+export type Role = 'admin' | 'recruiter' | 'reviewer' | 'platform_admin'
+
+export interface PlatformCompany {
+  tenantId: string
+  name: string
+  status: 'active' | 'suspended'
+  interviews: Record<InterviewStatus, number> & { total: number; finished: number; open: number }
+  modelCostUsd: number
+  modelCalls: number
+  costEstimated: boolean
+  charges: number
+  billed: number
+  paid: number
+  outstanding: number
+  lastPaymentAt: string | null
+  lastActivityAt: string | null
+}
+
+export interface PlatformOverview {
+  currency: string
+  unitPrice: number
+  totals: { companies: number; interviews: number; finished: number; interrupted: number; modelCostUsd: number; billed: number; paid: number; outstanding: number }
+  companies: PlatformCompany[]
+}
+
+export interface Payment {
+  paymentId: string
+  tenantId: string
+  amount: number
+  currency: string
+  reference: string
+  receivedAt: string
+  recordedBy: string
+  createdAt: string
+}
+
+export interface PlatformCompanyInterviews {
+  company: { tenantId: string; name: string; status: string }
+  total: number
+  page: number
+  pageSize: number
+  items: {
+    interviewId: string
+    title: string
+    channel: Channel
+    status: InterviewStatus
+    outcome: string | null
+    answered: number
+    total: number
+    interruptionCount: number
+    modelCostUsd: number
+    charged: { amount: number; currency: string; at: string } | null
+    billable: boolean | null
+    createdAt: string
+    updatedAt: string
+    deadlineAt: string
+  }[]
+  payments: Payment[]
+}
 export type Channel = 'phone' | 'voice' | 'avatar'
 export type Language = 'en' | 'hi' | 'te'
 export type InterviewStatus = 'scheduled' | 'in_progress' | 'paused' | 'interrupted' | 'completed' | 'withdrawn' | 'expired' | 'platform_failed' | 'decided'
@@ -187,6 +246,8 @@ export interface InterviewDetail {
   contacts: { attemptNo: number; scheduledFor: string; localTime: string; outcome: string | null }[]
   cost: CostBreakdown
   report: { band: Band; overall: number | null; coverage: number } | null
+  /** One rating per evaluated question (score null = non-answer, not wrong). */
+  ratings?: { questionId: string; score: number | null; maxScore: number; label: string }[]
   emails: InviteEmail[]
   emailProvider: EmailProvider
   remainingS: number

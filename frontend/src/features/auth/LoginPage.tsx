@@ -33,7 +33,7 @@ export function LoginPage() {
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-ink">{u.displayName}</p>
                         <p className="text-xs text-ink-muted">
-                          <span className="capitalize">{u.role}</span> · {u.tenantName}
+                          <span className="capitalize">{u.role === 'platform_admin' ? 'Product admin' : u.role}</span> · {u.tenantName}
                         </p>
                       </div>
                       <Button

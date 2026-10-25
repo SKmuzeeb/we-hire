@@ -4,7 +4,13 @@
  * tenant data filters on it.
  */
 
-export type UserRole = 'admin' | 'recruiter' | 'reviewer'
+/**
+ * admin/recruiter/reviewer work inside ONE company (tenant). platform_admin is
+ * the product operator: it belongs to the platform tenant, can read aggregate
+ * usage, cost and billing across companies, and cannot open any company's
+ * interviews, answers or candidates.
+ */
+export type UserRole = 'admin' | 'recruiter' | 'reviewer' | 'platform_admin'
 export type Channel = 'phone' | 'voice' | 'avatar'
 export type Language = 'en' | 'hi' | 'te'
 
@@ -287,6 +293,18 @@ export interface BillingLedgerDoc {
   amount: number
   currency: string
   status: 'recorded'
+  createdAt: Date
+}
+
+/** A payment received from a company, recorded by the product admin (no payment gateway in this prototype). */
+export interface PaymentDoc {
+  paymentId: string
+  tenantId: string
+  amount: number
+  currency: string
+  reference: string
+  receivedAt: Date
+  recordedBy: string
   createdAt: Date
 }
 
