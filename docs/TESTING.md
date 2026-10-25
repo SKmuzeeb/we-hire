@@ -25,11 +25,12 @@ Full logs are in `reports/test-run-backend.txt` and `reports/test-run-frontend.t
 
 | File | Tests | What it covers |
 | --- | --- | --- |
-| `tests/scenarios/scenarios.test.ts` | 31 | One test per brief scenario (`scenario 01:` … `scenario 30:`), plus "has all 30 files" |
+| `tests/scenarios/scenarios.test.ts` | 29 | One test per brief scenario (`scenario 01:` … `scenario 30:`, without the retired phone scenarios 11 and 12), plus "has the 28 files" |
+| `tests/api/gaps.test.ts` | 8 | Walkthrough gaps G1–G6: never-started expiry and late start refused, Extend, phone rejected, gibberish detector and interviewer lines, heartbeat sweep, weighted ASR confidence |
 | `tests/acceptance/a01-crash-recovery.test.ts` | 1 | **A1:** worker process killed with SIGKILL 3 times mid-batch; all invariants 0 |
 | `tests/acceptance/a02-a09-acceptance.test.ts` | 10 | A2, A3, A4, A5, A6, A7 (×2), A8 (×2), A9 |
 | `tests/api/api.test.ts` | 17 | Repeatable setup and seed; dev sign-in; auth; health; full HTTP lifecycle from a candidate token; duplicate/conflict events; candidate scope; turn guard; validation ($-operators, 413, bad timezone…); costs; simulations; reliability |
-| `tests/unit/policies-reducer.test.ts` | 12 | Contact window across timezones; expiry; billing; pricing; pause vs interruption; N2; finalisation; withdrawal; late events; unconfigured questions; interviewer silence; no path to `decided` |
+| `tests/unit/policies-reducer.test.ts` | 12 | No start after the deadline; expiry; billing; pricing; pause vs interruption; N2; finalisation; withdrawal; late events; unconfigured questions; interviewer silence; no path to `decided` |
 | `tests/unit/evaluation.test.ts` | 20 | Non-answer rules (English, Hindi, Telugu); injection; deterministic, evidence-based stub; language parity; output validation; aggregation (exclusion, coverage, bands, weights) |
 | `tests/unit/config-and-connection.test.ts` | 7 | Configuration errors without leaking secrets; unreachable database; redaction |
 
@@ -44,7 +45,7 @@ Full logs are in `reports/test-run-backend.txt` and `reports/test-run-frontend.t
 
 | Report | Result |
 | --- | --- |
-| `reports/scenario-run.md` | **30/30 scenarios passed**, each with an expected-vs-actual assertion table |
+| `reports/scenario-run.md` | **28/28 scenarios passed**, each with an expected-vs-actual assertion table |
 | `reports/crash-demo.md` | 60 interviews, 2,010 events; worker killed with SIGKILL at 96, 165 and 202 applied events; **all invariants 0**; 60/60 completed, 60 charges, 480 segments |
 | `reports/load-run.md` | **1,000 interviews**, 33,000 events (details below) |
 

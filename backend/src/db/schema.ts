@@ -73,7 +73,8 @@ export const collections: CollectionDef[] = [
     validator: schema(['interviewId', 'tenantId', 'candidateId', 'channel', 'timezone', 'deadlineAt', 'status', 'questions', 'progress', 'lastAppliedSeq', 'stateVersion'], {
       interviewId: id,
       tenantId: id,
-      channel: { enum: ['phone', 'voice', 'avatar'] },
+      // 'phone' is legacy only (the channel was removed); kept so older documents stay valid on update.
+      channel: { enum: ['voice', 'avatar', 'phone'] },
       status: { enum: ['scheduled', 'in_progress', 'paused', 'interrupted', 'completed', 'withdrawn', 'expired', 'platform_failed', 'decided'] },
       // 8–10 configured questions per the brief (bounded embedded array).
       questions: { bsonType: 'array', minItems: 1, maxItems: 10 },
@@ -88,6 +89,8 @@ export const collections: CollectionDef[] = [
       { name: 'tenant_createdAt', key: { tenantId: 1, createdAt: -1 } },
       // Outage detection reads recent platform-caused interruptions across tenants.
       { name: 'cause_interruptedAt', key: { interruptionCause: 1, interruptedAt: -1 } },
+      // Presence sweep: live interviews whose last heartbeat is too old (browser silently gone).
+      { name: 'status_lastSeenAt', key: { status: 1, lastSeenAt: 1 } },
     ],
   },
   {
@@ -129,7 +132,7 @@ export const collections: CollectionDef[] = [
     validator: schema(['evaluationId', 'tenantId', 'interviewId', 'questionId', 'label', 'maxScore', 'evidence', 'cacheKey', 'rubricVersion', 'promptVersion', 'modelId', 'status'], {
       evaluationId: id,
       tenantId: id,
-      label: { enum: ['answered', 'partial', 'off_topic', 'dont_know', 'filler', 'silence', 'unintelligible', 'not_asked', 'needs_human_review'] },
+      label: { enum: ['answered', 'partial', 'off_topic', 'dont_know', 'filler', 'silence', 'unintelligible', 'no_real_answer', 'not_asked', 'needs_human_review'] },
       // 0–5 since scoring@3 (older reports hold 0–4 with maxScore 4).
       score: { bsonType: ['int', 'long', 'null'], minimum: 0, maximum: 5 },
       evidence: { bsonType: 'array', maxItems: 8 },
@@ -161,6 +164,7 @@ export const collections: CollectionDef[] = [
     validator: schema(['itemId', 'tenantId', 'interviewId', 'kind', 'deadlineAt', 'status', 'allowedDecisions'], {
       itemId: id,
       tenantId: id,
+      // 'contact_exhausted' is legacy only (phone channel removed).
       kind: { enum: ['report_review', 'withdrawal', 'expiry', 'continuation_limit', 'contact_exhausted'] },
       status: { enum: ['pending', 'resolved'] },
       decision: { enum: ['advance', 'reject', 'hold', 'extend', null] },
@@ -200,7 +204,8 @@ export const collections: CollectionDef[] = [
     validator: schema(['jobId', 'tenantId', 'kind', 'status', 'attempts', 'runAt'], {
       jobId: str,
       status: { enum: ['pending', 'processing', 'done', 'failed'] },
-      kind: { enum: ['send_email', 'apply_events', 'pause_timeout', 'expiry', 'contact_call', 'evaluate', 'inbox_reminder', 'resume', 'outage_check'] },
+      // 'contact_call' is legacy only (phone channel removed).
+      kind: { enum: ['send_email', 'apply_events', 'pause_timeout', 'expiry', 'evaluate', 'inbox_reminder', 'resume', 'outage_check', 'contact_call'] },
     }),
     indexes: [
       // Deterministic effect key: the same job can never be enqueued twice.
@@ -263,11 +268,6 @@ export const collections: CollectionDef[] = [
       // Codes are useless after 10 minutes; MongoDB deletes them a day later.
       { name: 'ttl_createdAt', key: { createdAt: 1 }, options: { expireAfterSeconds: 86_400 } },
     ],
-  },
-  {
-    name: 'contact_attempts',
-    validator: schema(['tenantId', 'interviewId', 'attemptNo', 'scheduledFor'], { attemptNo: { bsonType: ['int', 'long'], minimum: 1 } }),
-    indexes: [{ name: 'uniq_tenant_interview_attempt', key: { tenantId: 1, interviewId: 1, attemptNo: 1 }, options: unique }],
   },
   {
     name: 'llm_calls',

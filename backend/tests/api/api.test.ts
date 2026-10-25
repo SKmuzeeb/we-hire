@@ -156,9 +156,9 @@ describe('costs, reliability and simulation endpoints', () => {
     expect(c.estimated).toBe(true)
   })
 
-  it('lists the 30 scenarios and runs one in the caller’s tenant', async () => {
+  it('lists the 28 scenarios and runs one in the caller’s tenant', async () => {
     const list = (await t.app.inject({ method: 'GET', url: '/simulations', headers: t.auth(SEED.users.acmeAdmin) })).json()
-    expect(list).toHaveLength(30)
+    expect(list).toHaveLength(28)
     const run = (await t.app.inject({ method: 'POST', url: '/simulations/18/run', headers: t.auth(SEED.users.acmeAdmin) })).json()
     expect(run).toMatchObject({ number: 18, passed: true })
     expect((await t.app.inject({ method: 'POST', url: '/simulations/18/run', headers: t.auth(SEED.users.acmeReviewer) })).statusCode).toBe(403)

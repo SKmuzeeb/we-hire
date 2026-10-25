@@ -1,6 +1,6 @@
 import type { HumanDecision, InboxKind, InterviewDoc, InterruptionCause, JobKind, Outcome, SegmentExclusion } from '../db/types.ts'
 import { parsePayload, type EventType } from './events.ts'
-import { expiryAt, isBillable, isFinal, nextContactTime, POLICY } from './policies.ts'
+import { expiryAt, isBillable, isFinal, POLICY } from './policies.ts'
 
 /**
  * Pure interview state machine. Given the current interview document and ONE
@@ -36,7 +36,6 @@ export const DECISIONS_BY_KIND: Record<InboxKind, HumanDecision[]> = {
   withdrawal: ['advance', 'reject', 'hold'],
   expiry: ['extend', 'advance', 'reject'],
   continuation_limit: ['extend', 'advance', 'reject'],
-  contact_exhausted: ['extend', 'reject', 'hold'],
 }
 
 const configured = (iv: InterviewDoc, questionId: unknown) => typeof questionId === 'string' && iv.questions.some((q) => q.questionId === questionId)
@@ -65,16 +64,6 @@ export function interruptEffects(iv: InterviewDoc, t: Date): Effect[] {
   const effects: Effect[] = [
     { kind: 'job', jobKind: 'expiry', key: `expiry:${iv.interviewId}:${iv.interruptionCount}`, runAt: expiryAt(iv.deadlineAt, t), payload: { interruptionNo: iv.interruptionCount } },
   ]
-  if (iv.channel === 'phone') {
-    const attemptNo = iv.contactAttempts + 1
-    effects.push({
-      kind: 'job',
-      jobKind: 'contact_call',
-      key: `contact:${iv.interviewId}:${attemptNo}`,
-      runAt: nextContactTime(new Date(t.getTime() + POLICY.firstContactDelayMin * 60_000), iv.timezone).at,
-      payload: { attemptNo },
-    })
-  }
   if (iv.interruptionCause === 'platform' || iv.interruptionCause === 'vendor') effects.push({ kind: 'outage_signal' })
   return effects
 }
@@ -101,11 +90,22 @@ export function finalise(iv: InterviewDoc, t: Date, outcome: Outcome): Effect[] 
   iv.finalisedAt = t
   iv.billable = isBillable(outcome)
   iv.currentQuestionId = null
-  iv.evaluationStatus = 'queued'
-  const effects: Effect[] = [{ kind: 'job', jobKind: 'evaluate', key: `evaluate:${iv.interviewId}`, runAt: t, payload: {} }]
+  const neverStarted = iv.startedAt === null
+  const effects: Effect[] = []
+  // Nothing to score if the candidate never started (G1); otherwise score what was answered.
+  if (!neverStarted) {
+    iv.evaluationStatus = 'queued'
+    effects.push({ kind: 'job', jobKind: 'evaluate', key: `evaluate:${iv.interviewId}`, runAt: t, payload: {} })
+  }
   if (iv.billable) effects.push({ kind: 'charge' })
   if (outcome === 'withdrawn') effects.push({ kind: 'inbox', inboxKind: 'withdrawal', summary: 'Candidate asked to stop. All answers are kept. Decide the next step.', allowed: DECISIONS_BY_KIND.withdrawal })
-  if (outcome === 'expired') effects.push({ kind: 'inbox', inboxKind: 'expiry', summary: 'Interview expired while interrupted. Answers are kept. Extend, advance or reject.', allowed: DECISIONS_BY_KIND.expiry })
+  if (outcome === 'expired')
+    effects.push({
+      kind: 'inbox',
+      inboxKind: 'expiry',
+      summary: neverStarted ? 'The deadline passed before the candidate started. Extend to give them a new deadline, or decide.' : 'Interview expired while interrupted. Answers are kept. Extend, advance or reject.',
+      allowed: DECISIONS_BY_KIND.expiry,
+    })
   return effects
 }
 
@@ -144,6 +144,8 @@ export function reduce(current: InterviewDoc, ev: ReducerEvent, ctx: { outageOpe
   switch (ev.type) {
     case 'interview.started': {
       if (iv.status === 'scheduled') {
+        // G1: the link is only valid until the deadline; a late start is refused (the expiry timer then expires it).
+        if (t.getTime() >= iv.deadlineAt.getTime()) return res('rejected', `deadline passed (${iv.deadlineAt.toISOString()}): the interview can no longer be started`)
         if (ctx.outageOpen) return res('rejected', 'outage_circuit_open: new interviews are not started during an outage')
         iv.status = 'in_progress'
         iv.startedAt = t
@@ -272,23 +274,11 @@ export function reduce(current: InterviewDoc, ev: ReducerEvent, ctx: { outageOpe
       return res('applied', `ended early → interrupted (${cause})`, interrupt(iv, t, cause, `ended:${reason}`))
     }
 
-    case 'contact.attempt_result': {
-      const { attemptNo, outcome } = parsePayload<{ attemptNo: number; outcome: 'answered' | 'voicemail' | 'no_answer' }>(ev.type, ev.payload)
-      iv.contactAttempts = Math.max(iv.contactAttempts, attemptNo)
-      if (outcome === 'answered' || iv.status !== 'interrupted') return res('applied', `contact attempt ${attemptNo}: ${outcome}`)
-      // Scenario 12: voicemail/no answer — nothing is stored as an answer; retry inside the window.
-      if (attemptNo >= POLICY.maxContactAttempts) {
-        return res('applied', 'contact attempts exhausted', [
-          { kind: 'inbox', inboxKind: 'contact_exhausted', summary: `No answer after ${attemptNo} calls. Decide whether to keep trying.`, allowed: DECISIONS_BY_KIND.contact_exhausted },
-        ])
-      }
-      const next = nextContactTime(new Date(t.getTime() + POLICY.contactRetryDelayMin * 60_000), iv.timezone)
-      return res('applied', `retry scheduled for ${next.local}`, [
-        { kind: 'job', jobKind: 'contact_call', key: `contact:${iv.interviewId}:${attemptNo + 1}`, runAt: next.at, payload: { attemptNo: attemptNo + 1 } },
-      ])
-    }
-
     case 'candidate.do_not_contact':
-      return res('applied', 'do-not-contact recorded; all future calls are cancelled')
+      return res('applied', 'do-not-contact recorded; no further emails are sent')
+
+    default:
+      // e.g. phone-call results stored before the phone channel was removed: kept, never applied.
+      return res('rejected', `unsupported event type ${String(ev.type)}`)
   }
 }

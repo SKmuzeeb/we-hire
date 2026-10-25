@@ -11,7 +11,8 @@
  * interviews, answers or candidates.
  */
 export type UserRole = 'admin' | 'recruiter' | 'reviewer' | 'platform_admin'
-export type Channel = 'phone' | 'voice' | 'avatar'
+/** Interviews run in the browser: voice (+ optional camera) or with the 3D avatar. (The phone channel was removed.) */
+export type Channel = 'voice' | 'avatar'
 export type Language = 'en' | 'hi' | 'te'
 
 export interface TenantDoc {
@@ -123,7 +124,8 @@ export interface InterviewDoc {
   platformFaultCount: number
   unconfiguredQuestionCount: number
   outageAffected: boolean
-  contactAttempts: number
+  /** Last heartbeat from the candidate room; used to detect a browser that silently disappeared. */
+  lastSeenAt?: Date | null
   outcome: Outcome | null
   finalisedAt: Date | null
   billable: boolean | null
@@ -187,6 +189,8 @@ export type AnswerLabel =
   | 'filler'
   | 'silence'
   | 'unintelligible'
+  /** Random characters / no real words (e.g. "jkqqppllwxyz"): a non-answer, not scored. */
+  | 'no_real_answer'
   | 'not_asked'
   | 'needs_human_review'
 
@@ -247,7 +251,7 @@ export interface ReportDoc {
 
 // ---------------------------------------------------------------- inbox & decisions
 
-export type InboxKind = 'report_review' | 'withdrawal' | 'expiry' | 'continuation_limit' | 'contact_exhausted'
+export type InboxKind = 'report_review' | 'withdrawal' | 'expiry' | 'continuation_limit'
 
 export interface InboxItemDoc {
   itemId: string
@@ -343,7 +347,6 @@ export type JobKind =
   | 'apply_events'
   | 'pause_timeout'
   | 'expiry'
-  | 'contact_call'
   | 'evaluate'
   | 'inbox_reminder'
   | 'resume'
@@ -372,18 +375,8 @@ export interface SideEffectDoc {
   effectKey: string
   tenantId: string
   interviewId: string | null
-  kind: 'contact_call' | 'inbox_reminder' | 'resume' | 'notification'
+  kind: 'inbox_reminder' | 'resume' | 'notification'
   detail: Record<string, string | number | boolean | null>
-  createdAt: Date
-}
-
-export interface ContactAttemptDoc {
-  tenantId: string
-  interviewId: string
-  attemptNo: number
-  scheduledFor: Date
-  localTime: string
-  outcome: 'answered' | 'voicemail' | 'no_answer' | null
   createdAt: Date
 }
 

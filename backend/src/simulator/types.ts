@@ -33,7 +33,6 @@ export const stepSchema = z.discriminatedUnion('do', [
   z.object({ do: z.literal('silent'), at, i: iKey, seconds: z.number() }),
   z.object({ do: z.literal('stop'), at, i: iKey }),
   z.object({ do: z.literal('end'), at, i: iKey, reason: z.enum(['completed', 'candidate_hangup', 'platform']).default('completed') }),
-  z.object({ do: z.literal('contact_result'), at, i: iKey, attempt: z.number().int(), outcome: z.enum(['answered', 'voicemail', 'no_answer']), voicemailText: z.string().optional() }),
   z.object({ do: z.literal('do_not_contact'), at, i: iKey }),
   /** Run timers and jobs up to this virtual time. */
   z.object({ do: z.literal('advance'), at }),
@@ -46,7 +45,7 @@ export const stepSchema = z.discriminatedUnion('do', [
     do: z.literal('decide'),
     at,
     i: iKey,
-    kind: z.enum(['report_review', 'withdrawal', 'expiry', 'continuation_limit', 'contact_exhausted']),
+    kind: z.enum(['report_review', 'withdrawal', 'expiry', 'continuation_limit']),
     attempts: z.array(z.object({ reviewer: z.string(), key: z.string(), decision: z.enum(['advance', 'reject', 'hold', 'extend']) })),
     concurrent: z.boolean().default(false),
     restartBetween: z.boolean().default(false),
@@ -66,7 +65,7 @@ export const scenarioSchema = z.object({
   interviews: z.array(
     z.object({
       key: z.string(),
-      channel: z.enum(['phone', 'voice', 'avatar']).default('voice'),
+      channel: z.enum(['voice', 'avatar']).default('voice'),
       timezone: z.string().default('Asia/Kolkata'),
       questionSet: z.string().default('backend_core'),
       deadlineHours: z.number().default(72),

@@ -30,8 +30,6 @@ const CHECKS: Record<string, string | ((n: string) => string)> = {
   band: 'Fit band',
   overall: 'Overall score (%)',
   noNonAnswerScoredZero: 'No non-answer was scored as 0',
-  contactAttempts: 'Call attempts',
-  contactLocalHours: 'Calls placed at these local hours (09:00–20:00 only)',
   reminders: 'Reminders sent',
   duplicatesIgnored: 'Duplicate events ignored',
   lateIgnored: 'Late events stored but ignored',

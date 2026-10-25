@@ -1,7 +1,6 @@
-import { DateTime } from 'luxon'
 import { describe, expect, it } from 'vitest'
 import type { InterviewDoc } from '../../src/db/types.ts'
-import { expiryAt, isBillable, nextContactTime, POLICY, withinContactWindow } from '../../src/domain/policies.ts'
+import { expiryAt, isBillable, POLICY } from '../../src/domain/policies.ts'
 import { reduce } from '../../src/domain/reducer.ts'
 import { costUsd } from '../../src/llm/pricing.ts'
 
@@ -14,7 +13,7 @@ function iv(over: Partial<InterviewDoc> = {}): InterviewDoc {
     status: 'scheduled', questions, progress: questions.map((q) => ({ questionId: q.questionId, status: 'not_asked', attempts: 0, audioCompleted: false, followUps: 0, answeredAt: null })),
     currentQuestionId: null, questionPlanSource: { provider: 'x', modelId: 'x', promptVersion: 'x' }, rubricVersion: 'r', lastAppliedSeq: 0, stateVersion: 0, startedAt: null, lastActiveAt: null, timeUsedS: 0,
     droppedAt: null, dropReason: null, interruptedAt: null, interruptionCause: null, interruptionCount: 0, continuationCount: 0, continuationAllowance: 0, platformFaultCount: 0, unconfiguredQuestionCount: 0,
-    outageAffected: false, contactAttempts: 0, outcome: null, finalisedAt: null, billable: null, evaluationStatus: 'not_started', decision: null, decidedBy: null, decidedAt: null, createdBy: 'u', createdAt: T(0), updatedAt: T(0),
+    outageAffected: false, outcome: null, finalisedAt: null, billable: null, evaluationStatus: 'not_started', decision: null, decidedBy: null, decidedAt: null, createdBy: 'u', createdAt: T(0), updatedAt: T(0),
     ...over,
   }
 }
@@ -22,18 +21,12 @@ let seq = 0
 const ev = (type: string, at: number, payload: Record<string, unknown> = {}) => ({ type: type as never, seq: ++seq, occurredAt: T(at), payload })
 
 describe('policies', () => {
-  it('contact window: inside stays; late evening moves to 09:00 next day; early morning moves to 09:00 same day', () => {
-    const tz = 'Asia/Kolkata'
-    const inside = nextContactTime(new Date('2026-10-20T06:00:00Z'), tz) // 11:30 IST
-    expect(inside.moved).toBe(false)
-    const late = nextContactTime(new Date('2026-10-20T14:40:00Z'), tz) // 20:10 IST
-    expect(DateTime.fromJSDate(late.at, { zone: tz }).toFormat('yyyy-LL-dd HH:mm')).toBe('2026-10-21 09:00')
-    const early = nextContactTime(new Date('2026-10-20T00:30:00Z'), tz) // 06:00 IST
-    expect(DateTime.fromJSDate(early.at, { zone: tz }).toFormat('HH:mm')).toBe('09:00')
-    expect(withinContactWindow(late.at, tz)).toBe(true)
-    // A different timezone gives a different UTC time for the same local window.
-    const ny = nextContactTime(new Date('2026-10-21T01:00:00Z'), 'America/New_York') // 21:00 EDT
-    expect(DateTime.fromJSDate(ny.at, { zone: 'America/New_York' }).toFormat('HH:mm')).toBe('09:00')
+  it('an interview cannot be started after its deadline (G1)', () => {
+    const late = reduce(iv({ deadlineAt: T(100) }), ev('interview.started', 200))
+    expect(late.status).toBe('rejected')
+    expect(late.note).toMatch(/deadline/)
+    expect(late.iv.status).toBe('scheduled')
+    expect(reduce(iv({ deadlineAt: T(100) }), ev('interview.started', 50)).iv.status).toBe('in_progress')
   })
 
   it('expiry is the earlier of the deadline and interruption + 48 h', () => {

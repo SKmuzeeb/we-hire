@@ -4,7 +4,7 @@ import { requireUser } from '../auth/devAuth.ts'
 import { isDuplicateKeyError, withTransaction } from '../db/collections.ts'
 import type { DecisionAttemptDoc, HumanDecision, InboxItemDoc, InboxKind } from '../db/types.ts'
 import { newId, sha256 } from '../domain/ids.ts'
-import { expiryAt, nextContactTime, POLICY } from '../domain/policies.ts'
+import { expiryAt, POLICY } from '../domain/policies.ts'
 import { audit } from './audit.ts'
 import { enqueueJobTx, recordEffectTx } from './effects.ts'
 
@@ -132,18 +132,20 @@ export async function resumeWork(ctx: AppContext, tenantId: string, interviewId:
     if (!iv) return
     const set: Record<string, unknown> = { updatedAt: now }
     if (payload.reason === 'expiry') {
-      // Re-open an expired interview: it becomes resumable again with a fresh window. No charge was made for expiry.
-      Object.assign(set, { status: 'interrupted', outcome: null, finalisedAt: null, billable: null, deadlineAt: new Date(now.getTime() + POLICY.resumeWindowHours * 3_600_000), interruptedAt: now })
-      await enqueueJobTx(ctx, session, { jobId: `expiry:${interviewId}:extended:${payload.itemId}`, tenantId, kind: 'expiry', interviewId, runAt: expiryAt(new Date(now.getTime() + POLICY.resumeWindowHours * 3_600_000), now), payload: { interruptionNo: iv.interruptionCount } })
+      // Re-open an expired interview with a fresh window. No charge was made for expiry.
+      const deadlineAt = new Date(now.getTime() + POLICY.resumeWindowHours * 3_600_000)
+      if (!iv.startedAt) {
+        // Expired before it was ever started (G1): it is scheduled again, with a new deadline and its own expiry timer.
+        Object.assign(set, { status: 'scheduled', outcome: null, finalisedAt: null, billable: null, evaluationStatus: 'not_started', deadlineAt })
+        await enqueueJobTx(ctx, session, { jobId: `expiry:${interviewId}:not_started:extended:${payload.itemId}`, tenantId, kind: 'expiry', interviewId, runAt: deadlineAt, payload: { notStarted: true } })
+      } else {
+        Object.assign(set, { status: 'interrupted', outcome: null, finalisedAt: null, billable: null, deadlineAt, interruptedAt: now })
+        await enqueueJobTx(ctx, session, { jobId: `expiry:${interviewId}:extended:${payload.itemId}`, tenantId, kind: 'expiry', interviewId, runAt: expiryAt(deadlineAt, now), payload: { interruptionNo: iv.interruptionCount } })
+      }
     }
     if (payload.reason === 'continuation_limit') Object.assign(set, { continuationAllowance: iv.continuationAllowance + 1 })
-    if (payload.reason === 'contact_exhausted' || payload.reason === 'outage_recovered' || payload.reason === 'expiry') {
-      if (iv.channel === 'phone') {
-        const attemptNo = iv.contactAttempts + 1
-        await enqueueJobTx(ctx, session, { jobId: `contact:${interviewId}:${attemptNo}`, tenantId, kind: 'contact_call', interviewId, runAt: nextContactTime(now, iv.timezone).at, payload: { attemptNo } })
-      } else {
-        await recordEffectTx(ctx, session, { effectKey: `notify:${effectKey}`, tenantId, interviewId, kind: 'notification', detail: { message: 'invite_to_continue' } })
-      }
+    if (payload.reason === 'outage_recovered' || payload.reason === 'expiry') {
+      await recordEffectTx(ctx, session, { effectKey: `notify:${effectKey}`, tenantId, interviewId, kind: 'notification', detail: { message: 'invite_to_continue' } })
     }
     await ctx.cols.interviews.updateOne({ tenantId, interviewId }, { $set: set, $inc: { stateVersion: 1 } }, { session })
     await audit(ctx, { kind: 'system', actorId: 'system:resume', tenantId }, effectKey, { action: 'interview.resumed_by_decision', resourceType: 'interview', resourceId: interviewId, interviewId, metadata: { reason: payload.reason ?? null } }, session)

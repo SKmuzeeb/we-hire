@@ -84,11 +84,11 @@ export class StubProvider implements LLMProvider {
           : ctx.kind === 'acknowledge'
             ? 'Thank you. Your answer has been saved.'
             : 'Thank you. The interview is complete. A human reviewer will make the decision.'
-    const value = { ...(ctx.previous && ctx.kind === 'present_question' ? { reaction: ctx.previous.nonAnswer ? "No worries, let's continue with the next one." : 'Thanks for walking me through that.' } : {}), say, questionId: ctx.kind === 'present_question' ? ctx.question!.questionId : null }
+    const value = { ...(ctx.previous && ctx.kind === 'present_question' ? { reaction: ctx.previous.nonAnswer ? (ctx.previous.lead ?? "Let's move on to the next one.") : 'Thanks for walking me through that.' } : {}), say, questionId: ctx.kind === 'present_question' ? ctx.question!.questionId : null }
     return { value, modelId: this.modelId, usage: usageFor(turnPrompt(ctx), value), latencyMs: 0 }
   }
 
-  async transcribe(): Promise<LLMResult<{ text: string }>> {
+  async transcribe(): Promise<LLMResult<{ text: string; confidence: number | null }>> {
     throw new LLMError('unsupported', 'Server transcription needs LLM_PROVIDER=groq; the browser recogniser or typed answers are used instead.')
   }
 

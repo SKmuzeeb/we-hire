@@ -32,7 +32,8 @@ export function InterviewDetailPage() {
         const facts: [string, ReactNode][] = [
           ['Candidate', d.candidate ? `${d.candidate.name}` : iv.candidateId],
           ['Channel / timezone', `${channelLabel[iv.channel]} · ${iv.timezone}`],
-          ['Deadline', formatDateTime(iv.deadlineAt)],
+          // G2: the candidate's link only opens the interview until this time.
+          [iv.startedAt ? 'Deadline' : 'Link valid until', `${formatDateTime(iv.deadlineAt)}${!iv.outcome && new Date(iv.deadlineAt).getTime() < Date.now() ? ' (passed)' : ''}`],
           ['Time used / remaining', `${formatDuration(iv.timeUsedS)} / ${formatDuration(d.remainingS)}`],
           ['Interruptions / continuations', `${iv.interruptionCount} / ${iv.continuationCount}${iv.interruptionCause ? ` (last: ${iv.interruptionCause})` : ''}`],
           ['Question plan', `${iv.questionPlanSource.provider} · ${iv.questionPlanSource.modelId}`],
@@ -241,10 +242,10 @@ export function InterviewDetailPage() {
                     <InviteEmailList emails={d.emails ?? []} />
                   </CardContent>
                 </Card>
-                {(d.inbox.length > 0 || d.contacts.length > 0) && (
+                {d.inbox.length > 0 && (
                   <Card>
                     <CardHeader>
-                      <CardTitle>Human decisions and contact</CardTitle>
+                      <CardTitle>Human decisions</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-2 text-sm">
                       {d.inbox.map((i) => (
@@ -252,11 +253,6 @@ export function InterviewDetailPage() {
                           <span>{inboxKindLabel[i.kind]}</span>
                           <Badge tone={i.status === 'pending' ? 'warning' : 'success'}>{i.status === 'pending' ? 'pending' : (i.decision ?? 'resolved')}</Badge>
                         </Link>
-                      ))}
-                      {d.contacts.map((c) => (
-                        <p key={c.attemptNo} className="text-xs text-ink-secondary">
-                          Call {c.attemptNo}: {c.localTime} {c.outcome ? `→ ${c.outcome}` : ''}
-                        </p>
                       ))}
                     </CardContent>
                   </Card>

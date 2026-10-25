@@ -99,8 +99,7 @@ export function InterviewRoomPage() {
                     <Label htmlFor="c-channel">Channel</Label>
                     <Select id="c-channel" value={form.channel} onChange={(e) => set('channel', e.target.value)}>
                       <option value="voice">Voice (browser)</option>
-                      <option value="avatar">Avatar</option>
-                      <option value="phone">Phone</option>
+                      <option value="avatar">Avatar (3D interviewer)</option>
                     </Select>
                   </div>
                   <div className="space-y-1.5">

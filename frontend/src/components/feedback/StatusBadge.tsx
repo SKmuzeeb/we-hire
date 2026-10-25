@@ -54,6 +54,7 @@ const labelTone: Record<AnswerLabel, BadgeTone> = {
   filler: 'neutral',
   silence: 'neutral',
   unintelligible: 'neutral',
+  no_real_answer: 'neutral',
   not_asked: 'neutral',
   needs_human_review: 'warning',
 }

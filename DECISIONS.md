@@ -57,14 +57,24 @@ See ARCHITECTURE.md for the diagram. The states are `scheduled`, `in_progress`, 
 - **Unheard question** (dropped while its audio was playing): re-asked. It is never treated as a non-answer (scenario 4).
 - **Remaining time:** planned duration minus time actually spent `in_progress`. Time used is added up between activity and the drop; paused and interrupted time isn't counted. This is advisory: going over the suggestion carries no penalty.
 
-## Contacting again (phone)
+## Channels: voice and avatar only (phone removed)
 
-- **Window:** calls happen only between 09:00 and 20:00 in the candidate's IANA timezone (luxon). A time outside the window moves to the next 09:00 (scenario 11).
-- **Timing:** first call 15 min after the interruption; retries 2 h after a voicemail or no-answer.
-- **Limit:** 3 attempts maximum, then a `contact_exhausted` Inbox item.
-- **Voicemail:** never stored as an answer. A recording that arrives is kept (N1) but excluded as `not_in_session` (scenario 12).
-- **Do not contact:** `candidate.do_not_contact` sets the candidate's do-not-contact flag, and every later call is skipped (recorded as such).
-- **Outage:** no calls are made while the outage breaker is open.
+- **Decision:** the phone channel and its call-retry machinery are removed, so interviews run in the browser by voice or with the 3D avatar. Brief scenarios 11 and 12 (late-night retry, voicemail) are retired. The candidate returns by reopening their link, and the invite and reminder emails are the only outreach.
+- **Legacy data:** the database validators still accept `phone`, `contact_call` and `contact_exhausted`, so existing documents stay valid. No data was deleted.
+- **Do not contact:** `candidate.do_not_contact` still sets the flag, and no further emails are sent.
+
+## Presence (a candidate who silently disappears)
+
+- The candidate room sends a heartbeat every 15 s. The worker interrupts an `in_progress` or `paused` interview that has been silent for **120 s** (cause `browser_gone`). The interruption is dated last-seen + 30 s, and the normal expiry, Inbox and continuation rules then apply.
+- The timeout is 120 s, not 30 s, because browsers throttle timers in background tabs and a shorter timeout would interrupt candidates who are still there. A short drop that the browser reports itself is still handled as a pause.
+
+## Never-started interviews
+
+- An expiry job is queued at the deadline when the interview is created. If the candidate never starts, the interview is **expired, not evaluated and not charged**, and an Inbox item lets a person extend it. Extending resets it to `scheduled` with a new 48 h deadline. A start at or after the deadline is rejected.
+
+## Gibberish answers
+
+- An answer with no real words (keyboard mash) is labelled `no_real_answer`: a non-answer that is **not scored**, not a 0. Acronyms, words with digits and short technical answers are never flagged. The interviewer never quotes such an answer back; it just moves on.
 
 ## Expiry
 
@@ -158,7 +168,7 @@ Prompt injection isn't a label: it's an **integrity flag** on top of whatever la
 
 ## What I cut
 
-- **Real telephony, avatar and real-time voice-to-voice.** Phone calls are recorded as side effects, and their results arrive as vendor events.
+- **Telephony and real-time voice-to-voice.** The phone channel was removed. The avatar is a free in-browser 3D model (TalkingHead) and not a streamed video avatar.
 - **A real identity provider.** Signed dev tokens are used instead (see docs/SECURITY.md).
 - **Audio storage and video analysis.**
 - **Sending fullscreen/tab-blur signals to the server.** The room shows banners only.

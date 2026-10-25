@@ -48,8 +48,12 @@ export class BrowserSpeechRecognitionProvider implements SpeechToTextProvider {
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const result = e.results[i]!
         const text = result[0]?.transcript ?? ''
-        if (result.isFinal) opts.onFinal(text.trim())
-        else interim += text
+        if (result.isFinal) {
+          // G6: pass the recogniser's confidence so mumbled speech is labelled "unintelligible", not scored as wrong.
+          // A confidence of 0 means "no estimate" in Chrome, so it is sent as unknown.
+          const c = result[0]?.confidence
+          opts.onFinal(text.trim(), typeof c === 'number' && c > 0 ? c : null)
+        } else interim += text
       }
       opts.onInterim(interim.trim())
       opts.onActivity()

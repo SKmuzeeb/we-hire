@@ -4,7 +4,6 @@ import type {
   AuditLogDoc,
   BillingLedgerDoc,
   CandidateDoc,
-  ContactAttemptDoc,
   DecisionAttemptDoc,
   EmailDoc,
   EvaluationDoc,
@@ -38,7 +37,6 @@ export interface Collections {
   billingLedger: Collection<BillingLedgerDoc>
   jobs: Collection<JobDoc>
   sideEffects: Collection<SideEffectDoc>
-  contactAttempts: Collection<ContactAttemptDoc>
   emails: Collection<EmailDoc>
   verificationCodes: Collection<VerificationCodeDoc>
   payments: Collection<PaymentDoc>
@@ -63,7 +61,6 @@ export function getCollections(db: Db): Collections {
     billingLedger: db.collection('billing_ledger'),
     jobs: db.collection('jobs'),
     sideEffects: db.collection('side_effects'),
-    contactAttempts: db.collection('contact_attempts'),
     emails: db.collection('emails'),
     verificationCodes: db.collection('verification_codes'),
     payments: db.collection('payments'),

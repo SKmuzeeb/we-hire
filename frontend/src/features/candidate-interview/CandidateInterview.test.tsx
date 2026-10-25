@@ -95,6 +95,23 @@ describe('candidate interview room (server-backed)', () => {
     expect(sessionStorage.getItem(`wehire.candidate.${ID}`)).toBe('verified-token')
   })
 
+  it('an expired link says so (with the deadline) instead of asking for a code or claiming the interview is complete', async () => {
+    const deadlineAt = '2026-01-10T12:00:00.000Z'
+    const unverified = mockBackend({
+      'GET /candidate/session': () => ({ status: 403, body: { title: 'Verify your email', code: 'verification_required', maskedEmail: 'sk••66@gmail.com', linkExpired: true, deadlineAt } }),
+    })
+    const { unmount } = renderRoute(path, testServices(unverified.fetchImpl), { signedIn: false })
+    expect(await screen.findByRole('heading', { name: 'This interview link has expired' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Verify your email' })).not.toBeInTheDocument()
+    expect(screen.getByText(/contact the company/i)).toBeInTheDocument()
+    unmount()
+
+    const verified = backend({ session: { status: 'expired', finalised: true, linkExpired: true, deadlineAt } })
+    renderRoute(path, testServices(verified.fetchImpl), { signedIn: false })
+    expect(await screen.findByRole('heading', { name: 'This interview link has expired' })).toBeInTheDocument()
+    expect(screen.queryByText('Interview complete')).not.toBeInTheDocument()
+  })
+
   it('avatar interviews use the 3D interviewer, falling back to the voice view without WebGL; voice interviews have no avatar', async () => {
     const user = userEvent.setup()
     const be = backend({ session: { channel: 'avatar' } })

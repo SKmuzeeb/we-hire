@@ -8,7 +8,7 @@ flowchart LR
     CR[Candidate room<br/>React, camera, voice/text]
     RW[Recruiter workspace<br/>React]
     SIM[Simulator<br/>30 scenario files]
-    VEN[Vendor webhooks<br/>phone / voice / avatar]
+    VEN[Vendor webhooks<br/>voice / avatar]
   end
   subgraph API["Backend API (Fastify)"]
     ING[POST /events<br/>store-first ingest]

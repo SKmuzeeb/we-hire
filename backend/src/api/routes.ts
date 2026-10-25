@@ -18,6 +18,7 @@ import { listInvites, queueInvite } from '../services/invites.ts'
 import { isOutageOpen } from '../services/outage.ts'
 import { ingestEvents } from '../services/pipeline.ts'
 import { platformCompanyInterviews, platformOverview, recordPayment } from '../services/platform.ts'
+import { heartbeat } from '../services/presence.ts'
 import { confirmVerification, startVerification } from '../services/verification.ts'
 import { loadScenarios } from '../simulator/catalog.ts'
 import { runScenario } from '../simulator/runner.ts'
@@ -120,6 +121,8 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/candidate/verify/confirm', async (req) =>
     confirmVerification(ctx, candidateOnly(principal(req)), req.correlationId, parse(z.object({ code: z.string().regex(/^\d{6}$/, 'must be the 6-digit code') }).strict(), req.body).code),
   )
+  // G5: "I'm still here" from the open interview room, every ~15 s.
+  app.post('/candidate/heartbeat', async (req) => heartbeat(ctx, candidateOnly(principal(req))))
   app.get('/candidate/session', async (req) => {
     const p = candidateOnly(principal(req))
     return candidateSession(ctx, p, p.interviewId)
@@ -145,7 +148,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   // ---- Inbox (human decisions)
   app.get('/inbox', async (req) => {
-    const q = parse(z.object({ status: z.enum(['pending', 'resolved']).optional(), kind: z.enum(['report_review', 'withdrawal', 'expiry', 'continuation_limit', 'contact_exhausted']).optional() }).strict(), req.query, 'query')
+    const q = parse(z.object({ status: z.enum(['pending', 'resolved']).optional(), kind: z.enum(['report_review', 'withdrawal', 'expiry', 'continuation_limit']).optional() }).strict(), req.query, 'query')
     return listInbox(ctx, principal(req), q)
   })
   app.get('/inbox/:id', async (req) => getInboxItem(ctx, principal(req), param(req, 'id')))

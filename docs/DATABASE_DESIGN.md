@@ -32,7 +32,7 @@
 | `billing_ledger` | Charges | **`(tenantId, interviewId, entryType)`** and `(tenantId, idempotencyKey)`, one charge per interview |
 | `jobs` | Transactional outbox: apply, pause timeout, expiry, contact, evaluate, reminder, resume, outage check; leases and back-off | **`jobId`**, a deterministic effect key |
 | `side_effects` | External actions done once: calls, reminders, resumes, notifications | **`effectKey`** |
-| `contact_attempts` | Phone attempts and their local time | `(tenantId, interviewId, attemptNo)` |
+| `contact_attempts` | *Retired with the phone channel.* No longer written; existing documents are left untouched | `(tenantId, interviewId, attemptNo)` |
 | `llm_calls` | Cost ledger: purpose, model, tokens, audio seconds, USD, estimated flag | `callId` |
 | `system_state` | Outage circuit breaker | `key` |
 | `audit_logs` | Who did what (IDs and statuses only, no answer text) | `(tenantId, auditLogId)` |

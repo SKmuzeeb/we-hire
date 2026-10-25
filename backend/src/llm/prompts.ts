@@ -60,7 +60,7 @@ export function turnPrompt(ctx: TurnContext): ChatMessage[] {
   const bridge = !prev
     ? ''
     : prev.nonAnswer
-      ? 'The candidate could not answer the previous question. Put ONE short reassuring sentence in "reaction", such as "No worries, let\'s continue with the next one." '
+      ? `Do not comment on the previous answer. Put exactly this in "reaction": "${prev.lead ?? "Let's move on to the next one."}" `
       : `Put in "reaction" ONE short, neutral sentence that refers to something specific the candidate said in <previous_answer> (to the question """${prev.questionText}"""). Never praise or judge it (no "great", "good", "correct", "interesting"). In "say", where it fits naturally, link the question to what they said. `
   const task =
     ctx.kind === 'greeting'

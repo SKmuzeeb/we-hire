@@ -19,7 +19,7 @@ export async function enqueueJobTx(ctx: AppContext, session: ClientSession | und
   return r.upsertedCount === 1
 }
 
-export async function recordEffectTx(ctx: AppContext, session: ClientSession | undefined, effect: { effectKey: string; tenantId: string; interviewId: string | null; kind: 'contact_call' | 'inbox_reminder' | 'resume' | 'notification'; detail: Record<string, string | number | boolean | null> }) {
+export async function recordEffectTx(ctx: AppContext, session: ClientSession | undefined, effect: { effectKey: string; tenantId: string; interviewId: string | null; kind: 'inbox_reminder' | 'resume' | 'notification'; detail: Record<string, string | number | boolean | null> }) {
   const r = await ctx.cols.sideEffects.updateOne({ effectKey: effect.effectKey }, { $setOnInsert: { ...effect, createdAt: ctx.now() } }, { upsert: true, session })
   return r.upsertedCount === 1
 }

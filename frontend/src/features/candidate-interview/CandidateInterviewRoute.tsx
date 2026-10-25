@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, Hand, PauseCircle, RotateCcw } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, Hand, PauseCircle, RotateCcw } from 'lucide-react'
 import { useServices } from '@/app/providers/ServicesContext'
 import { Button } from '@/components/ui/button'
 import { ApiError } from '@/api/client'
 import type { CandidateSession, Language } from '@/api/types'
+import { formatDateTime } from '@/utils/format'
 import { enterFullscreen, exitFullscreen } from './media/fullscreen'
 import { useMediaSession } from './media/useMediaSession'
 import { PreflightScreen } from './preflight/PreflightScreen'
@@ -13,7 +14,13 @@ import { AVATAR_URL, supportsWebGL } from './room/avatar3d/talkingAvatar'
 import { InterviewRoom } from './room/InterviewRoom'
 import type { Finish } from './room/useInterviewSession'
 
-type Stage = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'verify'; maskedEmail: string } | { kind: 'preflight'; session: CandidateSession } | { kind: 'interview'; session: CandidateSession } | { kind: 'done'; finish: Finish }
+type Stage =
+  | { kind: 'loading' }
+  | { kind: 'error'; message: string }
+  | { kind: 'verify'; maskedEmail: string }
+  | { kind: 'expired'; deadlineAt: string }
+  | { kind: 'unavailable' }
+  | { kind: 'preflight'; session: CandidateSession } | { kind: 'interview'; session: CandidateSession } | { kind: 'done'; finish: Finish }
 
 function Centered({ icon: Icon, tone, title, children }: { icon: typeof CheckCircle2; tone: string; title: string; children?: ReactNode }) {
   return (
@@ -81,10 +88,15 @@ export function CandidateInterviewRoute() {
     try {
       const session = await api.candidateSession()
       if (session.interviewId !== sessionId) throw new Error('This link does not match the interview')
-      setStage(session.finalised ? { kind: 'done', finish: session.status === 'withdrawn' ? 'withdrawn' : 'completed' } : { kind: 'preflight', session })
+      // G2: each final state gets its own honest message (an expired link is not "complete").
+      if (session.linkExpired) setStage({ kind: 'expired', deadlineAt: session.deadlineAt })
+      else if (session.status === 'platform_failed') setStage({ kind: 'unavailable' })
+      else if (session.finalised) setStage({ kind: 'done', finish: session.status === 'withdrawn' ? 'withdrawn' : 'completed' })
+      else setStage({ kind: 'preflight', session })
     } catch (err) {
       if (err instanceof ApiError && err.status === 403 && err.body.code === 'verification_required') {
-        setStage({ kind: 'verify', maskedEmail: String(err.body.maskedEmail ?? 'your email') })
+        if (err.body.linkExpired) setStage({ kind: 'expired', deadlineAt: String(err.body.deadlineAt ?? '') })
+        else setStage({ kind: 'verify', maskedEmail: String(err.body.maskedEmail ?? 'your email') })
         return
       }
       setStage({ kind: 'error', message: err instanceof ApiError && err.status === 401 ? 'This interview link is invalid or has expired.' : err instanceof Error ? err.message : 'Could not load this interview' })
@@ -131,6 +143,21 @@ export function CandidateInterviewRoute() {
       )
     case 'verify':
       return <VerifyEmailScreen api={api} maskedEmail={stage.maskedEmail} onVerified={setToken} />
+    case 'expired':
+      return (
+        <Centered icon={Clock} tone="bg-warning-soft text-warning" title="This interview link has expired">
+          <p className="mt-2 text-sm text-ink-secondary">
+            The deadline for this interview{stage.deadlineAt ? ` was ${formatDateTime(stage.deadlineAt)}` : ' has passed'}. If you still want to take it, please contact the company that invited you — they can give you more time.
+          </p>
+          <p className="mt-2 text-xs text-ink-muted">Any answers you already gave are kept.</p>
+        </Centered>
+      )
+    case 'unavailable':
+      return (
+        <Centered icon={AlertTriangle} tone="bg-surface-muted text-ink-secondary" title="This interview is no longer available">
+          <p className="mt-2 text-sm text-ink-secondary">We had a technical problem with this interview. You won’t be penalised for it — the company will contact you about next steps.</p>
+        </Centered>
+      )
     case 'preflight':
       return (
         <PreflightScreen

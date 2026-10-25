@@ -4,6 +4,8 @@
  */
 export interface SpeechRecognitionAlternativeLike {
   readonly transcript: string
+  /** 0–1; some browsers report 0 when they have no estimate. */
+  readonly confidence?: number
 }
 
 export interface SpeechRecognitionResultLike {

@@ -80,8 +80,13 @@ export async function authenticate(ctx: AppContext, authorization: string | unde
 /** With CANDIDATE_EMAIL_OTP on, a candidate may only request/enter the email code until verified. */
 export async function requireCandidateVerified(ctx: AppContext, p: Principal, path: string) {
   if (p.kind !== 'candidate' || p.emailVerified || !ctx.config.CANDIDATE_EMAIL_OTP || path.startsWith('/candidate/verify/')) return
-  const cand = await ctx.cols.candidates.findOne({ tenantId: p.tenantId, candidateId: p.candidateId }, { projection: { _id: 0, email: 1 } })
-  throw new AppError(403, 'verification_required', 'Verify your email to open this interview', { maskedEmail: maskEmail(cand?.email ?? '') })
+  const [cand, iv] = await Promise.all([
+    ctx.cols.candidates.findOne({ tenantId: p.tenantId, candidateId: p.candidateId }, { projection: { _id: 0, email: 1 } }),
+    ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId: p.interviewId }, { projection: { _id: 0, status: 1, deadlineAt: 1 } }),
+  ])
+  // G2: an expired link says so straight away — no point asking for an email code first.
+  const linkExpired = Boolean(iv && (iv.status === 'expired' || (iv.status === 'scheduled' && ctx.now().getTime() >= iv.deadlineAt.getTime())))
+  throw new AppError(403, 'verification_required', 'Verify your email to open this interview', { maskedEmail: maskEmail(cand?.email ?? ''), linkExpired, deadlineAt: iv?.deadlineAt ?? null })
 }
 
 /** "skmuzeeb9666@gmail.com" → "sk••••••66@gmail.com" */

@@ -1,9 +1,9 @@
 # Scenario run
 
-- Date: 2026-10-25T09:12:48.776Z
+- Date: 2026-10-25T11:02:42.580Z
 - Database: local single-node replica set (mongodb-memory-server, real mongod)
 - LLM: deterministic stub (scores are rubric checks; costs projected at Groq prices)
-- Result: **30/30 scenarios passed** in 367 s
+- Result: **28/28 scenarios passed** in 115 s
 
 | # | Scenario | Proves | Result | Assertions | Events delivered | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -14,11 +14,9 @@
 | 5 | Drop before the first answer | N2, N3 | ✅ pass | 8/8 | 41 | — |
 | 6 | Drop after 90% of questions answered | N1, N3 | ✅ pass | 9/9 | 35 | — |
 | 7 | AI interviewer goes silent for 20 seconds | N3 | ✅ pass | 8/8 | 45 | — |
-| 8 | Our own process killed mid-interview | N1, N2, N3 | ✅ pass | 7/7 | 33 | crash: abandoned job apply:tenant_acme:int_a7059e936ae9455f8eb2e0d9fa207326:sim-2a418741-e0d9fa207326-18 mid-flight; restarting with a new connection |
+| 8 | Our own process killed mid-interview | N1, N2, N3 | ✅ pass | 7/7 | 33 | crash: abandoned job apply:tenant_acme:int_8fa311ac327e4790a1ae6680a33980f7:sim-ebd1fc2e-6680a33980f7-18 mid-flight; restarting with a new connection |
 | 9 | Candidate says "I want to stop" | N1, N7 | ✅ pass | 8/8 | 14 | — |
 | 10 | Same candidate drops three times | N2, N3 | ✅ pass | 20/20 | 52 | — |
-| 11 | A retry call would fall late at night in the candidate’s timezone | contact policy | ✅ pass | 5/5 | 10 | — |
-| 12 | A retry call reaches voicemail | contact policy | ✅ pass | 8/8 | 14 | — |
 | 13 | The deadline passes while the interview is interrupted | expiry policy | ✅ pass | 7/7 | 14 | — |
 | 14 | Duplicate vendor webhook | N1, N3 | ✅ pass | 6/6 | 66 | — |
 | 15 | Webhook arrives after the interview is finalised | N1, N5 | ✅ pass | 7/7 | 35 | — |
@@ -185,29 +183,6 @@
 | i2 | continuationCount | `3` | `3` | ✅ |
 | i2 | charges | `0` | `0` | ✅ |
 | i2 | inbox | `{"continuation_limit":1}` | `{"continuation_limit":1}` | ✅ |
-| _global | invariants | `true` | `true` | ✅ |
-
-### 11 — A retry call would fall late at night in the candidate’s timezone
-
-| Target | Check | Expected | Actual | |
-| --- | --- | --- | --- | --- |
-| i1 | status | `"interrupted"` | `"interrupted"` | ✅ |
-| i1 | contactAttempts | `1` | `1` | ✅ |
-| i1 | contactLocalHours | `[9]` | `[9]` | ✅ |
-| i1 | charges | `0` | `0` | ✅ |
-| _global | invariants | `true` | `true` | ✅ |
-
-### 12 — A retry call reaches voicemail
-
-| Target | Check | Expected | Actual | |
-| --- | --- | --- | --- | --- |
-| i1 | status | `"interrupted"` | `"interrupted"` | ✅ |
-| i1 | contactAttempts | `3` | `3` | ✅ |
-| i1 | contactLocalHours | `[9,11,13]` | `[9,11,13]` | ✅ |
-| i1 | inbox | `{"contact_exhausted":1}` | `{"contact_exhausted":1}` | ✅ |
-| i1 | excluded | `{"not_in_session":1}` | `{"not_in_session":1}` | ✅ |
-| i1 | answered | `2` | `2` | ✅ |
-| i1 | charges | `0` | `0` | ✅ |
 | _global | invariants | `true` | `true` | ✅ |
 
 ### 13 — The deadline passes while the interview is interrupted

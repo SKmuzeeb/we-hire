@@ -4,7 +4,6 @@ import { getCollections } from '../db/collections.ts'
 import type { Database } from '../db/client.ts'
 import type { InterviewDoc, UserRole } from '../db/types.ts'
 import type { EventType } from '../domain/events.ts'
-import { DateTime } from 'luxon'
 import { decide, getInboxItem, listInbox } from '../services/inbox.ts'
 import { rescoreInterview } from '../services/evaluation.ts'
 import { createInterview } from '../services/interviews.ts'
@@ -166,12 +165,6 @@ export async function runScenario(baseCtx: AppContext, scenario: Scenario, opts:
         return [mk(key, 'candidate.stop_requested', t)]
       case 'end':
         return [mk(key, 'interview.ended', t, { reason: step.reason })]
-      case 'contact_result': {
-        const out = [mk(key, 'contact.attempt_result', t, { attemptNo: step.attempt, outcome: step.outcome })]
-        // A voicemail recording reaches us as audio; it must never become an answer.
-        if (step.voicemailText) out.push(mk(key, 'answer.segment', t + 1, { questionId: qid(key, 1), transcript: step.voicemailText, final: true }))
-        return out
-      }
       case 'do_not_contact':
         return [mk(key, 'candidate.do_not_contact', t)]
       default:
@@ -373,14 +366,13 @@ async function assertExpectations(
     }
     const iv = (await ctx.cols.interviews.findOne({ tenantId, interviewId }))!
     const f = { tenantId, interviewId }
-    const [segs, events, charges, inbox, evals, report, contacts, reminders] = await Promise.all([
+    const [segs, events, charges, inbox, evals, report, reminders] = await Promise.all([
       ctx.cols.segments.find(f).toArray(),
       ctx.cols.events.find(f).toArray(),
       ctx.cols.billingLedger.countDocuments(f),
       ctx.cols.inbox.find(f).toArray(),
       ctx.cols.evaluations.find(f).toArray(),
       ctx.cols.reports.findOne(f),
-      ctx.cols.contactAttempts.find(f).toArray(),
       ctx.cols.sideEffects.countDocuments({ ...f, kind: 'inbox_reminder' }),
     ])
     const byOrdinal = (n: string) => evals.find((e) => e.questionId === `${interviewId}_q${n}`)
@@ -449,16 +441,8 @@ async function assertExpectations(
           add(key, check, expected, report?.[check] ?? null)
           break
         case 'noNonAnswerScoredZero':
-          add(key, check, expected, !evals.some((e) => ['dont_know', 'silence', 'filler', 'unintelligible', 'not_asked'].includes(e.label) && e.score !== null))
+          add(key, check, expected, !evals.some((e) => ['dont_know', 'silence', 'filler', 'unintelligible', 'no_real_answer', 'not_asked'].includes(e.label) && e.score !== null))
           break
-        case 'contactAttempts':
-          add(key, check, expected, contacts.length)
-          break
-        case 'contactLocalHours': {
-          const hours = contacts.map((c) => DateTime.fromJSDate(c.scheduledFor, { zone: iv.timezone }).hour)
-          add(key, check, expected, hours)
-          break
-        }
         case 'reminders':
           add(key, check, expected, reminders)
           break

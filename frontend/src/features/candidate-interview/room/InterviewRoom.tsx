@@ -67,6 +67,16 @@ export function InterviewRoom({ api, session, language, media, onFinished }: { a
     }
   }, [monitor.online, s])
 
+  // G5: tell the server this room is still open (every 15 s while online). If the tab is closed or the
+  // device dies, the heartbeats stop and the server interrupts the interview after a short grace period.
+  useEffect(() => {
+    if (!monitor.online) return
+    const beat = () => void api.heartbeat().catch(() => {})
+    beat()
+    const timer = setInterval(beat, 15_000)
+    return () => clearInterval(timer)
+  }, [api, monitor.online])
+
   const silence = useSilenceTimer({ seconds: env.silenceSeconds, enabled: !s.speaking && !s.thinking && !submitting && !exitOpen, resetKey: questionId, onSilenceRecorded: () => {} })
   const speech = useSpeechInput({ providers: speechInputs, stream: media.stream, language, enabled: !typing && micOn && !s.speaking && !submitting && !exitOpen, onFinal: s.captureSpeech, onActivity: silence.activity })
 

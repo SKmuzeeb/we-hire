@@ -15,8 +15,8 @@ export class SpeechError extends Error {
 export interface TranscriptionCallbacks {
   /** Provisional text for the current utterance (replaced on each call). */
   onInterim: (text: string) => void
-  /** Finalised text to append to the answer. */
-  onFinal: (text: string) => void
+  /** Finalised text to append to the answer, with the recogniser's confidence (0–1) when it reports one. */
+  onFinal: (text: string, confidence?: number | null) => void
   /** Called whenever speech is detected (used for silence detection). */
   onActivity: () => void
   onError: (error: SpeechError) => void

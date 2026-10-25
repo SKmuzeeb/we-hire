@@ -22,7 +22,6 @@ export const EVENT_TYPES = [
   'interviewer.silent',
   'candidate.stop_requested',
   'interview.ended',
-  'contact.attempt_result',
   'candidate.do_not_contact',
 ] as const
 export type EventType = (typeof EVENT_TYPES)[number]
@@ -64,7 +63,6 @@ export const payloadSchemas: Record<EventType, z.ZodTypeAny> = {
   'interviewer.silent': z.object({ seconds: z.number().min(0).max(3600) }).passthrough(),
   'candidate.stop_requested': z.object({}).passthrough(),
   'interview.ended': z.object({ reason: z.enum(['completed', 'candidate_hangup', 'platform']).default('completed') }).passthrough(),
-  'contact.attempt_result': z.object({ attemptNo: z.number().int().min(1), outcome: z.enum(['answered', 'voicemail', 'no_answer']) }).passthrough(),
   'candidate.do_not_contact': z.object({}).passthrough(),
 }
 

@@ -3,9 +3,10 @@ import type { JobDescriptionDoc } from '../db/types.ts'
 
 export const PLAN_PROMPT_VERSION = 'plan@3.0.0'
 export const EVAL_PROMPT_VERSION = 'eval@3.1.0'
-export const TURN_PROMPT_VERSION = 'turn@3.0.0'
+export const TURN_PROMPT_VERSION = 'turn@3.1.0'
 export const RUBRIC_VERSION = 'rubric-keypoints@3.0.0'
-export const SCORING_POLICY_VERSION = 'scoring@3.0.0'
+/** 3.1: gibberish is a non-answer ("no real answer"); ASR confidence is length-weighted. */
+export const SCORING_POLICY_VERSION = 'scoring@3.1.0'
 /** Every question is scored 0–5. */
 export const MAX_SCORE = 5
 
@@ -72,7 +73,14 @@ export interface TurnContext {
    * untrusted). The interviewer reacts to it and links the next question to it;
    * a non-answer gets a reassuring "no worries, let's continue".
    */
-  previous?: { questionText: string; answer: string; nonAnswer: boolean }
+  previous?: {
+    questionText: string
+    answer: string
+    /** True for non-answers, gibberish and very short answers: the interviewer says `lead` and does not comment. */
+    nonAnswer: boolean
+    /** The fixed line used instead of a reaction, e.g. "No worries, let's continue with the next one." */
+    lead?: string
+  }
   /** Job context so phrasing stays on the role. */
   jobSkills?: string[]
 }
@@ -99,7 +107,8 @@ export interface LLMProvider {
   /** Raw model output; the caller validates it (schema + verbatim evidence) before persisting. */
   evaluateAnswer(ctx: EvaluationContext): Promise<LLMResult<unknown>>
   interviewerTurn(ctx: TurnContext): Promise<LLMResult<unknown>>
-  transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te'): Promise<LLMResult<{ text: string }>>
+  /** `confidence` (0–1, null if unknown) feeds the "unintelligible" rule (G6). */
+  transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te'): Promise<LLMResult<{ text: string; confidence: number | null }>>
   health(): Promise<{ ok: boolean; detail: string }>
 }
 

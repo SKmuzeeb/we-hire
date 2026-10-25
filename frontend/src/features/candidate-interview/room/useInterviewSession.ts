@@ -124,12 +124,12 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
 
   /** A finalised speech chunk is sent immediately as its own segment: captured speech is durable at once (N1). */
   const captureSpeech = useCallback(
-    (text: string) => {
+    (text: string, confidence: number | null = null) => {
       if (!current || !text.trim()) return
       setCaptured((c) => ({ ...c, [current.questionId]: `${c[current.questionId] ?? ''} ${text}`.trim() }))
       setSave({ kind: 'saving' })
       void outbox
-        .send([{ type: 'answer.segment', payload: { questionId: current.questionId, transcript: text, final: true, language } }])
+        .send([{ type: 'answer.segment', payload: { questionId: current.questionId, transcript: text, final: true, language, asrConfidence: confidence } }])
         .then(() => setSave({ kind: 'saved' }))
         .catch(() => {})
     },

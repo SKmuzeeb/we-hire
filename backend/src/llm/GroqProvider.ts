@@ -14,6 +14,24 @@ export interface GroqConfig {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /**
+ * One 0–1 confidence for a Whisper transcription (G6): duration-weighted mean of exp(avg_logprob),
+ * reduced by the no-speech probability. Null when Whisper returns no segments.
+ */
+export function whisperConfidence(segments?: { avg_logprob?: number; no_speech_prob?: number; start?: number; end?: number }[]): number | null {
+  if (!segments?.length) return null
+  let weight = 0
+  let sum = 0
+  for (const s of segments) {
+    if (typeof s.avg_logprob !== 'number') continue
+    const w = Math.max(0.1, (s.end ?? 0) - (s.start ?? 0))
+    const c = Math.exp(Math.min(0, s.avg_logprob)) * (1 - Math.min(1, Math.max(0, s.no_speech_prob ?? 0)))
+    weight += w
+    sum += w * c
+  }
+  return weight ? Math.round((sum / weight) * 1000) / 1000 : null
+}
+
+/**
  * Groq's OpenAI-compatible API. The key only ever goes in the Authorization
  * header; it is never logged or returned. Prompts and answers are not logged.
  * Token usage is taken from the provider's `usage` field for exact costing.
@@ -120,7 +138,7 @@ export class GroqProvider implements LLMProvider {
     return this.chat(this.cfg.chatModel, turnPrompt(ctx), 0.3)
   }
 
-  async transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te'): Promise<LLMResult<{ text: string }>> {
+  async transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te'): Promise<LLMResult<{ text: string; confidence: number | null }>> {
     const started = performance.now()
     const form = new FormData()
     const ext = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('mp4') ? 'm4a' : mimeType.includes('wav') ? 'wav' : 'webm'
@@ -129,9 +147,9 @@ export class GroqProvider implements LLMProvider {
     form.append('language', language)
     form.append('response_format', 'verbose_json')
     const res = await this.request('/audio/transcriptions', { method: 'POST', body: form })
-    const data = (await res.json()) as { text?: string; duration?: number }
+    const data = (await res.json()) as { text?: string; duration?: number; segments?: { avg_logprob?: number; no_speech_prob?: number; start?: number; end?: number }[] }
     return {
-      value: { text: (data.text ?? '').trim() },
+      value: { text: (data.text ?? '').trim(), confidence: whisperConfidence(data.segments) },
       modelId: `groq:${this.cfg.sttModel}`,
       usage: { inputTokens: 0, outputTokens: 0, audioSeconds: data.duration ?? 0, estimated: data.duration === undefined },
       latencyMs: Math.round(performance.now() - started),

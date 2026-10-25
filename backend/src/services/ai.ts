@@ -30,7 +30,7 @@ export async function interviewerTurn(ctx: AppContext, p: Principal, interviewId
     previous,
     jobSkills: [...new Set(iv.questions.map((x) => x.competency))],
   }
-  const lead = previous?.nonAnswer ? "No worries, let's continue with the next one. " : ''
+  const lead = previous?.nonAnswer && previous.lead ? `${previous.lead} ` : ''
   const fallback = { say: q ? `${lead}Question ${q.ordinal} of ${iv.questions.length}. ${q.text}` : 'Let us continue.', questionId: q?.questionId ?? null }
   try {
     const r = await ctx.llm.interviewerTurn(tctx)
@@ -74,9 +74,16 @@ async function previousAnswer(ctx: AppContext, tenantId: string, interviewId: st
   const segs = await ctx.cols.segments.find({ tenantId, interviewId, questionId: last.questionId, excludedReason: null }, { projection: { transcript: 1 } }).sort({ seq: 1 }).toArray()
   const text = segs.map((s) => s.transcript).join(' ').trim()
   const question = questions.find((x) => x.questionId === last.questionId)!
-  if (classifyNonAnswer(text, null)) return { questionText: question.text, answer: '', nonAnswer: true }
+  const moveOn = "Let's move on to the next one."
+  // Non-answers and too-short answers get a fixed line: the interviewer never comments on (or quotes)
+  // gibberish, filler or a few words — that would sound like the answer was accepted (G4).
+  const rule = classifyNonAnswer(text, null)
+  if (rule) return { questionText: question.text, answer: '', nonAnswer: true, lead: rule.classification === 'dont_know' ? "No worries, let's continue with the next one." : moveOn }
   const clean = detectInjection(text).sanitized.trim()
-  return clean ? { questionText: question.text, answer: clean.slice(0, 1500), nonAnswer: false } : { questionText: question.text, answer: '', nonAnswer: true }
+  const realWords = (clean.match(/[\p{L}\p{N}]+/gu) ?? []).length
+  if (!clean) return { questionText: question.text, answer: '', nonAnswer: true, lead: moveOn }
+  if (realWords < 5) return { questionText: question.text, answer: '', nonAnswer: true, lead: `Thanks. ${moveOn}` }
+  return { questionText: question.text, answer: clean.slice(0, 1500), nonAnswer: false }
 }
 
 export async function transcribe(ctx: AppContext, p: Principal, interviewId: string, audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te') {
@@ -84,7 +91,7 @@ export async function transcribe(ctx: AppContext, p: Principal, interviewId: str
   try {
     const r = await ctx.llm.transcribe(audio, mimeType, language)
     await recordLlmCall(ctx, { tenantId: p.tenantId, interviewId, purpose: 'transcription', pricedModel: 'whisper-large-v3-turbo' }, r)
-    return { text: r.value.text, audioSeconds: r.usage.audioSeconds }
+    return { text: r.value.text, confidence: r.value.confidence, audioSeconds: r.usage.audioSeconds }
   } catch (err) {
     if (err instanceof LLMError && err.code === 'unsupported') throw new AppError(501, 'not_supported', err.message)
     throw new AppError(502, 'transcription_failed', 'Transcription failed; the browser recogniser or typed answers can be used instead.')

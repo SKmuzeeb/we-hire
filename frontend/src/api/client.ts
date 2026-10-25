@@ -153,5 +153,7 @@ export class ApiClient {
   confirmVerification = (code: string) => this.request<{ token: string }>('POST', '/candidate/verify/confirm', { body: { code } })
   sendEvents = (events: unknown[]) => this.request<{ results: IngestResult[] }>('POST', '/events', { body: { events } })
   turn = (body: { kind: 'greeting' | 'present_question' | 'acknowledge' | 'closing'; questionId?: string; language: 'en' | 'hi' | 'te'; afterAnswer?: boolean }) => this.request<InterviewerTurn>('POST', '/candidate/turn', { body })
-  transcribe = (audio: Blob, language: 'en' | 'hi' | 'te') => this.request<{ text: string; audioSeconds: number }>('POST', `/candidate/transcribe?language=${language}`, { raw: audio })
+  /** G5: "I'm still here" from the open interview room. */
+  heartbeat = () => this.request<{ ok: boolean; live: boolean }>('POST', '/candidate/heartbeat')
+  transcribe = (audio: Blob, language: 'en' | 'hi' | 'te') => this.request<{ text: string; confidence: number | null; audioSeconds: number }>('POST', `/candidate/transcribe?language=${language}`, { raw: audio })
 }

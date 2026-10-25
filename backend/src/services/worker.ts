@@ -1,5 +1,6 @@
 import type { AppContext } from '../app/context.ts'
 import { claimJob, drainJobs, runClaimed } from './jobs.ts'
+import { sweepSilentInterviews } from './presence.ts'
 import { jobHandlers } from './timers.ts'
 
 /** Run every due job once (tests and the simulator use this with a virtual clock). */
@@ -28,9 +29,12 @@ export function startWorker(ctx: AppContext, opts: { pollMs: number; concurrency
     }
   }
   for (let i = 0; i < opts.concurrency; i++) loops.push(loop())
+  // G5: every 15 s, interrupt live interviews whose browser stopped sending heartbeats.
+  const sweep = setInterval(() => void sweepSilentInterviews(ctx).catch(opts.onError), 15_000)
   return {
     async stop() {
       stopped = true
+      clearInterval(sweep)
       await Promise.all(loops)
     },
   }

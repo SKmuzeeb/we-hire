@@ -19,7 +19,7 @@ export function useSpeechInput({
   stream: MediaStream | null
   language: InterviewLanguage
   enabled: boolean
-  onFinal: (text: string) => void
+  onFinal: (text: string, confidence: number | null) => void
   onActivity: () => void
 }) {
   const supported = providers.filter((p) => p.isSupported())
@@ -41,9 +41,9 @@ export function useSpeechInput({
       language,
       stream,
       onInterim: setInterim,
-      onFinal: (text) => {
+      onFinal: (text, confidence) => {
         setInterim('')
-        if (text) callbacks.current.onFinal(text)
+        if (text) callbacks.current.onFinal(text, confidence ?? null)
       },
       onActivity: () => callbacks.current.onActivity(),
       onError: (err) => {

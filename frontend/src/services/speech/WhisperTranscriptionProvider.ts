@@ -4,7 +4,7 @@ const CHUNK_MS = 6_000
 /** RMS level (0–1) above which a chunk is considered to contain speech. */
 const SPEECH_LEVEL = 0.04
 
-export type TranscribeFn = (audio: Blob, language: 'en' | 'hi' | 'te') => Promise<{ text: string }>
+export type TranscribeFn = (audio: Blob, language: 'en' | 'hi' | 'te') => Promise<{ text: string; confidence?: number | null }>
 
 /**
  * Records short audio chunks with MediaRecorder and sends each one to the
@@ -88,7 +88,7 @@ export class WhisperTranscriptionProvider implements SpeechToTextProvider {
     opts.onInterim('Transcribing…')
     try {
       const r = await this.send(blob, opts.language)
-      if (this.active && r.text.trim()) opts.onFinal(r.text.trim())
+      if (this.active && r.text.trim()) opts.onFinal(r.text.trim(), r.confidence ?? null)
     } catch (err) {
       const status = (err as { status?: number }).status
       // 501 = the backend runs the stub LLM (no server transcription) → fall back to the browser recogniser.

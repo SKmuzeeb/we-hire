@@ -47,9 +47,22 @@ export function mergedAnswer(segments: AnswerSegmentDoc[], questionId: string) {
     text: own.map((s) => s.transcript.trim()).filter(Boolean).join(' '),
     segmentIds: own.map((s) => s.segmentId),
     language: own.find((s) => s.language !== 'en')?.language ?? 'en',
-    // The lowest ASR confidence across segments decides "unintelligible".
-    asrConfidence: own.reduce<number | null>((m, s) => (s.asrConfidence === null ? m : m === null ? s.asrConfidence : Math.min(m, s.asrConfidence)), null),
+    // Length-weighted ASR confidence over spoken segments: one mumbled phrase must not make a long,
+    // clear answer "unintelligible" — only an answer that is mostly unclear is.
+    asrConfidence: weightedConfidence(own),
   }
+}
+
+function weightedConfidence(segs: AnswerSegmentDoc[]): number | null {
+  let weight = 0
+  let sum = 0
+  for (const s of segs) {
+    if (s.asrConfidence === null) continue
+    const w = Math.max(1, s.transcript.trim().length)
+    weight += w
+    sum += w * s.asrConfidence
+  }
+  return weight ? Math.round((sum / weight) * 1000) / 1000 : null
 }
 
 interface QuestionVerdict extends Omit<EvaluationDoc, 'evaluationId' | 'tenantId' | 'interviewId' | 'createdAt' | 'modelId'> {

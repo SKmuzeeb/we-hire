@@ -1,13 +1,14 @@
 import type { AppContext, Principal } from '../app/context.ts'
 import { conflict, notFound } from '../app/errors.ts'
 import { issueDevToken, requireInterviewAccess, requireUser } from '../auth/devAuth.ts'
-import { isDuplicateKeyError } from '../db/collections.ts'
+import { isDuplicateKeyError, withTransaction } from '../db/collections.ts'
 import type { CandidateDoc, Channel, ConfiguredQuestion, InterviewDoc, InterviewStatus } from '../db/types.ts'
 import { newId, normalizeEmail } from '../domain/ids.ts'
 import { StubProvider } from '../llm/StubProvider.ts'
 import { PLAN_PROMPT_VERSION, planSchema, RUBRIC_VERSION, type PlanQuestion } from '../llm/types.ts'
 import { audit } from './audit.ts'
 import { interviewCost, recordLlmCall } from './costs.ts'
+import { enqueueJobTx } from './effects.ts'
 
 const hide = { projection: { _id: 0 } } as const
 
@@ -155,7 +156,7 @@ export async function createInterview(ctx: AppContext, p: Principal, correlation
     platformFaultCount: 0,
     unconfiguredQuestionCount: 0,
     outageAffected: false,
-    contactAttempts: 0,
+    lastSeenAt: null,
     outcome: null,
     finalisedAt: null,
     billable: null,
@@ -167,7 +168,11 @@ export async function createInterview(ctx: AppContext, p: Principal, correlation
     createdAt: now,
     updatedAt: now,
   }
-  await ctx.cols.interviews.insertOne({ ...doc })
+  await withTransaction(ctx.database.client, async (session) => {
+    await ctx.cols.interviews.insertOne({ ...doc }, { session })
+    // G1: if the candidate never starts, the interview expires at its deadline (no charge, a person decides).
+    await enqueueJobTx(ctx, session, { jobId: `expiry:${interviewId}:not_started`, tenantId: p.tenantId, kind: 'expiry', interviewId, runAt: doc.deadlineAt, payload: { notStarted: true } })
+  })
   await audit(ctx, p, correlationId, { action: 'interview.scheduled', resourceType: 'interview', resourceId: interviewId, interviewId, metadata: { channel: input.channel, questions: questions.length, planSource: plan.source.provider } })
   return { interview: doc, candidateLink: candidateLink(ctx, doc) }
 }
@@ -235,13 +240,12 @@ export async function interviewDetail(ctx: AppContext, p: Principal, interviewId
   const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, hide)
   if (!iv) throw notFound('Interview')
   const f = { tenantId: p.tenantId, interviewId }
-  const [candidate, segments, events, charge, inbox, contacts, cost, report, emails, ratings] = await Promise.all([
+  const [candidate, segments, events, charge, inbox, cost, report, emails, ratings] = await Promise.all([
     ctx.cols.candidates.findOne({ tenantId: p.tenantId, candidateId: iv.candidateId }, { projection: { _id: 0, name: 1, email: 1, doNotContact: 1 } }),
     ctx.cols.segments.find(f, hide).sort({ seq: 1 }).toArray(),
     ctx.cols.events.find(f, { projection: { _id: 0, payload: 0, payloadHash: 0 } }).sort({ seq: 1, receivedAt: 1 }).limit(500).toArray(),
     ctx.cols.billingLedger.findOne(f, hide),
     ctx.cols.inbox.find(f, hide).toArray(),
-    ctx.cols.contactAttempts.find(f, hide).sort({ attemptNo: 1 }).toArray(),
     interviewCost(ctx, p.tenantId, interviewId),
     ctx.cols.reports.findOne(f, { projection: { _id: 0, band: 1, overall: 1, coverage: 1, rubricVersion: 1, promptVersion: 1 } }),
     ctx.cols.emails.find(f, hide).sort({ createdAt: -1 }).toArray(),
@@ -254,7 +258,7 @@ export async function interviewDetail(ctx: AppContext, p: Principal, interviewId
     if (report && (r.rubricVersion !== report.rubricVersion || r.promptVersion !== report.promptVersion)) continue
     if (!latest.has(r.questionId)) latest.set(r.questionId, { questionId: r.questionId, score: r.score, maxScore: r.maxScore, label: r.label })
   }
-  return { interview: iv, candidate, segments, events, charge, inbox, contacts, cost, report, emails, ratings: [...latest.values()], emailProvider: ctx.email.provider, remainingS: Math.max(0, iv.plannedDurationS - iv.timeUsedS) }
+  return { interview: iv, candidate, segments, events, charge, inbox, cost, report, emails, ratings: [...latest.values()], emailProvider: ctx.email.provider, remainingS: Math.max(0, iv.plannedDurationS - iv.timeUsedS) }
 }
 
 /** What the candidate's browser needs to resume: configured questions, progress and the last seq it sent. */
@@ -282,6 +286,8 @@ export async function candidateSession(ctx: AppContext, p: Principal, interviewI
     currentQuestionId: iv.currentQuestionId,
     drafts,
     finalised: iv.outcome !== null,
+    // G2: the candidate page shows "this link has expired" (with the deadline) instead of a completion message.
+    linkExpired: iv.status === 'expired' || (iv.status === 'scheduled' && ctx.now().getTime() >= iv.deadlineAt.getTime()),
   }
 }
 

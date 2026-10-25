@@ -1,4 +1,3 @@
-import { DateTime } from 'luxon'
 import type { InterviewStatus, Outcome } from '../db/types.ts'
 
 /**
@@ -17,11 +16,13 @@ export const POLICY = {
   /** Human decisions are due within this many hours; a reminder is sent at the deadline, then every 24 h. */
   inboxDeadlineHours: 48,
   reminderIntervalHours: 24,
-  /** Phone contact window in the candidate's local time, [start, end). */
-  contactWindow: { startHour: 9, endHour: 20 },
-  firstContactDelayMin: 15,
-  contactRetryDelayMin: 120,
-  maxContactAttempts: 3,
+  /**
+   * Silent-disappearance detection: the candidate room sends a heartbeat every ~15 s. No heartbeat
+   * for this long while in progress means the browser is gone (closed tab, dead laptop) and the
+   * interview is interrupted as of the last heartbeat + pauseThresholdS. Generous on purpose: browsers
+   * throttle timers in background tabs, and a live tab must never be interrupted by mistake.
+   */
+  presenceTimeoutS: 120,
   /** Outage circuit breaker: this many platform/vendor interruptions within the window opens it. */
   outageThreshold: 50,
   outageWindowS: 120,
@@ -51,28 +52,4 @@ export const chargeKey = (interviewId: string) => `charge:${interviewId}`
 export function expiryAt(deadlineAt: Date, interruptedAt: Date): Date {
   const window = interruptedAt.getTime() + POLICY.resumeWindowHours * 3_600_000
   return new Date(Math.min(deadlineAt.getTime(), window))
-}
-
-/**
- * Contact policy: phone calls only inside 09:00–20:00 in the candidate's IANA
- * timezone. A proposed time outside the window moves to the next window opening.
- */
-export function nextContactTime(proposed: Date, timezone: string): { at: Date; local: string; moved: boolean } {
-  let local = DateTime.fromJSDate(proposed, { zone: timezone })
-  if (!local.isValid) local = DateTime.fromJSDate(proposed, { zone: 'UTC' })
-  const { startHour, endHour } = POLICY.contactWindow
-  let moved = false
-  if (local.hour < startHour) {
-    local = local.set({ hour: startHour, minute: 0, second: 0, millisecond: 0 })
-    moved = true
-  } else if (local.hour >= endHour) {
-    local = local.plus({ days: 1 }).set({ hour: startHour, minute: 0, second: 0, millisecond: 0 })
-    moved = true
-  }
-  return { at: local.toUTC().toJSDate(), local: local.toFormat("yyyy-LL-dd HH:mm ZZZZ"), moved }
-}
-
-export function withinContactWindow(at: Date, timezone: string): boolean {
-  const h = DateTime.fromJSDate(at, { zone: timezone }).hour
-  return h >= POLICY.contactWindow.startHour && h < POLICY.contactWindow.endHour
 }

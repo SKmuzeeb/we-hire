@@ -13,7 +13,7 @@ export const createInterviewBody = z
   .object({
     candidate: z.object({ name: text(200), email: z.string().trim().email().max(320) }).strict(),
     jobDescriptionId: idSchema,
-    channel: z.enum(['phone', 'voice', 'avatar']).default('voice'),
+    channel: z.enum(['voice', 'avatar']).default('voice'),
     timezone: z
       .string()
       .default('Asia/Kolkata')

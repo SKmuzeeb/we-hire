@@ -60,13 +60,13 @@ export interface PlatformCompanyInterviews {
   }[]
   payments: Payment[]
 }
-export type Channel = 'phone' | 'voice' | 'avatar'
+export type Channel = 'voice' | 'avatar'
 export type Language = 'en' | 'hi' | 'te'
 export type InterviewStatus = 'scheduled' | 'in_progress' | 'paused' | 'interrupted' | 'completed' | 'withdrawn' | 'expired' | 'platform_failed' | 'decided'
 export type QuestionStatus = 'not_asked' | 'asked' | 'unheard' | 'partially_answered' | 'answered'
 export type HumanDecision = 'advance' | 'reject' | 'hold' | 'extend'
-export type InboxKind = 'report_review' | 'withdrawal' | 'expiry' | 'continuation_limit' | 'contact_exhausted'
-export type AnswerLabel = 'answered' | 'partial' | 'off_topic' | 'dont_know' | 'filler' | 'silence' | 'unintelligible' | 'not_asked' | 'needs_human_review'
+export type InboxKind = 'report_review' | 'withdrawal' | 'expiry' | 'continuation_limit'
+export type AnswerLabel = 'answered' | 'partial' | 'off_topic' | 'dont_know' | 'filler' | 'silence' | 'unintelligible' | 'no_real_answer' | 'not_asked' | 'needs_human_review'
 export type Band = 'strong' | 'consider' | 'weak' | 'insufficient_evidence'
 export type EventApplyStatus = 'pending' | 'applied' | 'buffered' | 'late_ignored' | 'rejected'
 
@@ -145,7 +145,6 @@ export interface Interview {
   platformFaultCount: number
   unconfiguredQuestionCount: number
   outageAffected: boolean
-  contactAttempts: number
   outcome: 'completed' | 'withdrawn' | 'expired' | 'platform_failed' | null
   finalisedAt: string | null
   billable: boolean | null
@@ -243,7 +242,6 @@ export interface InterviewDetail {
   events: EventRecord[]
   charge: { amount: number; currency: string; createdAt: string; idempotencyKey: string } | null
   inbox: InboxItem[]
-  contacts: { attemptNo: number; scheduledFor: string; localTime: string; outcome: string | null }[]
   cost: CostBreakdown
   report: { band: Band; overall: number | null; coverage: number } | null
   /** One rating per evaluated question (score null = non-answer, not wrong). */
@@ -433,6 +431,8 @@ export interface CandidateSession {
   currentQuestionId: string | null
   drafts: Record<string, string>
   finalised: boolean
+  /** The deadline passed (expired, or never started in time): show "this link has expired". */
+  linkExpired?: boolean
 }
 
 export interface InterviewerTurn {

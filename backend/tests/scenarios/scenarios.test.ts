@@ -11,8 +11,9 @@ import { createTestApp } from '../helpers/testApp.ts'
 const scenarios = loadScenarios()
 
 describe('brief scenarios', () => {
-  it('has all 30 scenario files', () => {
-    expect(scenarios.map((s) => s.number)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1))
+  // Brief scenarios 11 and 12 (phone call retries) were retired with the phone channel; numbers keep the brief's order.
+  it('has the 28 scenario files (brief 1–30 without the retired phone scenarios 11 and 12)', () => {
+    expect(scenarios.map((s) => s.number)).toEqual(Array.from({ length: 30 }, (_, i) => i + 1).filter((n) => n !== 11 && n !== 12))
   })
 
   for (const s of scenarios) {
