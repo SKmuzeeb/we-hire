@@ -30,10 +30,18 @@ export class GroqProvider implements LLMProvider {
     this.evalModel = cfg.evalModel
   }
 
+  /**
+   * Retries: network errors, 5xx, 429 (waiting as long as Groq's retry-after asks — the free tier is
+   * 8,000 tokens/minute, so a plan right after scoring often has to wait a few seconds) and 400
+   * json_validate_failed (the model occasionally emits malformed JSON; a retry usually succeeds).
+   * Groq's error code is kept in the message so a fallback records the real reason.
+   */
   private async request(path: string, init: RequestInit): Promise<Response> {
     let last: LLMError | null = null
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (attempt > 0) await sleep(500 * 2 ** (attempt - 1) + Math.floor(Math.random() * 250))
+    let waitMs = 0
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt > 0) await sleep(Math.max(waitMs, 500 * 2 ** (attempt - 1)) + Math.floor(Math.random() * 250))
+      waitMs = 0
       let res: Response
       try {
         res = await this.fetch(`${this.cfg.baseUrl}${path}`, {
@@ -47,16 +55,30 @@ export class GroqProvider implements LLMProvider {
       }
       if (res.status === 401 || res.status === 403) throw new LLMError('unauthorized', `Groq rejected the API key (${res.status})`)
       if (res.status === 429 || res.status >= 500) {
+        // retry-after is in seconds; cap the wait so a request never hangs for long.
+        if (res.status === 429) waitMs = Math.min(20_000, Math.ceil(Number(res.headers.get('retry-after') ?? '0') * 1000) || 3000)
         last = new LLMError(res.status === 429 ? 'rate_limited' : 'unavailable', `Groq responded ${res.status}`)
         continue
       }
-      if (!res.ok) throw new LLMError('invalid_output', `Groq responded ${res.status}`)
+      if (!res.ok) {
+        const code = await res
+          .json()
+          .then((b) => (b as { error?: { code?: string } })?.error?.code ?? '')
+          .catch(() => '')
+        last = new LLMError('invalid_output', `Groq responded ${res.status}${code ? ` (${code})` : ''}`)
+        if (code === 'json_validate_failed') continue
+        throw last
+      }
       return res
     }
     throw last ?? new LLMError('unavailable', 'Groq request failed')
   }
 
-  private async chat(model: string, messages: ChatMessage[], temperature: number): Promise<LLMResult<unknown>> {
+  /**
+   * `maxTokens` covers the model's reasoning AND the JSON answer (gpt-oss reasons before answering);
+   * too small a budget truncates the JSON and Groq rejects the response with HTTP 400.
+   */
+  private async chat(model: string, messages: ChatMessage[], temperature: number, maxTokens = 2000): Promise<LLMResult<unknown>> {
     const started = performance.now()
     const res = await this.request('/chat/completions', {
       method: 'POST',
@@ -66,7 +88,7 @@ export class GroqProvider implements LLMProvider {
         messages,
         temperature,
         seed: 7,
-        max_tokens: 2000,
+        max_tokens: maxTokens,
         response_format: { type: 'json_object' },
         ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
       }),
@@ -85,7 +107,8 @@ export class GroqProvider implements LLMProvider {
   }
 
   generatePlan(ctx: PlanContext) {
-    return this.chat(this.cfg.chatModel, planPrompt(ctx), 0.3)
+    // 8–10 detailed questions with key points, grounded in a long JD: needs a larger budget than a single score.
+    return this.chat(this.cfg.chatModel, planPrompt(ctx), 0.3, 6000)
   }
 
   evaluateAnswer(ctx: EvaluationContext) {

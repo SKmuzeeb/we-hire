@@ -200,7 +200,9 @@ export function InterviewRoomPage() {
                         <Badge tone="primary">{q.competency}</Badge>
                         <Badge>{q.answerType}</Badge>
                         <Badge>weight {q.weight}</Badge>
-                        <Badge title="Rubric key points">{q.keyPoints.join(' · ')}</Badge>
+                        <Badge title="Rubric key points" className="h-auto whitespace-normal">
+                          {q.keyPoints.join(' · ')}
+                        </Badge>
                       </div>
                     </li>
                   ))}

@@ -22,11 +22,22 @@ export function locateQuote(text: string, quote: string): { start: number; end: 
   return j >= 0 ? { start: -1, end: -1 } : null
 }
 
+/**
+ * Supporting evidence must be quoted verbatim — a fabricated supporting quote voids the result.
+ * Models sometimes put a remark about what is MISSING into a "gap" item ("(no mention of
+ * timeouts)") instead of a quote; that remark is dropped (the gap is already in the reasoning)
+ * rather than discarding an otherwise valid score. At least one verbatim quote must remain.
+ */
 export function validateEvaluation(raw: unknown, answerText: string): { ok: true; value: EvaluationOutput } | { ok: false; reason: string } {
   const parsed = evaluationOutputSchema.safeParse(raw)
   if (!parsed.success) return { ok: false, reason: 'schema validation failed' }
-  for (const e of parsed.data.evidence) if (!locateQuote(answerText, e.quote)) return { ok: false, reason: 'evidence quote not found verbatim in the answer' }
-  return { ok: true, value: parsed.data }
+  const evidence = []
+  for (const e of parsed.data.evidence) {
+    if (locateQuote(answerText, e.quote)) evidence.push(e)
+    else if (e.type === 'supporting') return { ok: false, reason: 'evidence quote not found verbatim in the answer' }
+  }
+  if (evidence.length === 0) return { ok: false, reason: 'evidence quote not found verbatim in the answer' }
+  return { ok: true, value: { ...parsed.data, evidence } }
 }
 
 /** The text that is scored for one question: all included segments, in seq order (follow-ups merge in). */

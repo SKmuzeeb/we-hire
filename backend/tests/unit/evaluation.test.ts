@@ -57,6 +57,16 @@ describe('stub evaluator is deterministic and evidence-based', () => {
     expect(validateEvaluation({ ...ok, evidence: [{ quote: 'Kafka exactly-once', type: 'supporting' }] }, 'store it under a unique index').ok).toBe(false)
     expect(validateEvaluation({ ...ok, score: 9 }, 'x').ok).toBe(false)
   })
+
+  it('drops a "gap" remark that is not a quote instead of discarding a valid score', () => {
+    const answer = 'A mock provider that returns canned responses.'
+    const raw = { label: 'partial', score: 2, reasoning: 'Covers mocking; no timeouts or errors.', confidence: 0.7, evidence: [{ quote: 'A mock provider that returns canned responses.', type: 'supporting' }, { quote: '(no mention of timeouts or error handling)', type: 'gap' }] }
+    const r = validateEvaluation(raw, answer)
+    expect(r.ok).toBe(true)
+    if (r.ok) expect(r.value.evidence).toEqual([{ quote: 'A mock provider that returns canned responses.', type: 'supporting' }])
+    // Still refused when nothing verbatim remains.
+    expect(validateEvaluation({ ...raw, evidence: [{ quote: '(nothing relevant)', type: 'gap' }] }, answer).ok).toBe(false)
+  })
 })
 
 describe('question plan: model skill labels map onto the job description', () => {

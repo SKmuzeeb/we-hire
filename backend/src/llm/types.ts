@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { JobDescriptionDoc } from '../db/types.ts'
 
 export const PLAN_PROMPT_VERSION = 'plan@3.0.0'
-export const EVAL_PROMPT_VERSION = 'eval@3.0.0'
+export const EVAL_PROMPT_VERSION = 'eval@3.1.0'
 export const TURN_PROMPT_VERSION = 'turn@3.0.0'
 export const RUBRIC_VERSION = 'rubric-keypoints@3.0.0'
 export const SCORING_POLICY_VERSION = 'scoring@3.0.0'
