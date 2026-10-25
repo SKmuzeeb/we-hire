@@ -101,7 +101,7 @@ export class BrowserSpeechSynthesisProvider implements TextToSpeechProvider {
     return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined'
   }
 
-  speak(text: string, language: InterviewLanguage) {
+  speak(text: string, language: InterviewLanguage, opts: { onWord?: () => void } = {}) {
     if (!this.isSupported()) return Promise.resolve()
     const synth = window.speechSynthesis
     synth.cancel()
@@ -120,6 +120,10 @@ export class BrowserSpeechSynthesisProvider implements TextToSpeechProvider {
       const safety = setTimeout(done, Math.max(4_000, text.length * 90))
       u.onend = done
       u.onerror = done
+      // Not every voice reports word boundaries; the avatar falls back to a generic talking loop.
+      u.onboundary = (e) => {
+        if (e.name === 'word') opts.onWord?.()
+      }
       synth.speak(u)
     })
   }

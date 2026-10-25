@@ -41,7 +41,8 @@ export interface SpeechToTextProvider {
 
 export interface TextToSpeechProvider {
   isSupported(): boolean
-  speak(text: string, language: InterviewLanguage): Promise<void>
+  /** `onWord` fires at each spoken word when the voice reports boundaries (drives the avatar's lips). */
+  speak(text: string, language: InterviewLanguage, opts?: { onWord?: () => void }): Promise<void>
   cancel(): void
 }
 

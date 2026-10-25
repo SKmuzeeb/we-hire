@@ -1,6 +1,7 @@
 import { Bot, Loader2, RotateCcw } from 'lucide-react'
-import type { CandidateSession, InterviewerTurn } from '@/api/types'
+import type { CandidateSession, Channel, InterviewerTurn } from '@/api/types'
 import { cn } from '@/utils/cn'
+import { AvatarInterviewer } from './AvatarInterviewer'
 
 type Question = CandidateSession['questions'][number]
 
@@ -18,15 +19,38 @@ function Waveform({ active }: { active: boolean }) {
   )
 }
 
-export function InterviewerPanel({ turn, question, total, thinking, speaking, onReplay }: { turn: InterviewerTurn | null; question: Question; total: number; thinking: boolean; speaking: boolean; onReplay: () => void }) {
+export function InterviewerPanel({
+  turn,
+  question,
+  total,
+  thinking,
+  speaking,
+  onReplay,
+  channel = 'voice',
+  wordTick = 0,
+}: {
+  turn: InterviewerTurn | null
+  question: Question
+  total: number
+  thinking: boolean
+  speaking: boolean
+  onReplay: () => void
+  /** "avatar" shows the animated interviewer face; "voice"/"phone" show the voice indicator. */
+  channel?: Channel
+  wordTick?: number
+}) {
   return (
     <section aria-label="AI interviewer" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-6 py-6 text-center">
-      <div className="relative flex size-28 items-center justify-center">
-        {speaking && <span aria-hidden className="absolute inset-0 rounded-full bg-primary/20 motion-safe:animate-ping" />}
-        <span className={cn('relative flex size-24 items-center justify-center rounded-full border-2 bg-room-raised', speaking ? 'border-primary' : 'border-room-border')}>
-          <Bot aria-hidden className="size-10 text-primary" />
-        </span>
-      </div>
+      {channel === 'avatar' ? (
+        <AvatarInterviewer state={speaking ? 'speaking' : thinking ? 'thinking' : 'listening'} wordTick={wordTick} />
+      ) : (
+        <div className="relative flex size-28 items-center justify-center">
+          {speaking && <span aria-hidden className="absolute inset-0 rounded-full bg-primary/20 motion-safe:animate-ping" />}
+          <span className={cn('relative flex size-24 items-center justify-center rounded-full border-2 bg-room-raised', speaking ? 'border-primary' : 'border-room-border')}>
+            <Bot aria-hidden className="size-10 text-primary" />
+          </span>
+        </div>
+      )}
       <div className="flex items-center gap-3 text-sm text-room-muted">
         <Waveform active={speaking} />
         <span aria-live="polite">{thinking ? 'Interviewer is preparing…' : speaking ? 'Interviewer is speaking' : 'Listening'}</span>

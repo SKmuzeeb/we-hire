@@ -92,6 +92,76 @@
   }
 }
 
+/* ---- AI interviewer avatar ---- */
+/* Irregular open/close so speech does not look like a metronome. */
+@keyframes avatar-talk {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  18% {
+    transform: scaleY(0.9);
+  }
+  32% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+  66% {
+    transform: scaleY(0.35);
+  }
+  82% {
+    transform: scaleY(0.75);
+  }
+}
+@keyframes avatar-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes avatar-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes avatar-nod {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  40% {
+    transform: rotate(1.6deg) translateY(1px);
+  }
+}
+.avatar-mouth-talk {
+  animation: avatar-talk 0.42s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.avatar-eye {
+  animation: avatar-blink 4.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.avatar-breathe {
+  animation: avatar-breathe 4s ease-in-out infinite;
+}
+.avatar-nod {
+  animation: avatar-nod 2.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

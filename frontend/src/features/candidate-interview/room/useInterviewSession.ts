@@ -41,6 +41,8 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
   const [turn, setTurn] = useState<InterviewerTurn | null>(null)
   const [thinking, setThinking] = useState(false)
   const [speaking, setSpeaking] = useState(false)
+  /** Increments at every spoken word (when the voice reports boundaries); drives the avatar's lips. */
+  const [wordTick, setWordTick] = useState(0)
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
   const [pendingEvents, setPendingEvents] = useState(0)
   const [interviewerVoice, setInterviewerVoice] = useState(() => tts.isSupported())
@@ -74,7 +76,7 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
       setTurn(t)
       if (voiceRef.current && tts.isSupported()) {
         setSpeaking(true)
-        await tts.speak(t.say, language)
+        await tts.speak(t.say, language, { onWord: () => setWordTick((n) => n + 1) })
         setSpeaking(false)
       }
     },
@@ -215,6 +217,7 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
     turn,
     thinking,
     speaking,
+    wordTick,
     save,
     pendingEvents,
     interviewerVoice,

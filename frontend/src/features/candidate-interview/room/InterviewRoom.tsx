@@ -130,7 +130,7 @@ export function InterviewRoom({ api, session, language, media, onFinished }: { a
         <div className="relative flex min-h-0 flex-1 flex-col">
           <RoomBanners banners={banners} />
           <SelfViewTile stream={media.stream} cameraOn={cameraOn} micOn={micOn} level={level} />
-          <InterviewerPanel turn={s.turn} question={s.current} total={s.total} thinking={s.thinking} speaking={s.speaking} onReplay={s.replay} />
+          <InterviewerPanel turn={s.turn} question={s.current} total={s.total} thinking={s.thinking} speaking={s.speaking} onReplay={s.replay} channel={session.channel} wordTick={s.wordTick} />
         </div>
         <AnswerPanel
           captured={s.captured}

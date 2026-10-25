@@ -95,6 +95,22 @@ describe('candidate interview room (server-backed)', () => {
     expect(sessionStorage.getItem(`exterview.candidate.${ID}`)).toBe('verified-token')
   })
 
+  it('shows the animated AI interviewer for avatar interviews, and the voice indicator otherwise', async () => {
+    const user = userEvent.setup()
+    const be = backend({ session: { channel: 'avatar' } })
+    const { unmount } = renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    await start(user)
+    const avatar = await screen.findByTestId('avatar-interviewer')
+    expect(avatar).toHaveAccessibleName(/Aria, AI interviewer/)
+    expect(avatar).toHaveAttribute('data-state', 'listening')
+    unmount()
+
+    const voice = backend()
+    renderRoute(path, testServices(voice.fetchImpl), { signedIn: false })
+    await start(user)
+    expect(screen.queryByTestId('avatar-interviewer')).not.toBeInTheDocument()
+  })
+
   it('starts, presents the configured question, and saves an answer only after the server acknowledges it', async () => {
     const be = backend()
     const user = userEvent.setup()
