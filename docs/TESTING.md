@@ -1,95 +1,90 @@
 # Testing
 
-## How to run
+## How to run the tests
+
+From the main folder:
 
 ```bash
-npm test                                   # backend (real mongod, started automatically) + frontend
-npm --prefix backend run test:scenarios    # the 30 scenario tests
-npm --prefix backend run test:acceptance   # A1–A9 (A1 spawns and SIGKILLs a real worker process)
-npm run sim:all | npm run load | npm run demo:crash     # reports/
-npm --prefix backend run e2e               # against a RUNNING backend and its database (e.g. Atlas)
+npm test                                   # all backend tests, then all website tests
+npm --prefix backend run test:scenarios    # only the 28 test stories
+npm --prefix backend run test:acceptance   # only the acceptance tests A1–A9
+npm run sim:all                            # run the 28 stories and write reports/scenario-run.md
+npm run load                               # load test: 1,000 interviews
+npm run demo:crash                         # crash test: kill the worker 3 times
+npm --prefix backend run e2e               # check a RUNNING backend and its real database
 ```
 
-**Backend tests:**
-- They run against a **real `mongod`**: a single-node replica set from `mongodb-memory-server`, so transactions and failpoints work. No Docker or Atlas is needed.
-- They always use the deterministic stub LLM.
-- Test files run serially, so the crash and outage tests aren't starved of CPU.
+**Important:**
+- `npm test` uses its **own temporary database** (a real MongoDB started automatically by `mongodb-memory-server`). It does **not** touch Atlas. No Docker is needed.
+- `npm run sim:all`, `npm run load` and `npm run demo:crash` **write to the database in `backend/.env`**. Don't run them if you want your Atlas data to stay empty.
+- Tests always use the free built-in scorer, never Groq.
+- Website tests run the real screens against a pretend backend (only `fetch` is faked).
 
-**Frontend tests** run the real UI against a mocked HTTP backend: only `fetch` is mocked.
+## Latest results (25 Oct 2026, Windows 11, Node 24.22.1)
 
-## Results (25 Oct 2026, Windows 11, Node 24.22.1)
+Full output: `reports/test-run-backend.txt` and `reports/test-run-frontend.txt`.
 
-Full logs are in `reports/test-run-backend.txt` and `reports/test-run-frontend.txt`.
+**Backend: 13 files, 124 tests, all pass.**
 
-**Backend: 7 files, 98 tests, all passing.**
-
-| File | Tests | What it covers |
+| File | Tests | What it checks |
 | --- | --- | --- |
-| `tests/scenarios/scenarios.test.ts` | 29 | One test per brief scenario (`scenario 01:` … `scenario 30:`, without the retired phone scenarios 11 and 12), plus "has the 28 files" |
-| `tests/api/gaps.test.ts` | 8 | Walkthrough gaps G1–G6: never-started expiry and late start refused, Extend, phone rejected, gibberish detector and interviewer lines, heartbeat sweep, weighted ASR confidence |
-| `tests/acceptance/a01-crash-recovery.test.ts` | 1 | **A1:** worker process killed with SIGKILL 3 times mid-batch; all invariants 0 |
-| `tests/acceptance/a02-a09-acceptance.test.ts` | 10 | A2, A3, A4, A5, A6, A7 (×2), A8 (×2), A9 |
-| `tests/api/api.test.ts` | 17 | Repeatable setup and seed; dev sign-in; auth; health; full HTTP lifecycle from a candidate token; duplicate/conflict events; candidate scope; turn guard; validation ($-operators, 413, bad timezone…); costs; simulations; reliability |
-| `tests/unit/policies-reducer.test.ts` | 12 | No start after the deadline; expiry; billing; pricing; pause vs interruption; N2; finalisation; withdrawal; late events; unconfigured questions; interviewer silence; no path to `decided` |
-| `tests/unit/evaluation.test.ts` | 20 | Non-answer rules (English, Hindi, Telugu); injection; deterministic, evidence-based stub; language parity; output validation; aggregation (exclusion, coverage, bands, weights) |
-| `tests/unit/config-and-connection.test.ts` | 7 | Configuration errors without leaking secrets; unreachable database; redaction |
+| `tests/scenarios/scenarios.test.ts` | 29 | One test per story (1–30 without the removed phone stories 11 and 12), plus "all 28 files exist" |
+| `tests/acceptance/a01-crash-recovery.test.ts` | 1 | **A1:** the worker process is killed 3 times in the middle of work; nothing is lost or doubled |
+| `tests/acceptance/a02-a09-acceptance.test.ts` | 10 | A2–A9: repeats and wrong order, coming back, non-answers, tricks, same score every time, exactly-once decisions, only people decide, companies separated |
+| `tests/api/api.test.ts` | 17 | Setup and demo data, sign-in, health, a full interview through the API, repeated events, input checks, costs, Simulation Lab, Reliability |
+| `tests/api/gaps.test.ts` | 9 | The fixed gaps G1–G7 (see docs/GAPS-TO-FIX.md) |
+| `tests/api/platform.test.ts` | 4 | Product admin: sees counts and payments, never names or answers |
+| `tests/api/verification.test.ts` | 4 | Candidate email code |
+| `tests/api/invites.test.ts` | 5 | Invite emails: sent once, retried, limits |
+| `tests/api/job-lanes.test.ts` | 1 | Simulation Lab jobs never mix with live jobs |
+| `tests/unit/policies-reducer.test.ts` | 12 | Interview rules: pause vs interruption, deadline, expiry, billing, stop, late events |
+| `tests/unit/evaluation.test.ts` | 22 | Non-answers (English, Hindi, Telugu), trick removal, scoring, checks on the AI reply, totals |
+| `tests/unit/groq-provider.test.ts` | 3 | Groq client: waits when rate-limited, retries a bad reply |
+| `tests/unit/config-and-connection.test.ts` | 7 | Settings errors never show secrets; database unreachable |
 
-**Frontend: 3 files, 20 tests, all passing.**
-- **Recruiter app:** dev sign-in; overview from `/dashboard` with cost per interview; backend-down error with retry; interview list filters; report (non-answers, injection flag, language, re-score); Inbox (Idempotency-Key reused on retry, 409 handled, validation); costs page.
-- **Candidate room:** missing token; question → answer → **"Saved to server" only after the acknowledgement**, with monotonic seq and deterministic event IDs; empty answer rejected; **server down → the answer is kept and retried with the same event IDs**; resume continues seq from the server and shows the saved draft; exit = interruption; stop = withdrawal; completion message.
-- **Silence timer.**
+**Website: 6 files, 34 tests, all pass.**
+- **Company screens:** sign-in, overview, interview list filters, reports, Inbox (a retried decision is sent once), costs.
+- **Candidate room:** missing link token, expired link, email code, "Saved to server" only after the server confirms, server down → the answer is kept and sent again, coming back continues where it stopped, stop and exit.
+- **Paging:** 10 rows per page and "show more" on scroll.
+- **Silence timer**, **avatar lip timing**, and the plain-language names of Simulation Lab checks.
 
-`tsc` passes with 0 errors in both apps, and `vite build` succeeds.
+Type checks (`tsc`) pass with 0 errors in both apps, and the website builds.
 
-## Generated reports
+## Reports made by the scripts
 
 | Report | Result |
 | --- | --- |
-| `reports/scenario-run.md` | **28/28 scenarios passed**, each with an expected-vs-actual assertion table |
-| `reports/crash-demo.md` | 60 interviews, 2,010 events; worker killed with SIGKILL at 96, 165 and 202 applied events; **all invariants 0**; 60/60 completed, 60 charges, 480 segments |
+| `reports/scenario-run.md` | **28 of 28 stories pass**, each with an expected-vs-actual table |
+| `reports/crash-demo.md` | 60 interviews; the worker was killed 3 times; **nothing lost, nothing doubled**; 60 completed, 60 charges |
 | `reports/load-run.md` | **1,000 interviews**, 33,000 events (details below) |
 
-**Load run details:**
-- **Throughput:** 305 interviews/min.
-- **Latency:** ingest p95 28 ms per event; apply step p95 137 ms; evaluate p95 51 ms.
-- **Invariants:** all 0.
-- **Cost:** about $0.0088 per interview projected (model cost).
-- **Bottleneck:** `apply_events` (96 % of worker time).
-- **End-to-end latency:** p95 ~183 s, which is mostly **queue wait** — ingestion finished at 39 s and the 8 worker loops drained the backlog.
+These report files are written by the scripts, so they use more technical wording.
 
-## Live verification on MongoDB Atlas + Groq
+**Load test details:**
+- About 305 interviews per minute.
+- Saving an event: 28 ms (95% of the time faster than this).
+- All checks: 0 problems.
+- AI cost: about $0.0088 per interview (estimated).
+- The slowest part is applying events (96% of worker time). Most of the end-to-end wait is time spent in the queue.
 
-On database `exterview_v2`:
-1. `db:setup` created 18 collections and 43 indexes.
-2. `db:seed` inserted 10 documents.
-3. `db:check` passed.
+## Live check on MongoDB Atlas + Groq
 
-I then ran `npm start` with `LLM_PROVIDER=groq` and `npm run e2e`: **17/17 PASS**.
-- **Question plan:** generated by `groq:openai/gpt-oss-20b` (on the second attempt, after normalisation and one retry).
-- **Interviewer phrasing** of the configured question came from Groq.
-- **Events:** 33 stored; a network retry of 6 events was deduplicated.
-- **Completion:** the worker completed and evaluated the interview; exactly one charge (USD 5).
-- **Scoring:** "I don't know" was labelled with a null score. The injection was flagged. Scoring used `groq:openai/gpt-oss-120b`, with evidence checked verbatim.
-- **Repeatability:** re-score identical.
-- **Inbox:** two reviewers at once gave 200 and 409; the duplicate delivery replayed the original result.
-- **Tenancy:** another tenant got 404.
-- **Invariants** held.
-- **Measured cost per interview:** **$0.0016** from Groq's own token counts. That breaks down as:
+With the real database and `LLM_PROVIDER=groq`, `npm --prefix backend run e2e` passed **17 of 17** checks:
+- Groq made the questions and the interviewer's wording.
+- A network retry of 6 events was saved only once.
+- The interview was completed, scored by Groq, and charged exactly once (USD 5).
+- "I don't know" got no score; the trick sentence was flagged; proof sentences were checked word for word.
+- Re-scoring gave the same result.
+- Two reviewers at once: one won, the other was told who decided.
+- Another company got "not found".
+- Measured AI cost: **$0.0016 per interview** (question plan $0.00036, interviewer $0.000046, scoring $0.00118). The "I don't know" answer cost nothing because it never went to the AI.
 
-  | Purpose | Calls | Tokens (in + out) | Cost |
-  | --- | --- | --- | --- |
-  | Question plan | 2 | 630 + 1,042 | $0.00036 |
-  | Interviewer turn | 1 | 266 + 88 | $0.000046 |
-  | Evaluation | 7 | 2,764 + 1,281 | $0.00118 |
+## Not tested yet
 
-  The non-answer cost nothing because it never reached the model.
+- Groq in automatic tests. Hindi and Telugu with Groq. Whisper with real audio.
+- Real camera, microphone, speech and full screen (only tested with fakes and by hand; no browser robot).
+- Killing the API process (only the worker was killed). Answers are confirmed only after saving, and the browser retries with the same ids, so this should be safe.
+- Atlas switching to another server, and several API servers at once.
+- The assessors' own unseen stories (A11).
 
-**CORS:** a preflight from `http://localhost:5173` is allowed, and one from a foreign origin gets no allow header.
-
-## Not tested / gaps
-
-- Groq is not called in automated tests (they use the stub). Hindi and Telugu scoring with Groq, and Whisper with real audio, are not live-tested.
-- The real camera, microphone, speech recognition and fullscreen are covered by unit tests with fakes and by manual use only. There is no browser automation.
-- Killing the **API process** isn't demoed separately. Events are acknowledged only after commit, and clients retry with the same IDs; this is covered by the frontend retry test and by duplicate-delivery scenarios.
-- Atlas primary failover, and multiple API instances against Atlas, aren't tested. Workers do run as separate processes in A1 and the crash demo.
-- A11 (the assessors' own unseen scenarios) can't be claimed in advance.
+See [GAPS-TO-FIX.md](GAPS-TO-FIX.md) for the full open list.

@@ -1,135 +1,117 @@
-# Architecture — Resilient Interview Swarm
+# Architecture — how We Hire is built
 
-## Components
+## The parts
 
 ```mermaid
 flowchart LR
   subgraph Clients
     CR[Candidate room<br/>React, camera, voice/text]
-    RW[Recruiter workspace<br/>React]
-    SIM[Simulator<br/>30 scenario files]
-    VEN[Vendor webhooks<br/>voice / avatar]
+    RW[Company screens<br/>React]
+    SIM[Simulator<br/>28 test stories]
   end
   subgraph API["Backend API (Fastify)"]
-    ING[POST /events<br/>store-first ingest]
-    Q[Queries: interviews, reports,<br/>inbox, costs, reliability]
-    DEC[POST /inbox/:id/decision<br/>exactly-once]
+    ING[POST /events<br/>save first]
+    Q[Read screens: interviews, reports,<br/>inbox, costs, reliability]
+    DEC[POST /inbox/:id/decision<br/>exactly once]
     AI[/candidate/turn, /transcribe/]
   end
   subgraph Worker["Worker (same or separate process)"]
-    APPLY[apply_events<br/>pure reducer, seq order]
-    TIMERS[timers: pause, expiry,<br/>contact, reminders, outage]
-    EVAL[evaluate<br/>rules → injection strip → LLM → validate → aggregate]
+    APPLY[apply_events<br/>rules, in order]
+    TIMERS[timers: pause, expiry,<br/>heartbeat check, reminders, outage]
+    EVAL[evaluate<br/>rules → remove tricks → AI → check → total]
   end
-  DB[(MongoDB Atlas<br/>replica set)]
-  LLM[Groq<br/>gpt-oss-20b / 120b / whisper]
+  DB[(MongoDB Atlas)]
+  LLM[Groq AI<br/>gpt-oss-20b / 120b / whisper]
 
   CR --> ING
-  VEN --> ING
   SIM --> ING
   RW --> Q
   RW --> DEC
   CR --> AI --> LLM
-  ING -- "txn: event + answer segment + job" --> DB
-  DB -- "claim job (lease)" --> APPLY
-  APPLY -- "txn: state + effects (charge, inbox, jobs)" --> DB
+  ING -- "one transaction: event + answer + job" --> DB
+  DB -- "take a job (with a time lock)" --> APPLY
+  APPLY -- "one transaction: new state + charge, inbox, jobs" --> DB
   TIMERS --> DB
   EVAL --> LLM
-  EVAL -- "txn: evaluations + report + inbox item" --> DB
-  DEC -- "txn: conditional update + attempt" --> DB
+  EVAL -- "one transaction: scores + report + inbox item" --> DB
+  DEC -- "one transaction: decision + record" --> DB
 ```
 
-- **Store first, process later.** `POST /events` writes the event **and the answer segment it carries** in one MongoDB transaction, together with an `apply_events` job. Once that commits, the answer can never be lost (N1), whatever happens to the API or worker afterwards.
-- **One pure state machine.** `domain/reducer.ts` takes the interview document and one event and returns the next state plus effects. It does no I/O and reads no clock: all time comes from the event's `occurredAt`. The same events in the same order always produce the same state, which is what A2 relies on.
-- **Durable jobs** (`jobs` collection = transactional outbox):
-  - each job id is a deterministic effect key, so the same job can never be enqueued twice;
-  - workers claim jobs atomically with a lease, so a worker killed with `kill -9` simply loses its lease and the job is reclaimed;
-  - failures retry with exponential back-off, and a job is dead-lettered after 6 attempts.
-- **Side effects run once.** Calls, reminders, resumes, charges and Inbox items each have a unique key enforced by a MongoDB unique index. A re-run is a no-op, which is how A1 gets "0 side effects executed twice".
-- **The LLM is outside transactions.** It is only called from the backend, with the key on the server; the browser never sees it. Its output is validated before it is persisted.
+In simple words:
 
-## Interview state machine
+- **Save first, work later.** When the candidate's browser sends an answer, the API saves the answer and a "to do" job in **one database transaction**, then replies "saved". From that moment the answer cannot be lost, even if the server crashes.
+- **One set of rules.** `backend/src/domain/reducer.ts` decides what happens next (pause, interruption, next question, finished…). It only looks at the interview and the event, and never at the clock or the network. So the same events always give the same result.
+- **A job list in the database** (`jobs` collection):
+  - every job has a fixed name (for example `evaluate:<interviewId>`), so the same job can't be added twice;
+  - a worker takes a job with a time lock. If the worker crashes, the lock runs out and another worker takes the job;
+  - a failed job is tried again later, up to 6 times.
+- **Things happen only once.** Charges, Inbox items, emails and reminders each have a unique key in the database. A second copy is simply refused by the database.
+- **The AI is only called from the server.** The API key never goes to the browser, and the AI's answer is checked before it is saved.
+
+## Interview states
 
 ```mermaid
 stateDiagram-v2
   [*] --> scheduled
-  scheduled --> in_progress: interview.started
-  in_progress --> paused: connection.dropped (network)
-  paused --> in_progress: restored < 30 s (same question)
-  paused --> interrupted: no restore within 30 s (timer)
-  in_progress --> interrupted: device_off / platform / vendor drop,<br/>interviewer silent ≥ 20 s, call ended early
-  interrupted --> in_progress: continuation (≤ 3, then Inbox)
-  in_progress --> completed: last configured question answered<br/>→ 1 charge, evaluate, report_review item
-  in_progress --> withdrawn: candidate.stop_requested<br/>→ withdrawal item (no charge)
-  paused --> withdrawn
-  interrupted --> withdrawn
-  interrupted --> expired: min(deadline, interruptedAt + 48 h)<br/>→ expiry item (no charge)
-  interrupted --> platform_failed: admin action (no charge)
-  expired --> interrupted: human "extend" (resume once)
-  completed --> decided: HUMAN decision only
-  withdrawn --> decided: HUMAN decision only
-  expired --> decided: HUMAN decision only
+  scheduled --> in_progress: candidate starts
+  scheduled --> expired: deadline passed, never started
+  in_progress --> paused: internet drop
+  paused --> in_progress: back within 30 s (same question)
+  paused --> interrupted: not back within 30 s
+  in_progress --> interrupted: laptop off, tab closed (no heartbeat 2 min),<br/>AI silent 20 s, platform problem
+  interrupted --> in_progress: candidate comes back (up to 3 times)
+  interrupted --> interrupted: 4th time → waits for a person (Inbox)
+  in_progress --> completed: last question answered<br/>→ charged once, scored, Inbox item
+  in_progress --> withdrawn: candidate stops<br/>→ Inbox item, not charged
+  interrupted --> expired: deadline or 48 h passed<br/>→ Inbox item, not charged
+  expired --> interrupted: person gives more time
+  completed --> decided: PERSON decides
+  withdrawn --> decided: PERSON decides
+  expired --> decided: PERSON decides
+  interrupted --> decided: PERSON decides (too many drops)
 ```
 
-**Per-question progress** is embedded in the interview (bounded: 8–10). Each question moves through `not_asked → asked → (unheard) → partially_answered → answered`.
-- An `unheard` question (dropped while its audio was playing) is re-asked and never treated as a non-answer.
-- An `answered` question is never re-asked or overwritten (N2).
+**Each question** goes `not_asked → asked → partially_answered → answered`. If the internet dropped while the question was being read out, it is marked `unheard` and asked again. An answered question is never asked again and never overwritten.
 
-**Stored at each step:**
-- the interview document: status, progress, `lastAppliedSeq`, `stateVersion`, time used, interruption and continuation counters, outcome, billable flag;
-- the `events` row with its apply status and note;
-- the append-only `answer_segments`;
-- the effects: `billing_ledger`, `inbox_items`, `jobs`, `side_effects`, `audit_logs`.
-
-## Data flow of one answer
+## What happens to one answer
 
 ```mermaid
 sequenceDiagram
   participant C as Candidate browser
-  participant O as Client outbox (sessionStorage)
+  participant O as Browser outbox
   participant A as API
   participant M as MongoDB
   participant W as Worker
-  participant L as Groq
-  C->>O: answer.segment + answer.completed (seq n, n+1; ids iv-c<n>)
-  O->>A: POST /events (retry with back-off until acknowledged)
-  A->>M: TXN insert event + segment + apply job (dup id → no-op)
-  M-->>A: committed (majority)
-  A-->>O: 202 stored → UI shows "Saved to server"
-  W->>M: claim apply job (lease)
-  W->>W: reduce(interview, event) — in seq order, gaps buffered
-  W->>M: TXN interview vN+1 + event applied + effects (charge, evaluate job, inbox)
-  W->>M: claim evaluate job
-  W->>W: classify by rules → strip injection → cache lookup
-  W->>L: score sanitized answer (temp 0, seed, rubric key points)
-  L-->>W: JSON → Zod + verbatim-evidence check
-  W->>M: TXN evaluations + report + report_review item + audit
+  participant L as Groq AI
+  C->>O: answer pieces (numbered 1, 2, 3…)
+  O->>A: send (try again until the server says "saved")
+  A->>M: one transaction: event + answer + job (a repeat is ignored)
+  A-->>O: "saved" → screen shows "Saved to server"
+  W->>M: take the job
+  W->>W: apply the rules, in number order
+  W->>M: one transaction: new interview state + charge / evaluate job / Inbox item
+  W->>M: take the evaluate job
+  W->>W: check for "I don't know" etc. → remove tricks → look in the cache
+  W->>L: score the cleaned answer (same settings every time)
+  L-->>W: score + proof sentence → checked word for word
+  W->>M: one transaction: scores + report + Inbox item
 ```
 
-## Why these storage and messaging choices
+## Why MongoDB and why this design
 
-| Need | Choice | Why it fits |
+| Need | What we use | Why |
 | --- | --- | --- |
-| Durable state that survives restarts | **MongoDB Atlas** (replica set, majority writes, multi-document transactions) | Free M0 tier. Transactions make "state + journal + effects" atomic. The documents (interview with embedded plan and progress) match the access pattern. |
-| Exactly-once effects | **Unique indexes** on effect keys (`tenantId+interviewId+entryType` for charges, `tenantId+interviewId+kind` for Inbox items, `effectKey`, `jobId`, `tenantId+eventId`) | The database, not the code, rejects the second copy. This holds under crashes and concurrency. |
-| Queue / durable workflow | **Transactional outbox in MongoDB** (`jobs`) with leases | A job is committed in the same transaction as the state that produced it, so it can't be lost or duplicated. No second system is needed for the prototype. |
-| Ordering and deduplication | Per-interview `seq` plus unique `eventId`; gaps buffered with a 60 s timeout | Vendors retry and reorder; the reducer only ever sees a clean, ordered stream. |
-| Time | Event `occurredAt` drives policies; a virtual clock drives the simulator | Deterministic replays and tests. |
+| Data that survives restarts | MongoDB Atlas with transactions | Free tier. A state change and its side effects are saved together or not at all. |
+| Do things exactly once | Unique indexes on keys | The database refuses the second copy, even during crashes. |
+| A job queue | A `jobs` collection in the same database | A job is saved in the same transaction as the change that made it, so it can't be lost or doubled. No extra system needed. |
+| Order and repeats | A number (`seq`) per interview + a unique event id | Events that arrive twice or in the wrong order are fixed before the rules see them. A missing number is waited for up to 60 s. |
+| Time | The time written on each event | Replays and tests always give the same result. |
 
-**Azure mapping** (the job description's environment):
+**On Microsoft Azure** the same design would use: Durable Functions for jobs and timers, Service Bus for incoming events, Cosmos DB for MongoDB as the database, App Service for the API, and Key Vault for secrets.
 
-| This prototype | Azure equivalent |
-| --- | --- |
-| Jobs and leases | Durable Functions orchestrations (timers, retries) |
-| Ingest | Service Bus with duplicate detection and sessions keyed by `interviewId`, for ordered per-interview processing |
-| Database | Cosmos DB for MongoDB vCore, with `tenantId` as the shard key |
-| API | App Service or Container Apps |
-| Secrets | Key Vault, accessed with managed identity |
+## Companies can't see each other
 
-## Tenant isolation
-
-- **Where the tenant comes from:** the signed token, checked against the user or candidate record in the database. A client header can never set it.
-- **Every query** on tenant data includes `tenantId`.
-- **Every reference** (job description, candidate, interview, Inbox item) is checked inside the same tenant.
-- **Other tenants' data returns 404**, so its existence isn't revealed.
-- **Database-level enforcement:** MongoDB has no row-level security, so this is enforced in code and proven by tests: A9, scenario 30, and the API tests.
+- The company comes from the signed login token, checked against the database. The browser can't choose it.
+- Every database query includes the company id.
+- Asking for another company's data returns "not found", so you can't even tell it exists.
+- MongoDB has no built-in row security, so this is done in code and checked by tests (A9, story 30, API tests).

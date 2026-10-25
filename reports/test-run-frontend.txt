@@ -1,7 +1,10 @@
 ﻿
  RUN  v3.2.7 C:/Users/skmuz/Desktop/we-hire/frontend
 
- ✓ src/features/candidate-interview/room/useSilenceTimer.test.ts (3 tests) 21ms
+ ✓ src/features/simulation/describeCheck.test.ts (2 tests) 5ms
+ ✓ src/features/candidate-interview/room/avatar3d/lipPlan.test.ts (3 tests) 7ms
+ ✓ src/features/candidate-interview/room/useSilenceTimer.test.ts (3 tests) 35ms
+ ✓ src/components/ui/pagination.test.tsx (3 tests) 459ms
 node.exe : stderr | src/app/app.test.tsx > recruiter workspace (live API, no demo data) > shows the dev sign-in when 
 not signed in, and signs in with a seeded user
 At line:1 char:1
@@ -22,17 +25,109 @@ The width(0) and height(0) of chart should be greater than 0,
        or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the
        height and width.
 
- ✓ src/app/app.test.tsx (9 tests) 2612ms
-   ✓ review inbox > sends the decision with an Idempotency-Key and reuses the same key on retry  922ms
-   ✓ review inbox > handles a 409 conflict from another reviewer by refreshing the item  908ms
- ✓ src/features/candidate-interview/CandidateInterview.test.tsx (8 tests) 4259ms
-   ✓ candidate interview room (server-backed) > starts, presents the configured question, and saves an answer only after the server acknowledges it  1097ms
-   ✓ candidate interview room (server-backed) > when the server is unavailable, keeps the answer queued and retries with the SAME event ids  1706ms
-   ✓ candidate interview room (server-backed) > exiting sends an interruption (not a completion) and stopping sends a withdrawal  374ms
-   ✓ candidate interview room (server-backed) > "I want to stop" withdraws and explains it is not a rejection  328ms
+stderr | src/features/candidate-interview/CandidateInterview.test.tsx > candidate interview room (server-backed) > 
+avatar interviews use the 3D interviewer, falling back to the voice view without WebGL; voice interviews have no avatar
+Error: Not implemented: HTMLCanvasElement.prototype.getContext (without installing the canvas npm package)
+    at module.exports 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\jsdom\lib\jsdom\browser\not-implemented.js:9:17)
+    at HTMLCanvasElementImpl.getContext 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\jsdom\lib\jsdom\living\nodes\HTMLCanvasElement-impl.js:42:5)
+    at HTMLCanvasElement.getContext 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\jsdom\lib\jsdom\living\generated\HTMLCanvasElement.js:131:58)
+    at supportsWebGL 
+(C:\Users\skmuz\Desktop\we-hire\frontend\src\features\candidate-interview\room\avatar3d\talkingAvatar.ts:21:22)
+    at C:\Users\skmuz\Desktop\we-hire\frontend\src\features\candidate-interview\CandidateInterviewRoute.tsx:117:28
+    at Object.react_stack_bottom_frame 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:28656:20)
+    at runWithFiberInDEV 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:1048:13)
+    at commitHookEffectListMount 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:13748:29)
+    at commitHookPassiveMountEffects 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:13835:11)
+    at commitPassiveMountOnFiber 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:16906:13) undefined
+Error: Not implemented: HTMLCanvasElement.prototype.getContext (without installing the canvas npm package)
+    at module.exports 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\jsdom\lib\jsdom\browser\not-implemented.js:9:17)
+    at HTMLCanvasElementImpl.getContext 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\jsdom\lib\jsdom\living\nodes\HTMLCanvasElement-impl.js:42:5)
+    at HTMLCanvasElement.getContext 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\jsdom\lib\jsdom\living\generated\HTMLCanvasElement.js:131:58)
+    at supportsWebGL 
+(C:\Users\skmuz\Desktop\we-hire\frontend\src\features\candidate-interview\room\avatar3d\talkingAvatar.ts:21:48)
+    at C:\Users\skmuz\Desktop\we-hire\frontend\src\features\candidate-interview\CandidateInterviewRoute.tsx:117:28
+    at Object.react_stack_bottom_frame 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:28656:20)
+    at runWithFiberInDEV 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:1048:13)
+    at commitHookEffectListMount 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:13748:29)
+    at commitHookPassiveMountEffects 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:13835:11)
+    at commitPassiveMountOnFiber 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:16906:13) undefined
 
- Test Files  3 passed (3)
-      Tests  20 passed (20)
-   Start at  02:03:28
-   Duration  6.24s (transform 427ms, setup 443ms, collect 2.16s, tests 6.89s, environment 1.26s, prepare 307ms)
+stderr | src/features/candidate-interview/CandidateInterview.test.tsx > candidate interview room (server-backed) > 
+avatar interviews use the 3D interviewer, falling back to the voice view without WebGL; voice interviews have no avatar
+Error: Not implemented: HTMLCanvasElement.prototype.getContext (without installing the canvas npm package)
+    at module.exports 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\jsdom\lib\jsdom\browser\not-implemented.js:9:17)
+    at HTMLCanvasElementImpl.getContext 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\jsdom\lib\jsdom\living\nodes\HTMLCanvasElement-impl.js:42:5)
+    at HTMLCanvasElement.getContext 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\jsdom\lib\jsdom\living\generated\HTMLCanvasElement.js:131:58)
+    at supportsWebGL 
+(C:\Users\skmuz\Desktop\we-hire\frontend\src\features\candidate-interview\room\avatar3d\talkingAvatar.ts:21:22)
+    at C:\Users\skmuz\Desktop\we-hire\frontend\src\features\candidate-interview\room\avatar3d\Avatar3D.tsx:14:79
+    at mountStateImpl 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:8650:24)
+    at mountState 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:8671:22)
+    at Object.useState 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:28913:18)
+    at process.env.NODE_ENV.exports.useState 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react\cjs\react.development.js:1309:34)
+    at Avatar3D 
+(C:\Users\skmuz\Desktop\we-hire\frontend\src\features\candidate-interview\room\avatar3d\Avatar3D.tsx:14:29) undefined
+Error: Not implemented: HTMLCanvasElement.prototype.getContext (without installing the canvas npm package)
+    at module.exports 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\jsdom\lib\jsdom\browser\not-implemented.js:9:17)
+    at HTMLCanvasElementImpl.getContext 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\jsdom\lib\jsdom\living\nodes\HTMLCanvasElement-impl.js:42:5)
+    at HTMLCanvasElement.getContext 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\jsdom\lib\jsdom\living\generated\HTMLCanvasElement.js:131:58)
+    at supportsWebGL 
+(C:\Users\skmuz\Desktop\we-hire\frontend\src\features\candidate-interview\room\avatar3d\talkingAvatar.ts:21:48)
+    at C:\Users\skmuz\Desktop\we-hire\frontend\src\features\candidate-interview\room\avatar3d\Avatar3D.tsx:14:79
+    at mountStateImpl 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:8650:24)
+    at mountState 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:8671:22)
+    at Object.useState 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react-dom\cjs\react-dom-client.development.js:28913:18)
+    at process.env.NODE_ENV.exports.useState 
+(C:\Users\skmuz\Desktop\we-hire\frontend\node_modules\react\cjs\react.development.js:1309:34)
+    at Avatar3D 
+(C:\Users\skmuz\Desktop\we-hire\frontend\src\features\candidate-interview\room\avatar3d\Avatar3D.tsx:14:29) undefined
+
+ ✓ src/features/candidate-interview/CandidateInterview.test.tsx (11 tests) 5791ms
+   ✓ candidate interview room (server-backed) > asks for the emailed code first, then opens the interview with the verified token  641ms
+   ✓ candidate interview room (server-backed) > avatar interviews use the 3D interviewer, falling back to the voice view without WebGL; voice interviews have no avatar  425ms
+   ✓ candidate interview room (server-backed) > starts, presents the configured question, and saves an answer only after the server acknowledges it  1155ms
+   ✓ candidate interview room (server-backed) > rejects an empty answer without sending anything  339ms
+   ✓ candidate interview room (server-backed) > when the server is unavailable, keeps the answer queued and retries with the SAME event ids  1849ms
+   ✓ candidate interview room (server-backed) > exiting sends an interruption (not a completion) and stopping sends a withdrawal  423ms
+   ✓ candidate interview room (server-backed) > "I want to stop" withdraws and explains it is not a rejection  353ms
+ ✓ src/app/app.test.tsx (12 tests) 6443ms
+   ✓ recruiter workspace (live API, no demo data) > shows the dev sign-in when not signed in, and signs in with a seeded user  338ms
+   ✓ recruiter workspace (live API, no demo data) > creates a job description from pasted text so it can be picked when scheduling  2443ms
+   ✓ recruiter workspace (live API, no demo data) > schedules an interview and emails the candidate their link by default  1047ms
+   ✓ review inbox > sends the decision with an Idempotency-Key and reuses the same key on retry  926ms
+   ✓ review inbox > handles a 409 conflict from another reviewer by refreshing the item  889ms
+
+ Test Files  6 passed (6)
+      Tests  34 passed (34)
+   Start at  19:15:45
+   Duration  10.31s (transform 948ms, setup 2.25s, collect 4.64s, tests 12.74s, environment 5.78s, prepare 858ms)
 
