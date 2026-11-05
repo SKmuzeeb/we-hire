@@ -34,5 +34,5 @@ const all = [...primaryNav, ...developerNav, ...footerNav, ...platformNav]
 export function titleForPath(pathname: string): string {
   if (pathname === '/') return 'Overview'
   const match = all.filter((n) => n.to !== '/' && pathname.startsWith(n.to)).sort((a, b) => b.to.length - a.to.length)[0]
-  return match?.label ?? 'We Hire'
+  return match?.label ?? 'VivaXAI'
 }

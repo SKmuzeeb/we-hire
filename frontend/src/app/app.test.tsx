@@ -44,7 +44,7 @@ describe('recruiter workspace (live API, no demo data)', () => {
     await user.click(screen.getByRole('button', { name: /^sign in$/i }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
     expect(sent).toEqual({ email: 'reviewer@company.example.test', password: 'correct-horse-42' })
-    expect(localStorage.getItem('wehire.token')).toBe('new-token')
+    expect(localStorage.getItem('vivaxai.token')).toBe('new-token')
   })
 
   it('moves to the email-code step when the account is not confirmed yet', async () => {
@@ -109,7 +109,7 @@ describe('recruiter workspace (live API, no demo data)', () => {
       lastActivityAt: new Date().toISOString(),
     })
     const be = mockBackend({
-      'GET /me': () => ({ ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'We Hire (product admin)', displayName: 'Product Admin' }),
+      'GET /me': () => ({ ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'VivaXAI (product admin)', displayName: 'Product Admin' }),
       'GET /platform/overview': () => ({
         currency: 'USD',
         unitPrice: 5,

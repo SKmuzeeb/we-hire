@@ -24,7 +24,7 @@ const inbox = new Inbox()
 let t: TestApp
 let now = Date.now()
 beforeAll(async () => {
-  t = await createTestApp({ email: inbox, seed: false, config: { PLATFORM_ADMIN_EMAILS: 'Owner@WeHire.example.test' } })
+  t = await createTestApp({ email: inbox, seed: false, config: { PLATFORM_ADMIN_EMAILS: 'Owner@VivaXAI.example.test' } })
   ;(t.ctx as { now: () => Date }).now = () => new Date(now)
 })
 afterAll(async () => t.close())
@@ -88,7 +88,7 @@ describe('register → verify → sign in', () => {
   })
 
   it('makes the configured email the product admin, with no company created', async () => {
-    const { token } = await registerAndVerify('owner@wehire.example.test')
+    const { token } = await registerAndVerify('owner@vivaxai.example.test')
     const me = (await t.app.inject({ method: 'GET', url: '/me', headers: bearer(token) })).json()
     expect(me).toMatchObject({ role: 'platform_admin', tenantId: 'tenant_platform' })
   })

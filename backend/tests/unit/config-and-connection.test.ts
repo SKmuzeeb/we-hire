@@ -23,7 +23,7 @@ describe('configuration', () => {
     expect(() => loadConfig({ ...base, AUTH_SECRET: 'short' })).toThrow(/at least 32/)
     expect(() => loadConfig({ ...base, NODE_ENV: 'production' })).toThrow(/EMAIL_PROVIDER must be smtp/)
     expect(() => loadConfig({ ...base, NODE_ENV: 'production', EMAIL_PROVIDER: 'smtp', SMTP_HOST: 'smtp.example.test', EMAIL_FROM: 'a@b.test' })).toThrow(/FRONTEND_URL must be the https/)
-    const prod = loadConfig({ ...base, NODE_ENV: 'production', EMAIL_PROVIDER: 'smtp', SMTP_HOST: 'smtp.example.test', EMAIL_FROM: 'a@b.test', FRONTEND_URL: 'https://wehire.vercel.app' })
+    const prod = loadConfig({ ...base, NODE_ENV: 'production', EMAIL_PROVIDER: 'smtp', SMTP_HOST: 'smtp.example.test', EMAIL_FROM: 'a@b.test', FRONTEND_URL: 'https://vivaxai.vercel.app' })
     expect(prod.NODE_ENV).toBe('production')
   })
 

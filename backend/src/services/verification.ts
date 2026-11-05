@@ -49,7 +49,7 @@ export async function startVerification(ctx: AppContext, principal: Principal, c
       subject: `${code} is your ${PRODUCT_NAME} verification code`,
       text: `Hi ${cand.name},\n\nYour code to open the "${iv.title}" interview is: ${code}\n\nIt expires in 10 minutes. If you did not request it, ignore this email.\n\n— ${PRODUCT_NAME}`,
       html: `<p>Hi ${escapeHtml(cand.name)},</p><p>Your code to open the <strong>${escapeHtml(iv.title)}</strong> interview is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in 10 minutes. If you did not request it, ignore this email.</p><p style="color:#64748b;font-size:12px">— ${PRODUCT_NAME}</p>`,
-      messageId: `<otp.${p.interviewId}.${now.getTime()}@wehire.local>`,
+      messageId: `<otp.${p.interviewId}.${now.getTime()}@vivaxai.local>`,
     })
   } catch (err) {
     throw new AppError(502, 'email_failed', 'Could not send the verification email. Try again shortly.', { detail: redact(err instanceof Error ? err.message : String(err)).slice(0, 200) })

@@ -1,4 +1,4 @@
-# API documentation — We Hire
+# API documentation — VivaXAI
 
 This page lists every API call, module by module.
 
@@ -37,7 +37,7 @@ Authorization: Bearer <ticket>
 **Errors** look like this (`application/problem+json`):
 
 ```json
-{ "type": "https://wehire.dev/problems/not_found", "title": "Interview not found", "status": 404, "code": "not_found", "correlationId": "…" }
+{ "type": "https://vivaxai.dev/problems/not_found", "title": "Interview not found", "status": 404, "code": "not_found", "correlationId": "…" }
 ```
 
 | Code | Meaning |

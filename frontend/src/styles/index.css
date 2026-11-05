@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * We Hire design tokens. See docs/DESIGN_SYSTEM.md.
+ * VivaXAI design tokens. See docs/DESIGN_SYSTEM.md.
  * Semantic names only — components never reference raw palette values.
  */
 @theme {

@@ -1,7 +1,7 @@
 {
-  "name": "wehire",
+  "name": "vivaxai",
   "private": true,
-  "description": "We Hire (backend + frontend). See README.md.",
+  "description": "VivaXAI (backend + frontend). See README.md.",
   "scripts": {
     "setup": "npm --prefix backend install && npm --prefix frontend install && npm --prefix backend run db:setup",
     "build": "node scripts/vercel-build.mjs",

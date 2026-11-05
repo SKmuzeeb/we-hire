@@ -1,9 +1,9 @@
 {
-  "name": "wehire-backend",
+  "name": "vivaxai-backend",
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "We Hire backend: event-sourced interview workflow on MongoDB, evaluation, Inbox, simulator.",
+  "description": "VivaXAI backend: event-sourced interview workflow on MongoDB, evaluation, Inbox, simulator.",
   "engines": {
     "node": ">=20.19"
   },

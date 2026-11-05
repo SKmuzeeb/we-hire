@@ -6,7 +6,7 @@ import type { SpeechToTextProvider, TextToSpeechProvider } from '@/services/spee
 import { WhisperTranscriptionProvider } from '@/services/speech/WhisperTranscriptionProvider'
 
 /** The name under which the staff session token is kept in localStorage (it expires on the server after 12 hours). */
-export const TOKEN_KEY = 'wehire.token'
+export const TOKEN_KEY = 'vivaxai.token'
 
 /** If storage is blocked (private mode, strict settings) the token lives in memory for this page only. */
 let memoryToken: string | null = null

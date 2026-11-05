@@ -51,7 +51,7 @@ export async function connectDatabase(uri: string, dbName: string, opts: { serve
     retryReads: true,
     writeConcern: { w: 'majority' },
     readConcern: { level: 'majority' },
-    appName: 'wehire-backend',
+    appName: 'vivaxai-backend',
   })
   try {
     await client.connect()

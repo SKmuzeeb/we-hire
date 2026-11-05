@@ -128,7 +128,7 @@ export function PreflightScreen({ api, session, media, language, onLanguageChang
             <div role="meter" aria-label="Microphone input level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)} className="h-2 flex-1 overflow-hidden rounded-full bg-surface-sunken">
               <div className="h-full rounded-full bg-success transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
             </div>
-            <Button variant="secondary" size="sm" disabled={!services.speechOutput.isSupported()} onClick={() => void services.speechOutput.speak('This is the We Hire speaker test. If you can hear this, your speakers work.', language)}>
+            <Button variant="secondary" size="sm" disabled={!services.speechOutput.isSupported()} onClick={() => void services.speechOutput.speak('This is the VivaXAI speaker test. If you can hear this, your speakers work.', language)}>
               <Volume2 aria-hidden />
               Test speakers
             </Button>

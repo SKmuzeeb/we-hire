@@ -83,7 +83,7 @@ export class ApiClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}${path}`, { method, headers, body })
     } catch {
-      throw new ApiError(0, 'Cannot reach We Hire right now. Check your connection and try again.')
+      throw new ApiError(0, 'Cannot reach VivaXAI right now. Check your connection and try again.')
     }
     const text = await res.text()
     let data: unknown

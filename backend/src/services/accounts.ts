@@ -71,7 +71,7 @@ async function sendCode(ctx: AppContext, user: UserDoc, purpose: Purpose, opts: 
       subject,
       text: `Hi ${user.displayName},\n\n${intro} ${code}\n\nOr open ${link}\n\nThe code expires in ${hours}. If you did not ask for it, ignore this email.\n\n— ${PRODUCT_NAME}`,
       html: `<p>Hi ${escapeHtml(user.displayName)},</p><p>${escapeHtml(intro)}</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p><a href="${escapeHtml(link)}">Open ${PRODUCT_NAME}</a></p><p>The code expires in ${hours}. If you did not ask for it, ignore this email.</p><p style="color:#64748b;font-size:12px">— ${PRODUCT_NAME}</p>`,
-      messageId: `<${codeId}@wehire.local>`,
+      messageId: `<${codeId}@vivaxai.local>`,
     })
   } catch (err) {
     throw new AppError(502, 'email_failed', 'Could not send the email. Try again shortly.', { detail: redact(err instanceof Error ? err.message : String(err)).slice(0, 200) })

@@ -1,4 +1,4 @@
-# Architecture — how We Hire is built
+# Architecture — how VivaXAI is built
 
 ## The parts
 

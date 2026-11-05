@@ -1,6 +1,6 @@
-# We Hire — AI Interview Platform
+# VivaXAI — AI Interview Platform
 
-**Live:** https://wehire-app.vercel.app
+**Live:** https://vivaxai.vercel.app
 
 ## Video walkthrough
 
@@ -8,7 +8,7 @@
 
 ## What is this?
 
-We Hire runs first-round job interviews with an AI interviewer.
+VivaXAI (viva = a spoken interview, plus AI) runs first-round job interviews with an AI interviewer.
 
 1. A company adds a job description.
 2. The AI makes 8–10 questions from it.
@@ -44,8 +44,8 @@ It is written in TypeScript. The backend uses Node.js, Fastify and MongoDB Atlas
 ### 2. Get the code
 
 ```bash
-git clone https://github.com/SKmuzeeb/wehire.git
-cd wehire
+git clone https://github.com/SKmuzeeb/we-hire.git
+cd we-hire
 ```
 
 ### 3. Create the settings file
@@ -166,7 +166,7 @@ Steps:
 1. Import the GitHub repository in Vercel (**Add New → Project**). Keep the defaults; `vercel.json` sets the build.
 2. Under **Settings → Environment Variables**, add the backend settings from `backend/.env.example`. For production use:
    - `NODE_ENV=production`, `MONGODB_DB_NAME=wehire`
-   - `FRONTEND_URL` and `CORS_ORIGIN` = your site address, for example `https://wehire-app.vercel.app`
+   - `FRONTEND_URL` and `CORS_ORIGIN` = your site address, for example `https://vivaxai.vercel.app`
    - `EMAIL_PROVIDER=smtp` with the `SMTP_*` values (production refuses to start without real email)
    - a new `AUTH_SECRET` and `CRON_SECRET`, `PLATFORM_ADMIN_EMAILS`, and `LLM_PROVIDER=groq` with `GROQ_API_KEY`
 3. In Atlas → **Network Access**, allow `0.0.0.0/0` (Vercel has no fixed IP addresses). The database user's password protects the data.
