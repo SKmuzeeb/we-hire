@@ -1,6 +1,6 @@
 import type { AppContext, Principal } from '../app/context.ts'
 import { notFound } from '../app/errors.ts'
-import { requireUser } from '../auth/devAuth.ts'
+import { requireUser } from '../auth/auth.ts'
 import { withTransaction } from '../db/collections.ts'
 import type { AnswerLabel, AnswerSegmentDoc, Band, ConfiguredQuestion, EvaluationDoc, EvidenceRef, InterviewDoc, QuestionProgress, ReportDoc } from '../db/types.ts'
 import { newId, normalizeText, sha256 } from '../domain/ids.ts'

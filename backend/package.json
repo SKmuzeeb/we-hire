@@ -1,9 +1,9 @@
 {
-  "name": "resilient-interview-swarm-backend",
+  "name": "wehire-backend",
   "private": true,
   "version": "0.2.0",
   "type": "module",
-  "description": "Resilient Interview Swarm Resilient Interview Swarm backend: event-sourced interview workflow on MongoDB, evaluation, Inbox, simulator.",
+  "description": "We Hire backend: event-sourced interview workflow on MongoDB, evaluation, Inbox, simulator.",
   "engines": {
     "node": ">=20.19"
   },
@@ -16,7 +16,6 @@
     "test:scenarios": "vitest run tests/scenarios",
     "test:acceptance": "vitest run tests/acceptance",
     "db:setup": "tsx --env-file-if-exists=.env scripts/db-setup.ts",
-    "db:seed": "tsx --env-file-if-exists=.env scripts/db-seed.ts",
     "db:check": "tsx --env-file-if-exists=.env scripts/db-check.ts",
     "db:reset:DANGEROUS": "tsx --env-file-if-exists=.env scripts/db-reset.ts",
     "sim": "tsx --env-file-if-exists=.env scripts/sim.ts",
@@ -25,11 +24,11 @@
     "demo:crash": "tsx --env-file-if-exists=.env scripts/crash-demo.ts",
     "invariants": "tsx --env-file-if-exists=.env scripts/invariants.ts",
     "replay": "tsx --env-file-if-exists=.env scripts/replay.ts",
-    "dev:local-db": "tsx scripts/local-db.ts",
-    "e2e": "tsx --env-file-if-exists=.env scripts/e2e.ts"
+    "dev:local-db": "tsx scripts/local-db.ts"
   },
   "dependencies": {
     "@fastify/cors": "^11.0.1",
+    "@vercel/functions": "^2.2.13",
     "fastify": "^5.4.0",
     "luxon": "^3.7.2",
     "mongodb": "^6.17.0",
@@ -40,6 +39,7 @@
     "@types/luxon": "^3.7.6",
     "@types/node": "^24.0.10",
     "@types/nodemailer": "^8.0.2",
+    "esbuild": "^0.25.10",
     "mongodb-memory-server": "^10.1.4",
     "tsx": "^4.20.3",
     "typescript": "~5.8.3",

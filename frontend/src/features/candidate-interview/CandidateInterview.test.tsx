@@ -92,7 +92,7 @@ describe('candidate interview room (server-backed)', () => {
     await user.type(screen.getByLabelText('6-digit code'), '123456')
     await user.click(screen.getByRole('button', { name: /verify and continue/i }))
     expect(await screen.findByRole('checkbox', { name: /i agree/i })).toBeInTheDocument()
-    expect(sessionStorage.getItem(`ris.candidate.${ID}`)).toBe('verified-token')
+    expect(sessionStorage.getItem(`wehire.candidate.${ID}`)).toBe('verified-token')
   })
 
   it('an expired link says so (with the deadline) instead of asking for a code or claiming the interview is complete', async () => {

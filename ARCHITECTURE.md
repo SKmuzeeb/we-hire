@@ -1,4 +1,4 @@
-# Architecture — how Resilient Interview Swarm is built
+# Architecture — how We Hire is built
 
 ## The parts
 

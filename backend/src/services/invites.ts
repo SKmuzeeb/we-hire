@@ -1,6 +1,6 @@
 import type { AppContext, Principal } from '../app/context.ts'
 import { conflict, notFound } from '../app/errors.ts'
-import { requireUser } from '../auth/devAuth.ts'
+import { requireUser } from '../auth/auth.ts'
 import type { EmailDoc, JobDoc } from '../db/types.ts'
 import { PRODUCT_NAME } from '../email/sender.ts'
 import { redact } from '../observability/redact.ts'
@@ -101,7 +101,7 @@ export async function sendEmailJob(ctx: AppContext, job: JobDoc) {
 <p style="color:#64748b;font-size:12px">— ${PRODUCT_NAME}, on behalf of ${escapeHtml(company)}</p>`
 
   try {
-    const r = await ctx.email.send({ to: email.to, subject: email.subject, text, html, messageId: `<${emailId.replace(/:/g, '.')}@resilient-interview-swarm.local>` })
+    const r = await ctx.email.send({ to: email.to, subject: email.subject, text, html, messageId: `<${emailId.replace(/:/g, '.')}@wehire.local>` })
     await ctx.cols.emails.updateOne(
       { emailId },
       { $set: { status: ctx.email.provider === 'smtp' ? 'sent' : 'logged', provider: ctx.email.provider, providerMessageId: r.providerMessageId, error: null, sentAt: ctx.now() }, $inc: { attempts: 1 } },

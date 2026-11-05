@@ -1,4 +1,4 @@
-import { Activity, Building2, CircleDollarSign, FileBarChart2, FileText, FlaskConical, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Settings, type LucideIcon } from 'lucide-react'
+import { Activity, Building2, CircleDollarSign, FileBarChart2, FileText, FlaskConical, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Settings, Users, type LucideIcon } from 'lucide-react'
 
 export interface NavItem {
   label: string
@@ -21,7 +21,10 @@ export const developerNav: NavItem[] = [
   { label: 'Reliability Center', to: '/reliability', icon: Activity },
 ]
 
-export const footerNav: NavItem[] = [{ label: 'Settings', to: '/settings', icon: Settings }]
+export const footerNav: NavItem[] = [
+  { label: 'Team', to: '/team', icon: Users },
+  { label: 'Settings', to: '/settings', icon: Settings },
+]
 
 /** The product admin's menu: cross-company aggregates only. */
 export const platformNav: NavItem[] = [{ label: 'Companies', to: '/platform', icon: Building2 }]
@@ -31,5 +34,5 @@ const all = [...primaryNav, ...developerNav, ...footerNav, ...platformNav]
 export function titleForPath(pathname: string): string {
   if (pathname === '/') return 'Overview'
   const match = all.filter((n) => n.to !== '/' && pathname.startsWith(n.to)).sort((a, b) => b.to.length - a.to.length)[0]
-  return match?.label ?? 'Resilient Interview Swarm'
+  return match?.label ?? 'We Hire'
 }

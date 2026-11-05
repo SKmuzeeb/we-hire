@@ -1,4 +1,4 @@
-/** Response contracts of the Resilient Interview Swarm backend (see backend/src/db/types.ts). Dates arrive as ISO strings. */
+/** Response contracts of the We Hire backend (see backend/src/db/types.ts). Dates arrive as ISO strings. */
 
 /** platform_admin = the product operator: sees aggregate usage and billing across companies, never a company's interviews. */
 export type Role = 'admin' | 'recruiter' | 'reviewer' | 'platform_admin'
@@ -80,12 +80,29 @@ export interface Me {
   tenantName?: string
 }
 
-export interface DevUser {
+/** A signed-in session returned by login, verify-email and reset-password. */
+export interface AuthSession {
+  token: string
+  expiresInS: number
+}
+
+/** "We emailed you a code." devCode only appears when the backend is in email log mode (local development). */
+export interface CodeSent {
+  status: 'sent' | 'verification_required'
+  sentTo: string
+  devCode?: string
+}
+
+export interface TeamMember {
   userId: string
   displayName: string
+  email: string
   role: Role
-  tenantId: string
-  tenantName: string
+  status: 'active' | 'disabled'
+  invitePending: boolean
+  emailVerified: boolean
+  lastLoginAt: string | null
+  createdAt: string
 }
 
 export interface JobDescription {

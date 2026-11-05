@@ -7,7 +7,7 @@ export async function connectFromEnv(): Promise<Database> {
   const env = z
     .object({
       MONGODB_URI: z.string().min(1, 'MONGODB_URI is not set (backend/.env)'),
-      MONGODB_DB_NAME: z.string().regex(/^[A-Za-z0-9_-]{1,38}$/).default('resilient_interview_swarm'),
+      MONGODB_DB_NAME: z.string().regex(/^[A-Za-z0-9_-]{1,38}$/).default('wehire'),
     })
     .safeParse(process.env)
   if (!env.success) {

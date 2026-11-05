@@ -3,11 +3,11 @@ import { ConfigError, loadConfig } from '../../src/config/env.ts'
 import { connectDatabase, DatabaseConnectionError } from '../../src/db/client.ts'
 import { redact } from '../../src/observability/redact.ts'
 
-const base = { MONGODB_URI: 'mongodb://localhost:27017', DEV_AUTH_SECRET: 'x'.repeat(40) }
+const base = { MONGODB_URI: 'mongodb://localhost:27017', AUTH_SECRET: 'x'.repeat(40) }
 
 describe('configuration', () => {
   it('requires MONGODB_URI with an actionable message', () => {
-    expect(() => loadConfig({ DEV_AUTH_SECRET: 'x'.repeat(40) })).toThrow(/MONGODB_URI is required/)
+    expect(() => loadConfig({ AUTH_SECRET: 'x'.repeat(40) })).toThrow(/MONGODB_URI is required/)
   })
 
   it('rejects non-MongoDB URIs', () => {
@@ -19,14 +19,17 @@ describe('configuration', () => {
     expect(loadConfig({ ...base, LLM_PROVIDER: 'stub' }).LLM_PROVIDER).toBe('stub')
   })
 
-  it('requires a strong dev-auth secret and refuses production mode', () => {
-    expect(() => loadConfig({ ...base, DEV_AUTH_SECRET: 'short' })).toThrow(/at least 32/)
-    expect(() => loadConfig({ ...base, NODE_ENV: 'production' })).toThrow(/not production-ready/)
+  it('requires a strong auth secret, and real email delivery and an https site in production', () => {
+    expect(() => loadConfig({ ...base, AUTH_SECRET: 'short' })).toThrow(/at least 32/)
+    expect(() => loadConfig({ ...base, NODE_ENV: 'production' })).toThrow(/EMAIL_PROVIDER must be smtp/)
+    expect(() => loadConfig({ ...base, NODE_ENV: 'production', EMAIL_PROVIDER: 'smtp', SMTP_HOST: 'smtp.example.test', EMAIL_FROM: 'a@b.test' })).toThrow(/FRONTEND_URL must be the https/)
+    const prod = loadConfig({ ...base, NODE_ENV: 'production', EMAIL_PROVIDER: 'smtp', SMTP_HOST: 'smtp.example.test', EMAIL_FROM: 'a@b.test', FRONTEND_URL: 'https://wehire.vercel.app' })
+    expect(prod.NODE_ENV).toBe('production')
   })
 
   it('never includes secret values in error messages', () => {
     try {
-      loadConfig({ MONGODB_URI: 'mongodb+srv://user:SuperSecret1@h/', LLM_PROVIDER: 'groq', DEV_AUTH_SECRET: 'tiny' })
+      loadConfig({ MONGODB_URI: 'mongodb+srv://user:SuperSecret1@h/', LLM_PROVIDER: 'groq', AUTH_SECRET: 'tiny' })
     } catch (e) {
       expect(String((e as Error).message)).not.toContain('SuperSecret1')
       expect(String((e as Error).message)).not.toContain('tiny')

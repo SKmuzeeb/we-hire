@@ -6,7 +6,7 @@ import type { LLMProvider } from '../llm/types.ts'
 
 /** Everything a service needs. Nothing authoritative lives in process memory. */
 export interface AppContext {
-  config: Pick<AppConfig, 'BILLING_UNIT_AMOUNT' | 'BILLING_CURRENCY' | 'JOB_LEASE_MS' | 'DEV_AUTH_SECRET' | 'FRONTEND_URL' | 'DEV_LOGIN_ENABLED' | 'CANDIDATE_EMAIL_OTP'>
+  config: Pick<AppConfig, 'BILLING_UNIT_AMOUNT' | 'BILLING_CURRENCY' | 'JOB_LEASE_MS' | 'AUTH_SECRET' | 'FRONTEND_URL' | 'PLATFORM_ADMIN_EMAILS' | 'CANDIDATE_EMAIL_OTP' | 'SIMULATION_LAB_ENABLED'>
   database: Database
   cols: Collections
   llm: LLMProvider

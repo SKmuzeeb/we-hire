@@ -36,7 +36,7 @@ export class EventOutbox {
     private readonly interviewId: string,
     serverLastSeq: number,
   ) {
-    this.storageKey = `ris.outbox.${interviewId}`
+    this.storageKey = `wehire.outbox.${interviewId}`
     try {
       this.queue = JSON.parse(sessionStorage.getItem(this.storageKey) ?? '[]') as ClientEvent[]
     } catch {

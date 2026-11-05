@@ -1,6 +1,6 @@
 import type { AppContext, Principal } from '../app/context.ts'
 import { conflict, notFound } from '../app/errors.ts'
-import { issueDevToken, requireInterviewAccess, requireUser } from '../auth/devAuth.ts'
+import { issueToken, requireInterviewAccess, requireUser } from '../auth/auth.ts'
 import { isDuplicateKeyError, withTransaction } from '../db/collections.ts'
 import type { CandidateDoc, Channel, ConfiguredQuestion, InterviewDoc, InterviewStatus } from '../db/types.ts'
 import { newId, normalizeEmail } from '../domain/ids.ts'
@@ -182,7 +182,7 @@ export async function createInterview(ctx: AppContext, p: Principal, correlation
 export const candidateTokenTtl = (iv: Pick<InterviewDoc, 'deadlineAt'>) => Math.max(3600, Math.round((iv.deadlineAt.getTime() - Date.now()) / 1000) + 7 * 86_400)
 
 export function candidateLink(ctx: AppContext, iv: Pick<InterviewDoc, 'tenantId' | 'interviewId' | 'candidateId' | 'deadlineAt'>) {
-  const token = issueDevToken(ctx.config.DEV_AUTH_SECRET, { kind: 'candidate', sub: iv.candidateId, tid: iv.tenantId, iid: iv.interviewId }, candidateTokenTtl(iv))
+  const token = issueToken(ctx.config.AUTH_SECRET, { kind: 'candidate', sub: iv.candidateId, tid: iv.tenantId, iid: iv.interviewId }, candidateTokenTtl(iv))
   return { url: `${ctx.config.FRONTEND_URL}/interview/${iv.interviewId}#token=${token}`, token }
 }
 

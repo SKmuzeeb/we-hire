@@ -31,8 +31,30 @@ export interface UserDoc {
   displayName: string
   role: UserRole
   status: 'active' | 'disabled'
+  /** scrypt hash (auth/passwords.ts). Null until an invited teammate sets a password. */
+  passwordHash?: string | null
+  /** Set once the person proves they control the inbox (registration, invite or reset code). */
+  emailVerifiedAt?: Date | null
+  /** Session version: bumped on password reset so older tokens stop working. */
+  tokenVersion?: number
+  /** Failed sign-ins in a row; at 5 the account is locked for 15 minutes. */
+  failedLogins?: number
+  lockedUntil?: Date | null
+  lastLoginAt?: Date | null
   createdAt: Date
   updatedAt: Date
+}
+
+/** One-time emailed code for a staff account: verify a new email, or set/reset a password. Only an HMAC of the code is stored. */
+export interface AuthCodeDoc {
+  codeId: string
+  userId: string
+  purpose: 'verify_email' | 'set_password'
+  codeHash: string
+  attempts: number
+  expiresAt: Date
+  usedAt: Date | null
+  createdAt: Date
 }
 
 export interface CandidateDoc {

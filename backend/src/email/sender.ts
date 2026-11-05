@@ -2,7 +2,7 @@ import nodemailer, { type Transporter } from 'nodemailer'
 import type { AppConfig } from '../config/env.ts'
 
 /** The product name shown in every email the platform sends. */
-export const PRODUCT_NAME = 'Resilient Interview Swarm'
+export const PRODUCT_NAME = 'We Hire'
 
 export interface OutgoingEmail {
   to: string

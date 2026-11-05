@@ -28,7 +28,7 @@ const vendor: Principal = { kind: 'system', actorId: 'vendor:crash-demo', tenant
 function spawnWorker(): ChildProcess {
   const child = spawn(process.execPath, ['--import', 'tsx', 'src/worker.ts'], {
     cwd: BACKEND_DIR,
-    env: { ...process.env, NODE_ENV: 'development', MONGODB_URI: env.uri, MONGODB_DB_NAME: env.dbName, DEV_AUTH_SECRET: process.env.DEV_AUTH_SECRET ?? 'x'.repeat(40), LLM_PROVIDER: 'stub', WORKER_POLL_MS: '50', JOB_LEASE_MS: '2000', WORKER_CONCURRENCY: '4' },
+    env: { ...process.env, NODE_ENV: 'development', MONGODB_URI: env.uri, MONGODB_DB_NAME: env.dbName, AUTH_SECRET: process.env.AUTH_SECRET ?? 'x'.repeat(40), LLM_PROVIDER: 'stub', WORKER_POLL_MS: '50', JOB_LEASE_MS: '2000', WORKER_CONCURRENCY: '4' },
     stdio: ['ignore', 'inherit', 'inherit'],
   })
   return child

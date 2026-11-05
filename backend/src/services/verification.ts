@@ -1,7 +1,7 @@
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 import type { AppContext, Principal } from '../app/context.ts'
 import { AppError, notFound } from '../app/errors.ts'
-import { issueDevToken, maskEmail } from '../auth/devAuth.ts'
+import { issueToken, maskEmail } from '../auth/auth.ts'
 import { newId } from '../domain/ids.ts'
 import { PRODUCT_NAME } from '../email/sender.ts'
 import { redact } from '../observability/redact.ts'
@@ -13,7 +13,7 @@ export const MAX_CODE_ATTEMPTS = 5
 const RESEND_COOLDOWN_S = 30
 const MAX_CODES_PER_HOUR = 5
 
-const hashCode = (ctx: AppContext, interviewId: string, code: string) => createHmac('sha256', ctx.config.DEV_AUTH_SECRET).update(`otp:${interviewId}:${code}`).digest('hex')
+const hashCode = (ctx: AppContext, interviewId: string, code: string) => createHmac('sha256', ctx.config.AUTH_SECRET).update(`otp:${interviewId}:${code}`).digest('hex')
 
 function candidateOf(p: Principal) {
   if (p.kind !== 'candidate') throw new AppError(403, 'forbidden', 'Candidate access only')
@@ -49,7 +49,7 @@ export async function startVerification(ctx: AppContext, principal: Principal, c
       subject: `${code} is your ${PRODUCT_NAME} verification code`,
       text: `Hi ${cand.name},\n\nYour code to open the "${iv.title}" interview is: ${code}\n\nIt expires in 10 minutes. If you did not request it, ignore this email.\n\n— ${PRODUCT_NAME}`,
       html: `<p>Hi ${escapeHtml(cand.name)},</p><p>Your code to open the <strong>${escapeHtml(iv.title)}</strong> interview is:</p><p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p><p>It expires in 10 minutes. If you did not request it, ignore this email.</p><p style="color:#64748b;font-size:12px">— ${PRODUCT_NAME}</p>`,
-      messageId: `<otp.${p.interviewId}.${now.getTime()}@resilient-interview-swarm.local>`,
+      messageId: `<otp.${p.interviewId}.${now.getTime()}@wehire.local>`,
     })
   } catch (err) {
     throw new AppError(502, 'email_failed', 'Could not send the verification email. Try again shortly.', { detail: redact(err instanceof Error ? err.message : String(err)).slice(0, 200) })
@@ -83,7 +83,7 @@ export async function confirmVerification(ctx: AppContext, principal: Principal,
   const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId: p.interviewId }, { projection: { deadlineAt: 1 } })
   if (!iv) throw notFound('Interview')
   await audit(ctx, p, correlationId, { action: 'candidate.email_verified', resourceType: 'interview', resourceId: p.interviewId, interviewId: p.interviewId })
-  return { token: issueDevToken(ctx.config.DEV_AUTH_SECRET, { kind: 'candidate', sub: p.candidateId, tid: p.tenantId, iid: p.interviewId, ev: 1 }, candidateTokenTtl(iv)) }
+  return { token: issueToken(ctx.config.AUTH_SECRET, { kind: 'candidate', sub: p.candidateId, tid: p.tenantId, iid: p.interviewId, ev: 1 }, candidateTokenTtl(iv)) }
 }
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)

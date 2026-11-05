@@ -8,12 +8,12 @@ const bool = z
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   MONGODB_URI: z
-    .string({ required_error: 'MONGODB_URI is required (set it in backend/.env — see .env.example)' })
-    .min(1, 'MONGODB_URI is required (set it in backend/.env — see .env.example)'),
+    .string({ required_error: 'MONGODB_URI is required (set it in backend/.env â€” see .env.example)' })
+    .min(1, 'MONGODB_URI is required (set it in backend/.env â€” see .env.example)'),
   MONGODB_DB_NAME: z
     .string()
     .regex(/^[A-Za-z0-9_-]{1,38}$/, 'MONGODB_DB_NAME may contain letters, digits, _ and - only')
-    .default('resilient_interview_swarm'),
+    .default('wehire'),
   PORT: z.coerce.number().int().min(1).max(65535).default(8080),
   HOST: z.string().default('127.0.0.1'),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
@@ -25,11 +25,15 @@ const schema = z.object({
   GROQ_EVAL_MODEL: z.string().default('openai/gpt-oss-120b'),
   GROQ_STT_MODEL: z.string().default('whisper-large-v3-turbo'),
   LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(20_000),
-  DEV_AUTH_SECRET: z.string().default(''),
-  DEV_LOGIN_ENABLED: bool,
+  /** Signs session tokens and email-code hashes. 32+ random characters; changing it signs everyone out. */
+  AUTH_SECRET: z.string().default(''),
+  /** Comma-separated emails that become the product admin (cross-company view) when they register. */
+  PLATFORM_ADMIN_EMAILS: z.string().default(''),
+  /** Vercel Cron sends it as a Bearer token to /internal/tick. */
+  CRON_SECRET: z.string().default(''),
   BILLING_UNIT_AMOUNT: z.coerce.number().min(0).default(5),
   BILLING_CURRENCY: z.string().length(3).default('USD'),
-  /** "log" records emails without sending (safe default); "smtp" sends via any SMTP server (Gmail app password, Brevo, Mailtrap…). */
+  /** "log" records emails without sending (safe default); "smtp" sends via any SMTP server (Gmail app password, Brevo, Mailtrapâ€¦). */
   EMAIL_PROVIDER: z.enum(['log', 'smtp']).default('log'),
   SMTP_HOST: z.string().default(''),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
@@ -42,6 +46,8 @@ const schema = z.object({
     .enum(['true', 'false', '1', '0'])
     .default('true')
     .transform((v) => v === 'true' || v === '1'),
+  /** Lets admins run the synthetic scenarios in their own company. Off in production. */
+  SIMULATION_LAB_ENABLED: bool,
   RUN_WORKER: bool,
   WORKER_POLL_MS: z.coerce.number().int().min(50).default(500),
   JOB_LEASE_MS: z.coerce.number().int().min(1000).default(30_000),
@@ -65,8 +71,12 @@ export function loadConfig(source: Record<string, string | undefined> = process.
   if (!/^mongodb(\+srv)?:\/\//.test(cfg.MONGODB_URI)) issues.push('MONGODB_URI must start with mongodb:// or mongodb+srv://')
   if (cfg.LLM_PROVIDER === 'groq' && !cfg.GROQ_API_KEY) issues.push('GROQ_API_KEY is required when LLM_PROVIDER=groq')
   if (cfg.EMAIL_PROVIDER === 'smtp' && (!cfg.SMTP_HOST || !cfg.EMAIL_FROM)) issues.push('SMTP_HOST and EMAIL_FROM are required when EMAIL_PROVIDER=smtp')
-  if (cfg.NODE_ENV !== 'test' && cfg.DEV_AUTH_SECRET.length < 32) issues.push('DEV_AUTH_SECRET must be at least 32 characters (development auth signing secret)')
-  if (cfg.NODE_ENV === 'production') issues.push('Development authentication is not production-ready; refusing to start with NODE_ENV=production')
+  if (cfg.NODE_ENV !== 'test' && cfg.AUTH_SECRET.length < 32) issues.push('AUTH_SECRET must be at least 32 characters (session signing secret)')
+  if (cfg.NODE_ENV === 'production') {
+    // In production, emails must really be delivered: sign-up codes, password resets and candidate invites depend on it.
+    if (cfg.EMAIL_PROVIDER !== 'smtp') issues.push('EMAIL_PROVIDER must be smtp in production')
+    if (!/^https:\/\//.test(cfg.FRONTEND_URL)) issues.push('FRONTEND_URL must be the https:// address of the website in production')
+  }
   if (issues.length) throw new ConfigError(issues)
   return cfg
 }

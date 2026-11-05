@@ -11,7 +11,7 @@ npm --prefix backend run test:acceptance   # only the acceptance tests A1–A9
 npm run sim:all                            # run the 28 stories and write reports/scenario-run.md
 npm run load                               # load test: 1,000 interviews
 npm run demo:crash                         # crash test: kill the worker 3 times
-npm --prefix backend run e2e               # check a RUNNING backend and its real database
+npm run build                              # build exactly as Vercel does (website + bundled API)
 ```
 
 **Important:**
@@ -31,7 +31,8 @@ Full output: `reports/test-run-backend.txt` and `reports/test-run-frontend.txt`.
 | `tests/scenarios/scenarios.test.ts` | 29 | One test per story (1–30 without the removed phone stories 11 and 12), plus "all 28 files exist" |
 | `tests/acceptance/a01-crash-recovery.test.ts` | 1 | **A1:** the worker process is killed 3 times in the middle of work; nothing is lost or doubled |
 | `tests/acceptance/a02-a09-acceptance.test.ts` | 10 | A2–A9: repeats and wrong order, coming back, non-answers, tricks, same score every time, exactly-once decisions, only people decide, companies separated |
-| `tests/api/api.test.ts` | 17 | Setup and demo data, sign-in, health, a full interview through the API, repeated events, input checks, costs, Simulation Lab, Reliability |
+| `tests/api/accounts.test.ts` | 10 | Register, email code, sign-in, lockout, password reset, team invites, turning access off, no old dev routes |
+| `tests/api/api.test.ts` | 17 | Setup and test data, tokens, health, a full interview through the API, repeated events, input checks, costs, Simulation Lab, Reliability |
 | `tests/api/gaps.test.ts` | 9 | The fixed gaps G1–G7 (see docs/GAPS-TO-FIX.md) |
 | `tests/api/platform.test.ts` | 4 | Product admin: sees counts and payments, never names or answers |
 | `tests/api/verification.test.ts` | 4 | Candidate email code |
@@ -69,7 +70,7 @@ These report files are written by the scripts, so they use more technical wordin
 
 ## Live check on MongoDB Atlas + Groq
 
-With the real database and `LLM_PROVIDER=groq`, `npm --prefix backend run e2e` passed **17 of 17** checks:
+With the real database and `LLM_PROVIDER=groq`, the end-to-end script (since removed, because it used the old development sign-in) passed **17 of 17** checks:
 - Groq made the questions and the interviewer's wording.
 - A network retry of 6 events was saved only once.
 - The interview was completed, scored by Groq, and charged exactly once (USD 5).

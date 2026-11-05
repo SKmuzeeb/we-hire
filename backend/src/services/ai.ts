@@ -1,6 +1,6 @@
 import type { AppContext, Principal } from '../app/context.ts'
 import { AppError, badRequest, notFound } from '../app/errors.ts'
-import { requireInterviewAccess } from '../auth/devAuth.ts'
+import { requireInterviewAccess } from '../auth/auth.ts'
 import type { ConfiguredQuestion } from '../db/types.ts'
 import { detectInjection } from '../domain/injection.ts'
 import { classifyNonAnswer } from '../domain/nonAnswer.ts'

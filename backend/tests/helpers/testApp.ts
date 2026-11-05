@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { buildServer } from '../../src/api/server.ts'
 import { createContext } from '../../src/app/createContext.ts'
 import type { AppContext } from '../../src/app/context.ts'
-import { issueDevToken } from '../../src/auth/devAuth.ts'
+import { issueToken } from '../../src/auth/auth.ts'
 import type { AppConfig } from '../../src/config/env.ts'
 import { connectDatabase, type Database } from '../../src/db/client.ts'
 import { SEED, seedDatabase } from '../../src/db/seed.ts'
@@ -30,8 +30,9 @@ export const testConfig = {
   GROQ_EVAL_MODEL: 'openai/gpt-oss-120b',
   GROQ_STT_MODEL: 'whisper-large-v3-turbo',
   LLM_TIMEOUT_MS: 20_000,
-  DEV_AUTH_SECRET: TEST_SECRET,
-  DEV_LOGIN_ENABLED: true,
+  AUTH_SECRET: TEST_SECRET,
+  PLATFORM_ADMIN_EMAILS: '',
+  CRON_SECRET: '',
   BILLING_UNIT_AMOUNT: 5,
   BILLING_CURRENCY: 'USD',
   EMAIL_PROVIDER: 'log',
@@ -43,6 +44,7 @@ export const testConfig = {
   EMAIL_FROM: '',
   // Off for the general suites (they hold link tokens directly); tests/api/verification.test.ts turns it on.
   CANDIDATE_EMAIL_OTP: false,
+  SIMULATION_LAB_ENABLED: true,
   RUN_WORKER: false,
   WORKER_POLL_MS: 50,
   JOB_LEASE_MS: 30_000,
@@ -92,9 +94,9 @@ export async function createTestApp(opts: { llm?: LLMProvider; email?: EmailSend
       extra.push(d)
       return d
     },
-    auth: (userId) => ({ authorization: `Bearer ${issueDevToken(TEST_SECRET, { kind: 'user', sub: userId, tid: tenantOfUser[userId] ?? 'unknown' })}` }),
+    auth: (userId) => ({ authorization: `Bearer ${issueToken(TEST_SECRET, { kind: 'user', sub: userId, tid: tenantOfUser[userId] ?? 'unknown' })}` }),
     candidateAuth: (candidateId, interviewId, tenantId = SEED.tenants.acme) => ({
-      authorization: `Bearer ${issueDevToken(TEST_SECRET, { kind: 'candidate', sub: candidateId, tid: tenantId, iid: interviewId })}`,
+      authorization: `Bearer ${issueToken(TEST_SECRET, { kind: 'candidate', sub: candidateId, tid: tenantId, iid: interviewId })}`,
     }),
     async close() {
       await app.close()

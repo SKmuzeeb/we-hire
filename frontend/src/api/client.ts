@@ -1,9 +1,10 @@
 import { env } from '@/config/env'
 import type {
   CandidateSession,
+  AuthSession,
+  CodeSent,
   Costs,
   Dashboard,
-  DevUser,
   EmailProvider,
   HealthDb,
   HealthLlm,
@@ -30,6 +31,7 @@ import type {
   RescoreResult,
   ScenarioRun,
   ScenarioSummary,
+  TeamMember,
 } from './types'
 
 /** An error returned by the backend as application/problem+json (or a network failure, status 0). */
@@ -61,6 +63,10 @@ export class ApiClient {
     private readonly fetchImpl: typeof fetch = (...a) => fetch(...a),
   ) {}
 
+  /**
+   * Every call to the backend goes through here. The session token, if any, is sent as
+   * `Authorization: Bearer <token>`. Calls made with `auth: false` (sign-up, sign-in) are sent without it.
+   */
   async request<T>(method: string, path: string, opts: { body?: unknown; headers?: Record<string, string>; raw?: Blob; auth?: boolean } = {}): Promise<T> {
     const headers: Record<string, string> = { ...opts.headers }
     const token = opts.auth === false ? null : this.token()
@@ -77,10 +83,15 @@ export class ApiClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}${path}`, { method, headers, body })
     } catch {
-      throw new ApiError(0, `Cannot reach the Resilient Interview Swarm backend at ${this.baseUrl}. Is it running?`)
+      throw new ApiError(0, 'Cannot reach We Hire right now. Check your connection and try again.')
     }
     const text = await res.text()
-    const data = text ? (JSON.parse(text) as unknown) : undefined
+    let data: unknown
+    try {
+      data = text ? (JSON.parse(text) as unknown) : undefined
+    } catch {
+      throw new ApiError(res.status || 502, `Unexpected response from the server (${res.status})`)
+    }
     if (!res.ok) {
       const b = (data ?? {}) as Record<string, unknown>
       throw new ApiError(res.status, String(b.title ?? b.message ?? `Request failed (${res.status})`), b)
@@ -88,10 +99,23 @@ export class ApiClient {
     return data as T
   }
 
-  // ---- auth (development-only sign-in)
-  devUsers = () => this.request<DevUser[]>('GET', '/dev/users', { auth: false })
-  devLogin = (userId: string) => this.request<{ token: string; userId: string; role: string; tenantId: string; displayName: string }>('POST', '/dev/login', { body: { userId }, auth: false })
+  // ---- accounts (no token needed)
+  register = (body: { name: string; email: string; password: string; companyName: string }) => this.request<CodeSent>('POST', '/auth/register', { body, auth: false })
+  verifyEmail = (body: { email: string; code: string }) => this.request<AuthSession>('POST', '/auth/verify-email', { body, auth: false })
+  resendVerification = (email: string) => this.request<CodeSent>('POST', '/auth/resend-verification', { body: { email }, auth: false })
+  login = (body: { email: string; password: string }) => this.request<AuthSession>('POST', '/auth/login', { body, auth: false })
+  forgotPassword = (email: string) => this.request<CodeSent>('POST', '/auth/forgot-password', { body: { email }, auth: false })
+  resetPassword = (body: { email: string; code: string; password: string }) => this.request<AuthSession>('POST', '/auth/reset-password', { body, auth: false })
+  /** "Who am I?": name, role and company of the signed-in user. */
   me = () => this.request<Me>('GET', '/me')
+  changePassword = (body: { currentPassword: string; newPassword: string }) => this.request<AuthSession>('POST', '/auth/change-password', { body })
+  logoutEverywhere = () => this.request<{ status: string }>('POST', '/auth/logout-everywhere')
+
+  // ---- team
+  team = () => this.request<TeamMember[]>('GET', '/team')
+  inviteTeammate = (body: { name: string; email: string; role: 'admin' | 'recruiter' | 'reviewer' }) => this.request<{ member: TeamMember; sentTo: string; devCode?: string }>('POST', '/team', { body })
+  resendTeamInvite = (userId: string) => this.request<{ sentTo: string; devCode?: string }>('POST', `/team/${encodeURIComponent(userId)}/resend-invite`)
+  updateTeammate = (userId: string, body: { role?: 'admin' | 'recruiter' | 'reviewer'; status?: 'active' | 'disabled' }) => this.request<TeamMember>('PATCH', `/team/${encodeURIComponent(userId)}`, { body })
 
   // ---- health
   healthDb = () => this.request<HealthDb>('GET', '/health/db', { auth: false }).catch((e: ApiError) => (e.body?.status ? (e.body as unknown as HealthDb) : Promise.reject(e)))

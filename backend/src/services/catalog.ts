@@ -1,6 +1,6 @@
 import type { AppContext, Principal } from '../app/context.ts'
 import { notFound } from '../app/errors.ts'
-import { requireUser } from '../auth/devAuth.ts'
+import { requireUser } from '../auth/auth.ts'
 import type { JobDescriptionDoc } from '../db/types.ts'
 import { newId } from '../domain/ids.ts'
 import { audit } from './audit.ts'

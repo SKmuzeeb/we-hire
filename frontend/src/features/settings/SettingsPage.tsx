@@ -1,5 +1,9 @@
-import type { ReactNode } from 'react'
-import { KeyRound } from 'lucide-react'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import { KeyRound, LogOut } from 'lucide-react'
+import { ApiError } from '@/api/client'
+import { Button } from '@/components/ui/button'
+import { Input, Label } from '@/components/ui/input'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -30,6 +34,68 @@ const Row = ({ k, v }: { k: string; v: ReactNode }) => (
   </div>
 )
 
+/** Change your password (other devices are signed out) or sign out everywhere. */
+function AccountSection() {
+  const { api } = useServices()
+  const { acceptSession, logout } = useAuth()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const change = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const formEl = e.currentTarget
+    const f = new FormData(formEl)
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await api.changePassword({ currentPassword: String(f.get('current')), newPassword: String(f.get('next')) })
+      await acceptSession(r.token)
+      formEl.reset()
+      toast.success('Password changed', { description: 'Other devices were signed out.' })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not change the password')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const everywhere = async () => {
+    try {
+      await api.logoutEverywhere()
+    } finally {
+      logout()
+    }
+  }
+  return (
+    <Section title="Your account" description="Sessions last 12 hours. Five wrong passwords lock the account for 15 minutes.">
+      <form className="space-y-3" onSubmit={change}>
+        <div className="space-y-1.5">
+          <Label htmlFor="pw-current">Current password</Label>
+          <Input id="pw-current" name="current" type="password" autoComplete="current-password" required />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="pw-next">New password</Label>
+          <Input id="pw-next" name="next" type="password" autoComplete="new-password" minLength={10} maxLength={128} required />
+          <p className="text-xs text-ink-muted">At least 10 characters, with a letter and a digit.</p>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" disabled={busy}>
+            <KeyRound aria-hidden />
+            {busy ? 'Saving…' : 'Change password'}
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => void everywhere()}>
+            <LogOut aria-hidden />
+            Sign out on all devices
+          </Button>
+        </div>
+      </form>
+    </Section>
+  )
+}
+
 export function SettingsPage() {
   const { api } = useServices()
   const { me } = useAuth()
@@ -57,7 +123,7 @@ export function SettingsPage() {
             <Row k="Health" v={llm.data ? `${llm.data.ok ? 'ok' : 'unavailable'} — ${llm.data.detail}` : '—'} />
           </dl>
           <Notice tone="info" icon={KeyRound} title="Switching providers">
-            Set <code className="font-mono">LLM_PROVIDER=groq</code> and <code className="font-mono">GROQ_API_KEY</code> in <code className="font-mono">backend/.env</code>, then restart the backend.
+            Set <code className="font-mono">LLM_PROVIDER=groq</code> and <code className="font-mono">GROQ_API_KEY</code> in the backend environment (backend/.env locally, project settings on Vercel), then redeploy.
           </Notice>
         </Section>
         <Section title="Frontend" description="Non-secret build configuration">
@@ -67,6 +133,7 @@ export function SettingsPage() {
             <Row k="Silence prompt after" v={`${env.silenceSeconds}s`} />
           </dl>
         </Section>
+        <AccountSection />
         <Section title="Workspace" description="Every API call is scoped to this tenant by your signed token.">
           <dl className="space-y-2">
             <Row k="Workspace" v={me?.tenantName} />

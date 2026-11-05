@@ -43,14 +43,15 @@ export interface Database {
  * in-memory fallback. Writes default to majority write concern so an
  * acknowledged write survives a primary failover.
  */
-export async function connectDatabase(uri: string, dbName: string, opts: { serverSelectionTimeoutMS?: number } = {}): Promise<Database> {
+export async function connectDatabase(uri: string, dbName: string, opts: { serverSelectionTimeoutMS?: number; maxPoolSize?: number } = {}): Promise<Database> {
   const client = new MongoClient(uri, {
     serverSelectionTimeoutMS: opts.serverSelectionTimeoutMS ?? 8_000,
+    ...(opts.maxPoolSize ? { maxPoolSize: opts.maxPoolSize } : {}),
     retryWrites: true,
     retryReads: true,
     writeConcern: { w: 'majority' },
     readConcern: { level: 'majority' },
-    appName: 'resilient-interview-swarm-backend',
+    appName: 'wehire-backend',
   })
   try {
     await client.connect()

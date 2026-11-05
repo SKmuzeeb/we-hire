@@ -5,13 +5,17 @@ import { LoadingBlock } from '@/components/feedback/QueryState'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 
-/** Recruiter workspace. Requires a signed-in staff user. */
+/**
+ * The gate in front of every company screen.
+ * Still checking the session → show a loading box. Nobody signed in → show the sign-in screen
+ * (LoginPage). Signed in → show the app (sidebar, top bar and the page).
+ */
 export function AppShell() {
   const { me, loading } = useAuth()
   const { pathname } = useLocation()
   if (loading) return <div className="mx-auto max-w-xl p-10"><LoadingBlock /></div>
   if (!me) return <LoginPage />
-  // The product admin only has cross-company views; company users never see them.
+  // Send each user to their side of the app: the product admin only has cross-company views; company users never see them.
   const onPlatform = pathname === '/platform' || pathname.startsWith('/platform/')
   if (me.role === 'platform_admin' && !onPlatform) return <Navigate to="/platform" replace />
   if (me.role !== 'platform_admin' && onPlatform) return <Navigate to="/" replace />

@@ -5,13 +5,36 @@ import { BrowserSpeechRecognitionProvider, BrowserSpeechSynthesisProvider } from
 import type { SpeechToTextProvider, TextToSpeechProvider } from '@/services/speech/types'
 import { WhisperTranscriptionProvider } from '@/services/speech/WhisperTranscriptionProvider'
 
-export const TOKEN_KEY = 'ris.token'
+/** The name under which the staff session token is kept in localStorage (it expires on the server after 12 hours). */
+export const TOKEN_KEY = 'wehire.token'
 
+/** If storage is blocked (private mode, strict settings) the token lives in memory for this page only. */
+let memoryToken: string | null = null
+
+/** The stored session token, or null. ApiClient calls this before every request, so it always uses the latest one. */
 export function readToken(): string | null {
   try {
-    return sessionStorage.getItem(TOKEN_KEY)
+    return localStorage.getItem(TOKEN_KEY) ?? memoryToken
   } catch {
-    return null
+    return memoryToken
+  }
+}
+
+export function saveToken(token: string) {
+  memoryToken = token
+  try {
+    localStorage.setItem(TOKEN_KEY, token)
+  } catch {
+    /* memory only */
+  }
+}
+
+export function clearToken() {
+  memoryToken = null
+  try {
+    localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    /* ignore */
   }
 }
 

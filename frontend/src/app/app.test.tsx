@@ -20,27 +20,46 @@ const base = {
   'GET /me': () => ME,
   'GET /inbox': () => [],
   'GET /dashboard': () => dashboard,
-  'GET /health/db': () => ({ status: 'ok', database: 'resilient_interview_swarm', pingMs: 12, transactionsSupported: true, missingCollections: [], missingIndexes: [] }),
+  'GET /health/db': () => ({ status: 'ok', database: 'wehire', pingMs: 12, transactionsSupported: true, missingCollections: [], missingIndexes: [] }),
   'GET /health/llm': () => ({ provider: 'stub', ok: true, detail: 'stub' }),
 }
 
 describe('recruiter workspace (live API, no demo data)', () => {
-  it('shows the dev sign-in when not signed in, and signs in with a seeded user', async () => {
+  it('shows the sign-in form when not signed in, and signs in with email and password', async () => {
     let signedIn = false
+    let sent: Record<string, unknown> = {}
     const be = mockBackend({
       ...base,
       'GET /me': () => (signedIn ? ME : { status: 401, body: { title: 'Missing or invalid credentials' } }),
-      'GET /dev/users': () => [{ userId: ME.userId, displayName: ME.displayName, role: 'reviewer', tenantId: ME.tenantId, tenantName: ME.tenantName }],
-      'POST /dev/login': () => {
+      'POST /auth/login': ({ body }: { body: unknown }) => {
+        sent = body as Record<string, unknown>
         signedIn = true
-        return { token: 'new-token', userId: ME.userId, role: 'reviewer', tenantId: ME.tenantId, displayName: ME.displayName }
+        return { token: 'new-token', expiresInS: 43200 }
       },
     })
     const user = userEvent.setup()
     renderRoute('/', testServices(be.fetchImpl), { signedIn: false })
-    await user.click(await screen.findByRole('button', { name: /sign in/i }))
+    await user.type(await screen.findByLabelText('Work email'), 'reviewer@company.example.test')
+    await user.type(screen.getByLabelText('Password'), 'correct-horse-42')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument()
-    expect(sessionStorage.getItem('ris.token')).toBe('new-token')
+    expect(sent).toEqual({ email: 'reviewer@company.example.test', password: 'correct-horse-42' })
+    expect(localStorage.getItem('wehire.token')).toBe('new-token')
+  })
+
+  it('moves to the email-code step when the account is not confirmed yet', async () => {
+    const be = mockBackend({
+      ...base,
+      'GET /me': () => ({ status: 401, body: { title: 'Missing or invalid credentials' } }),
+      'POST /auth/login': () => ({ status: 403, body: { title: 'Confirm your email first.', code: 'email_not_verified', sentTo: 're••••er@company.example.test' } }),
+    })
+    const user = userEvent.setup()
+    renderRoute('/', testServices(be.fetchImpl), { signedIn: false })
+    await user.type(await screen.findByLabelText('Work email'), 'reviewer@company.example.test')
+    await user.type(screen.getByLabelText('Password'), 'correct-horse-42')
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }))
+    expect(await screen.findByRole('heading', { name: 'Confirm your email' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('re••••er@company.example.test')
   })
 
   it('renders the overview from /dashboard, including cost per interview', async () => {
@@ -90,7 +109,7 @@ describe('recruiter workspace (live API, no demo data)', () => {
       lastActivityAt: new Date().toISOString(),
     })
     const be = mockBackend({
-      'GET /me': () => ({ ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'Resilient Interview Swarm (product admin)', displayName: 'Product Admin' }),
+      'GET /me': () => ({ ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'We Hire (product admin)', displayName: 'Product Admin' }),
       'GET /platform/overview': () => ({
         currency: 'USD',
         unitPrice: 5,

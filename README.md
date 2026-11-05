@@ -1,4 +1,6 @@
-# Resilient Interview Swarm — AI Interview Platform
+# We Hire — AI Interview Platform
+
+**Live:** https://wehire.vercel.app
 
 ## Video walkthrough
 
@@ -6,7 +8,7 @@
 
 ## What is this?
 
-Resilient Interview Swarm runs first-round job interviews with an AI interviewer.
+We Hire runs first-round job interviews with an AI interviewer.
 
 1. A company adds a job description.
 2. The AI makes 8–10 questions from it.
@@ -42,8 +44,8 @@ It is written in TypeScript. The backend uses Node.js, Fastify and MongoDB Atlas
 ### 2. Get the code
 
 ```bash
-git clone https://github.com/SKmuzeeb/resilient-interview-swarm.git
-cd resilient-interview-swarm
+git clone https://github.com/SKmuzeeb/wehire.git
+cd wehire
 ```
 
 ### 3. Create the settings file
@@ -55,11 +57,12 @@ cp backend/.env.example backend/.env
 Open `backend/.env` and fill in:
 
 - `MONGODB_URI` — your Atlas connection string (**required**)
-- `DEV_AUTH_SECRET` — any random text of 32 or more characters (**required**)
+- `AUTH_SECRET` — any random text of 32 or more characters (**required**)
+- `PLATFORM_ADMIN_EMAILS` — your own email, if you want to be the product admin
 - `LLM_PROVIDER=groq` and `GROQ_API_KEY` — only if you want the real AI. Without it, a free built-in scorer is used.
-- `EMAIL_PROVIDER=smtp` and the `SMTP_*` lines — only if you want real emails. Without it, emails are not sent and the email code is shown on screen.
+- `EMAIL_PROVIDER=smtp` and the `SMTP_*` lines — only if you want real emails. Without it, emails are not sent and the email codes are shown on screen (local development only).
 
-`backend/.env` holds passwords. It is **not** in the repository, so copy it to each new computer yourself (for example from a password manager).
+`backend/.env` holds passwords. It is **not** in the repository (git ignores it), so copy it to each new computer yourself (for example from a password manager).
 
 **Atlas allows only known computers.** In Atlas, go to **Network Access → Add IP Address** and add this computer's IP. Do this on every new computer or Wi-Fi network.
 
@@ -69,7 +72,7 @@ Open `backend/.env` and fill in:
 npm run setup
 ```
 
-This installs both apps, creates the database tables and indexes, and adds the demo users. It never deletes data and is safe to run again.
+This installs both apps and creates the database tables and indexes. It never deletes data and is safe to run again. The database starts **empty**: there are no demo users.
 
 ### 5. Start
 
@@ -82,21 +85,28 @@ npm run dev
 
 ### 6. Try it
 
-1. Open http://localhost:5173 and pick a demo user, for example **Acme Recruiter**.
-2. Go to **Job Descriptions** and check the job.
-3. Go to **AI Interview Room**, fill in a candidate and click **Schedule & email invite**.
-4. Click **Open as candidate**, enter the email code, and do the interview.
-5. When it ends, see the score in **Evaluation Reports** and decide in **Review Inbox** (sign in as **Acme Admin** or **Acme Reviewer**).
+1. Open http://localhost:5173 and click **Create a company account**. Enter your company, name, email and a password.
+2. Type the 6-digit code from the email (in local log mode the code is shown on screen). You are now the company's **admin**.
+3. Optional: go to **Team** and invite a recruiter or reviewer. They get an email with a code to set their own password.
+4. Go to **Job Descriptions** and add a job.
+5. Go to **AI Interview Room**, fill in a candidate and click **Schedule & email invite**.
+6. Click **Open as candidate**, enter the email code, and do the interview.
+7. When it ends, see the score in **Evaluation Reports** and decide in **Review Inbox**.
 
-### Demo users (all fake)
+### Accounts and roles
 
-| User | Can do |
+| Role | Can do |
 | --- | --- |
-| Acme Admin | Everything for the company Acme |
-| Acme Recruiter | Job descriptions, schedule interviews |
-| Acme Reviewer One / Two | Read reports, make decisions in the Inbox |
-| Globex Admin / Globex Reviewer | The same for a second company (to test that companies can't see each other) |
-| Product Admin | See all companies, their costs and payments (but no candidate names or answers) |
+| Admin | Everything for their company, including the Team page |
+| Recruiter | Job descriptions, schedule interviews, send invites |
+| Reviewer | Read reports, make decisions in the Inbox |
+| Product admin | See all companies, their costs and payments (but no candidate names or answers). Only emails in `PLATFORM_ADMIN_EMAILS` |
+
+- Sign-in is **email + password**. Passwords are stored as scrypt hashes, never as text.
+- A new account must confirm its email with a 6-digit code before it can sign in.
+- **Forgot password** emails a reset code. Resetting signs out every other device.
+- Five wrong passwords in a row lock the account for 15 minutes.
+- An admin can turn a teammate's access off; that person is signed out at once.
 
 ## Useful commands
 
@@ -104,13 +114,14 @@ Run these from the main folder.
 
 | Command | What it does |
 | --- | --- |
-| `npm run setup` | Install everything, create the database tables, add demo users |
+| `npm run setup` | Install everything and create the database tables (empty) |
+| `npm run build` | Build the website and the API exactly as Vercel does (into `.vercel/output`) |
 | `npm run dev` | Start the backend and the website |
 | `npm test` | Run all tests (uses its own temporary database, not Atlas) |
-| `npm run sim:all` | Run all 28 test stories and write `reports/scenario-run.md` (**writes to your database**) |
+| `npm run sim:all` | Run all 28 test stories in separate `wehire_*` databases on the same cluster and write `reports/scenario-run.md` |
 | `npm run load` | Load test: 1,000 interviews with the free scorer |
 | `npm run demo:crash` | Crash test: kills the worker 3 times and checks nothing was lost |
-| `npm --prefix backend run db:reset:DANGEROUS -- --confirm=resilient_interview_swarm` | **Deletes all data.** Run `npm run setup` after it |
+| `npm --prefix backend run db:reset:DANGEROUS -- --confirm=wehire` | **Deletes all data.** Run `npm run setup` after it |
 
 ## How an interview works
 
@@ -137,7 +148,29 @@ Run these from the main folder.
 
 ## Product admin
 
-Sign in as **Product Admin** to see every company: interviews by status, AI cost, money billed, paid and still owed. You can record payments. You can **not** see candidate names, emails, answers or reports — those stay inside each company.
+Register with an email listed in `PLATFORM_ADMIN_EMAILS` to become the product admin. You see every company: interviews by status, AI cost, money billed, paid and still owed. You can record payments. You can **not** see candidate names, emails, answers or reports — those stay inside each company.
+
+## Deploying to Vercel (free)
+
+One Vercel project serves both parts on one domain:
+
+- `/` — the website (static files)
+- `/api/*` — the backend, as one Node.js serverless function
+
+`vercel.json` runs `scripts/vercel-build.mjs`, which builds the website, bundles the backend with esbuild and writes `.vercel/output` (routes, security headers, a daily cron).
+
+**There is no always-on worker on Vercel.** After each API response the function keeps running for up to 40 seconds (`waitUntil`) and works off due jobs: applying answers, scoring, emails, timers. A live interview sends a heartbeat every 15 seconds, so jobs run promptly while people use the app. When nobody is online, a daily cron (`/api/internal/tick`) catches up on timers such as deadline expiry. For exact-minute timers with no traffic, run `npm --prefix backend run worker` on any always-on machine as well; it is safe to run both.
+
+Steps:
+
+1. Import the GitHub repository in Vercel (**Add New → Project**). Keep the defaults; `vercel.json` sets the build.
+2. Under **Settings → Environment Variables**, add the backend settings from `backend/.env.example`. For production use:
+   - `NODE_ENV=production`, `MONGODB_DB_NAME=wehire`
+   - `FRONTEND_URL` and `CORS_ORIGIN` = your site address, for example `https://wehire.vercel.app`
+   - `EMAIL_PROVIDER=smtp` with the `SMTP_*` values (production refuses to start without real email)
+   - a new `AUTH_SECRET` and `CRON_SECRET`, `PLATFORM_ADMIN_EMAILS`, and `LLM_PROVIDER=groq` with `GROQ_API_KEY`
+3. In Atlas → **Network Access**, allow `0.0.0.0/0` (Vercel has no fixed IP addresses). The database user's password protects the data.
+4. Deploy. Check `https://<your-site>/api/health/db` shows `"status":"ok"`.
 
 ## Emails
 
@@ -188,9 +221,10 @@ All 28 pass. See `reports/scenario-run.md`.
 
 See **[docs/GAPS-TO-FIX.md](docs/GAPS-TO-FIX.md)** for the full list of what is fixed and what is still open. In short:
 
-- Sign-in is for development only (no real login system yet).
+- No single sign-on (SAML/OIDC) and no two-factor sign-in yet. Accounts use email + password with email codes.
 - The live interview does not ask follow-up questions yet.
 - Leaving full screen or switching tabs is shown to the candidate but not saved on the server.
 - Hindi and Telugu scoring with the real AI is not tested yet.
 - The 3D avatar may only be used non-commercially.
+- On Vercel's free plan, timers with no user traffic run once a day (see "Deploying to Vercel").
 - The two Word documents in `docs/` are older and still mention 30 stories and the phone channel.

@@ -18,10 +18,10 @@ async function main() {
   if (!schema.ok) console.warn(`[startup] Database schema incomplete (${[...schema.missingCollections, ...schema.missingIndexes].length} items). Run: npm run db:setup`)
 
   const ctx = createContext(cfg, database)
-  const app = await buildServer(ctx, { corsOrigin: cfg.CORS_ORIGIN, logger: true })
+  const app = await buildServer(ctx, { corsOrigin: cfg.CORS_ORIGIN, logger: true, cronSecret: cfg.CRON_SECRET })
   const worker = cfg.RUN_WORKER ? startWorker(ctx, { pollMs: cfg.WORKER_POLL_MS, concurrency: 4, onError: (err) => app.log.error({ err: redact(String(err)) }, 'worker error') }) : null
   await app.listen({ port: cfg.PORT, host: cfg.HOST })
-  app.log.info(`LLM: ${ctx.llm.id}; database: ${cfg.MONGODB_DB_NAME}; worker: ${worker ? 'in-process' : 'separate'}; dev login: ${cfg.DEV_LOGIN_ENABLED}`)
+  app.log.info(`LLM: ${ctx.llm.id}; database: ${cfg.MONGODB_DB_NAME}; worker: ${worker ? 'in-process' : 'separate'}; email: ${ctx.email.provider}`)
 
   let shuttingDown = false
   const shutdown = async (signal: string) => {

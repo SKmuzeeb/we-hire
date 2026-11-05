@@ -20,7 +20,7 @@ function spawnWorker(dbName: string): ChildProcess {
       NODE_ENV: 'development',
       MONGODB_URI: inject('mongoUri'),
       MONGODB_DB_NAME: dbName,
-      DEV_AUTH_SECRET: TEST_SECRET,
+      AUTH_SECRET: TEST_SECRET,
       LLM_PROVIDER: 'stub',
       WORKER_POLL_MS: '50',
       JOB_LEASE_MS: '1500',

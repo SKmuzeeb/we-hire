@@ -43,11 +43,8 @@ describe('setup and seed', () => {
 })
 
 describe('auth and health', () => {
-  it('dev login lists seeded users and issues a working token', async () => {
-    const users = (await t.app.inject({ method: 'GET', url: '/dev/users' })).json()
-    expect(users.map((u: { userId: string }) => u.userId)).toContain(SEED.users.acmeReviewer)
-    const login = await t.app.inject({ method: 'POST', url: '/dev/login', payload: { userId: SEED.users.acmeReviewer } })
-    const me = await t.app.inject({ method: 'GET', url: '/me', headers: { authorization: `Bearer ${login.json().token}` } })
+  it('a signed token resolves to the user, role and company from the database', async () => {
+    const me = await t.app.inject({ method: 'GET', url: '/me', headers: t.auth(SEED.users.acmeReviewer) })
     expect(me.json()).toMatchObject({ userId: SEED.users.acmeReviewer, tenantId: SEED.tenants.acme, role: 'reviewer' })
   })
 

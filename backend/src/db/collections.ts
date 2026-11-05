@@ -2,6 +2,7 @@ import type { ClientSession, Collection, Db, MongoClient, TransactionOptions } f
 import type {
   AnswerSegmentDoc,
   AuditLogDoc,
+  AuthCodeDoc,
   BillingLedgerDoc,
   CandidateDoc,
   DecisionAttemptDoc,
@@ -39,6 +40,7 @@ export interface Collections {
   sideEffects: Collection<SideEffectDoc>
   emails: Collection<EmailDoc>
   verificationCodes: Collection<VerificationCodeDoc>
+  authCodes: Collection<AuthCodeDoc>
   payments: Collection<PaymentDoc>
   llmCalls: Collection<LlmCallDoc>
   systemState: Collection<SystemStateDoc>
@@ -63,6 +65,7 @@ export function getCollections(db: Db): Collections {
     sideEffects: db.collection('side_effects'),
     emails: db.collection('emails'),
     verificationCodes: db.collection('verification_codes'),
+    authCodes: db.collection('auth_codes'),
     payments: db.collection('payments'),
     llmCalls: db.collection('llm_calls'),
     systemState: db.collection('system_state'),

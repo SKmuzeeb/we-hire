@@ -39,7 +39,22 @@ export const turnBody = z
     afterAnswer: z.boolean().default(false),
   })
   .strict()
-export const devLoginBody = z.object({ userId: idSchema }).strict()
+const email = z.string().trim().email('must be a valid email address').max(320)
+const code = z.string().trim().regex(/^\d{6}$/, 'must be the 6-digit code from the email')
+// Length/letter/digit rules are checked in auth/passwords.ts so the message is friendly.
+const password = z.string().min(1).max(128)
+export const registerBody = z.object({ name: text(120), email, password, companyName: text(160) }).strict()
+export const loginBody = z.object({ email, password }).strict()
+export const emailOnlyBody = z.object({ email }).strict()
+export const verifyEmailBody = z.object({ email, code }).strict()
+export const resetPasswordBody = z.object({ email, code, password }).strict()
+export const changePasswordBody = z.object({ currentPassword: password, newPassword: password }).strict()
+const teamRole = z.enum(['admin', 'recruiter', 'reviewer'])
+export const teamInviteBody = z.object({ name: text(120), email, role: teamRole }).strict()
+export const teamUpdateBody = z
+  .object({ role: teamRole.optional(), status: z.enum(['active', 'disabled']).optional() })
+  .strict()
+  .refine((b) => b.role || b.status, 'send a role or a status')
 
 export const idempotencyKeyHeader = z.string().regex(/^[A-Za-z0-9:_-]{8,200}$/, 'Idempotency-Key header must be 8–200 characters of letters, digits, : _ or -')
 

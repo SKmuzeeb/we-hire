@@ -1,6 +1,6 @@
 import type { AppContext, Principal } from '../app/context.ts'
 import { notFound, unprocessable } from '../app/errors.ts'
-import { requireUser } from '../auth/devAuth.ts'
+import { requireUser } from '../auth/auth.ts'
 import { isDuplicateKeyError, withTransaction } from '../db/collections.ts'
 import type { DecisionAttemptDoc, HumanDecision, InboxItemDoc, InboxKind } from '../db/types.ts'
 import { newId, sha256 } from '../domain/ids.ts'

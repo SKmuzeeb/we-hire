@@ -1,22 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { ApiError } from '@/api/client'
 import type { Me } from '@/api/types'
-import { readToken, TOKEN_KEY, useServices } from './ServicesContext'
+import { clearToken, readToken, saveToken, useServices } from './ServicesContext'
 
 interface AuthState {
   me: Me | null
   loading: boolean
   error: string | null
-  login(userId: string): Promise<void>
+  /** Email + password sign-in. Throws ApiError (e.g. 403 email_not_verified) for the screen to handle. */
+  login(email: string, password: string): Promise<void>
+  /** Keep a session token from register/verify/reset and load the user. */
+  acceptSession(token: string): Promise<void>
   logout(): void
 }
 
 const AuthContext = createContext<AuthState | null>(null)
 
 /**
- * DEVELOPMENT-ONLY sign-in: the backend issues a signed dev token for a seeded
- * user (enabled by DEV_LOGIN_ENABLED). The token is kept in sessionStorage for
- * this tab only. Production needs a real identity provider — see docs/SECURITY.md.
+ * Staff session. The server issues a signed token after email + password (or an
+ * emailed code); it is kept in localStorage and sent as a Bearer header. The
+ * server re-checks the user, company and session version on every request, so a
+ * disabled account or a password reset takes effect straight away.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { api } = useServices()
@@ -24,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(Boolean(readToken()))
   const [error, setError] = useState<string | null>(null)
 
+  /** Ask the server who the stored token belongs to. A 401 (expired, revoked) clears it and shows sign-in. */
   const loadMe = useCallback(async () => {
     if (!readToken()) {
       setLoading(false)
@@ -34,15 +39,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setMe(await api.me())
       setError(null)
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
-        try {
-          sessionStorage.removeItem(TOKEN_KEY)
-        } catch {
-          /* ignore */
-        }
-      }
+      if (e instanceof ApiError && e.status === 401) clearToken()
       setMe(null)
-      setError(e instanceof Error ? e.message : 'Sign-in failed')
+      setError(e instanceof ApiError && e.status === 401 ? null : e instanceof Error ? e.message : 'Sign-in failed')
     } finally {
       setLoading(false)
     }
@@ -52,31 +51,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void loadMe()
   }, [loadMe])
 
-  const login = useCallback(
-    async (userId: string) => {
-      const r = await api.devLogin(userId)
-      try {
-        sessionStorage.setItem(TOKEN_KEY, r.token)
-      } catch {
-        /* storage unavailable: token lives only in memory for this page */
-      }
+  const acceptSession = useCallback(
+    async (token: string) => {
+      saveToken(token)
       await loadMe()
     },
-    [api, loadMe],
+    [loadMe],
+  )
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const r = await api.login({ email, password })
+      await acceptSession(r.token)
+    },
+    [api, acceptSession],
   )
 
   const logout = useCallback(() => {
-    try {
-      sessionStorage.removeItem(TOKEN_KEY)
-    } catch {
-      /* ignore */
-    }
+    clearToken()
     setMe(null)
   }, [])
 
-  return <AuthContext.Provider value={{ me, loading, error, login, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ me, loading, error, login, acceptSession, logout }}>{children}</AuthContext.Provider>
 }
 
+/** Any screen calls useAuth() to get the signed-in user (`me`) and the sign-in/out functions. */
 export function useAuth(): AuthState {
   const v = useContext(AuthContext)
   if (!v) throw new Error('useAuth must be used inside <AuthProvider>')

@@ -3,9 +3,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { AppContext, Principal } from '../app/context.ts'
 import { AppError, notFound } from '../app/errors.ts'
-import { requireUser } from '../auth/devAuth.ts'
+import { requireUser } from '../auth/auth.ts'
 import { checkDatabase } from '../db/setup.ts'
 import { interviewerTurn, transcribe } from '../services/ai.ts'
+import { changePassword, inviteTeammate, listTeam, logoutEverywhere, resendTeamInvite, updateTeammate } from '../services/accounts.ts'
 import { listAudit } from '../services/audit.ts'
 import { createJobDescription, getJobDescription, listJobDescriptions } from '../services/catalog.ts'
 import { interviewCost, tenantCosts } from '../services/costs.ts'
@@ -24,6 +25,7 @@ import { loadScenarios } from '../simulator/catalog.ts'
 import { runScenario } from '../simulator/runner.ts'
 import { StubProvider } from '../llm/StubProvider.ts'
 import {
+  changePasswordBody,
   createInterviewBody,
   createJobDescriptionBody,
   decisionBody,
@@ -32,6 +34,8 @@ import {
   idSchema,
   parse,
   platformFailureBody,
+  teamInviteBody,
+  teamUpdateBody,
   turnBody,
 } from './validation.ts'
 
@@ -43,6 +47,7 @@ const candidateOnly = (p: Principal) => {
 }
 
 export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
+  /** "Who am I?" — the token was already checked by the preHandler; this adds name, email and company name for the UI. */
   app.get('/me', async (req) => {
     const p = principal(req)
     if (p.kind !== 'user') return p
@@ -52,6 +57,16 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ])
     return { ...p, displayName: user?.displayName, email: user?.email, tenantName: tenant?.name }
   })
+
+  // ---- Own account
+  app.post('/auth/change-password', async (req) => changePassword(ctx, principal(req), req.correlationId, parse(changePasswordBody, req.body)))
+  app.post('/auth/logout-everywhere', async (req) => logoutEverywhere(ctx, principal(req), req.correlationId))
+
+  // ---- Team (the company's staff accounts; only admins change them)
+  app.get('/team', async (req) => listTeam(ctx, principal(req)))
+  app.post('/team', async (req, reply) => reply.status(201).send(await inviteTeammate(ctx, principal(req), req.correlationId, parse(teamInviteBody, req.body))))
+  app.post('/team/:id/resend-invite', async (req) => resendTeamInvite(ctx, principal(req), param(req, 'id')))
+  app.patch('/team/:id', async (req) => updateTeammate(ctx, principal(req), req.correlationId, param(req, 'id'), parse(teamUpdateBody, req.body)))
 
   // ---- Product admin (cross-company, aggregate only)
   app.get('/platform/overview', async (req) => platformOverview(ctx, principal(req), req.correlationId))
@@ -156,7 +171,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const key = parse(idempotencyKeyHeader, req.headers['idempotency-key'], 'Idempotency-Key header')
     const r = await decide(ctx, principal(req), req.correlationId, param(req, 'id'), key, parse(decisionBody, req.body))
     if (r.replayed) reply.header('Idempotent-Replayed', 'true')
-    if (r.httpStatus === 409) return reply.status(409).type('application/problem+json').send({ type: 'https://resilient-interview-swarm.dev/problems/already_resolved', title: 'This Inbox item was already resolved', status: 409, ...r.body })
+    if (r.httpStatus === 409) return reply.status(409).type('application/problem+json').send({ type: 'https://wehire.dev/problems/already_resolved', title: 'This Inbox item was already resolved', status: 409, ...r.body })
     return reply.status(200).send(r.body)
   })
 
@@ -214,6 +229,8 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/simulations/:number/run', async (req) => {
     const p = principal(req)
     requireUser(p, ['admin'])
+    // Runs write synthetic interviews (and charges) into the caller's company, so production keeps them off.
+    if (!ctx.config.SIMULATION_LAB_ENABLED) throw new AppError(403, 'feature_disabled', 'The Simulation Lab is turned off on this deployment. It writes synthetic interviews into your company, so it is meant for test environments (SIMULATION_LAB_ENABLED=true).')
     const n = parse(z.coerce.number().int().min(1).max(99), (req.params as { number: string }).number, 'scenario number')
     const scenario = loadScenarios().find((s) => s.number === n)
     if (!scenario) throw notFound('Scenario')

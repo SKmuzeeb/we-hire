@@ -45,6 +45,24 @@ export const collections: CollectionDef[] = [
     indexes: [
       { name: 'uniq_userId', key: { userId: 1 }, options: unique },
       { name: 'uniq_tenant_email', key: { tenantId: 1, emailNormalized: 1 }, options: unique },
+      // Sign-in is by email alone, so one email is one account across all companies.
+      { name: 'uniq_email', key: { emailNormalized: 1 }, options: unique },
+    ],
+  },
+  {
+    name: 'auth_codes',
+    validator: schema(['codeId', 'userId', 'purpose', 'codeHash', 'attempts', 'expiresAt', 'createdAt'], {
+      codeId: id,
+      userId: id,
+      purpose: { enum: ['verify_email', 'set_password'] },
+      codeHash: str,
+      attempts: { bsonType: ['int', 'long'], minimum: 0 },
+    }),
+    indexes: [
+      { name: 'uniq_codeId', key: { codeId: 1 }, options: unique },
+      { name: 'user_purpose_createdAt', key: { userId: 1, purpose: 1, createdAt: -1 } },
+      // Invite codes live 3 days at most; MongoDB deletes every code a week after it was made.
+      { name: 'ttl_createdAt', key: { createdAt: 1 }, options: { expireAfterSeconds: 7 * 86_400 } },
     ],
   },
   {

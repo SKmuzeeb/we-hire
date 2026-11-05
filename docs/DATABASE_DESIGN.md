@@ -1,12 +1,12 @@
-# Database design (MongoDB, database `resilient_interview_swarm`)
+# Database design (MongoDB, database `wehire`)
 
 - **Where it is defined:** [`backend/src/db/schema.ts`](../backend/src/db/schema.ts). It lists every collection (table), the rules each document must follow, and every index.
 - **Commands** (run inside `backend/`, or use `npm run setup` from the main folder):
   - `npm run db:setup` — creates missing collections and indexes. **Never deletes anything.**
   - `npm run db:check` — checks that everything is in place.
-  - `npm run db:seed` — adds the fake companies, demo users and 2 job descriptions. Safe to run again.
-  - `npm run db:reset:DANGEROUS -- --confirm=resilient_interview_swarm` — **deletes all data.** Only run it by hand.
-- **Database name:** `resilient_interview_swarm` (set by `MONGODB_DB_NAME`). Older databases named `exterview`, `exterview_v2` and `wehire` may still exist on Atlas from earlier versions. The app does not use them, and you can delete them in Atlas.
+  - There are no demo users. People create accounts on the sign-in screen (`POST /auth/register`). Tests add fake companies to their own temporary databases.
+  - `npm run db:reset:DANGEROUS -- --confirm=wehire` — **deletes all data.** Only run it by hand.
+- **Database name:** `wehire` (set by `MONGODB_DB_NAME`). The older databases (`exterview`, `exterview_v2`, `resilient_interview_swarm`) were deleted.
 
 ## Simple rules we follow
 
@@ -20,7 +20,8 @@
 
 | Collection | What it holds | Unique key (stops duplicates) |
 | --- | --- | --- |
-| `tenants`, `users`, `candidates`, `job_descriptions` | Companies, staff users, candidates, jobs (all fake) | company id; user id; company + email; company + job id |
+| `tenants`, `users`, `candidates`, `job_descriptions` | Companies, staff accounts (scrypt password hash, email-confirmed time, session version, failed sign-ins), candidates, jobs | company id; user id; **email (one account per email)**; company + job id |
+| `auth_codes` | 6-digit codes for staff accounts: confirm email, set or reset a password. Only an HMAC is stored; single use; deleted after 7 days | code id |
 | `interviews` | The interview: status, the planned questions, progress per question, counters, outcome, billing flag, the person's decision | company + interview id |
 | `events` | Every event as received, never changed, plus whether it was applied | **company + event id** — so a repeat is ignored |
 | `answer_segments` | Every piece of every answer, never changed. Late or unplanned answers are kept but marked "excluded" | **company + event id** |

@@ -27,7 +27,7 @@ export async function harnessDb(dbName: string): Promise<{ uri: string; dbName: 
   if (process.argv.includes('--use-env')) {
     const uri = process.env.MONGODB_URI
     if (!uri) throw new Error('MONGODB_URI is not set')
-    const name = `${process.env.MONGODB_DB_NAME ?? 'resilient_interview_swarm'}_${dbName}`
+    const name = `${process.env.MONGODB_DB_NAME ?? 'wehire'}_${dbName}`
     return { uri, dbName: name, connect: () => connectDatabase(uri, name), stop: async () => {}, where: `MONGODB_URI (database ${name})` }
   }
   const rs = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } })
@@ -36,7 +36,7 @@ export async function harnessDb(dbName: string): Promise<{ uri: string; dbName: 
 }
 
 export function harnessConfig(): AppConfig {
-  return loadConfig({ ...process.env, NODE_ENV: 'test', MONGODB_URI: 'mongodb://unused', DEV_AUTH_SECRET: process.env.DEV_AUTH_SECRET ?? 'x'.repeat(40), LLM_PROVIDER: 'stub' })
+  return loadConfig({ ...process.env, NODE_ENV: 'test', MONGODB_URI: 'mongodb://unused', AUTH_SECRET: process.env.AUTH_SECRET ?? 'x'.repeat(40), LLM_PROVIDER: 'stub' })
 }
 
 export async function freshContext(db: Database) {

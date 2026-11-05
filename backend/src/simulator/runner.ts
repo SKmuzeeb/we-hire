@@ -71,7 +71,7 @@ async function resolveUsers(ctx: AppContext, tenantId: string) {
   const admin = by('admin')[0]
   const reviewers = [...by('reviewer'), ...(admin ? [admin] : [])]
   const other = await ctx.cols.users.findOne({ tenantId: { $ne: tenantId }, status: 'active', role: { $in: ['reviewer', 'admin'] } })
-  if (!admin || reviewers.length < 2) throw new Error(`Tenant ${tenantId} needs an admin and at least one reviewer (run npm run db:seed)`)
+  if (!admin || reviewers.length < 2) throw new Error(`Tenant ${tenantId} needs an admin and at least one reviewer (invite them on the Team page)`)
   const asPrincipal = (u: { userId: string; tenantId: string; role: UserRole }): Principal => ({ kind: 'user', userId: u.userId, tenantId: u.tenantId, role: u.role })
   const recruiter = by('recruiter')[0] ?? admin
   const alias: Record<string, Principal> = {

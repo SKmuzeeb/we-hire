@@ -1,6 +1,6 @@
 import type { AppContext, Principal } from '../app/context.ts'
 import { badRequest, notFound } from '../app/errors.ts'
-import { requireUser } from '../auth/devAuth.ts'
+import { requireUser } from '../auth/auth.ts'
 import type { InterviewStatus, PaymentDoc } from '../db/types.ts'
 import { SEED } from '../db/seed.ts'
 import { audit } from './audit.ts'

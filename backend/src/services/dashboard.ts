@@ -1,5 +1,5 @@
 import type { AppContext, Principal } from '../app/context.ts'
-import { requireUser } from '../auth/devAuth.ts'
+import { requireUser } from '../auth/auth.ts'
 import { tenantCosts } from './costs.ts'
 import { isOutageOpen } from './outage.ts'
 

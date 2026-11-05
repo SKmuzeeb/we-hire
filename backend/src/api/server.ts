@@ -1,15 +1,17 @@
-import { randomUUID } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import cors from '@fastify/cors'
 import { MongoError } from 'mongodb'
 import type { AppContext, Principal } from '../app/context.ts'
 import { AppError } from '../app/errors.ts'
-import { authenticate, issueDevToken, requireCandidateVerified } from '../auth/devAuth.ts'
+import { authenticate, requireCandidateVerified } from '../auth/auth.ts'
 import { checkDatabase } from '../db/setup.ts'
 import { redact } from '../observability/redact.ts'
+import { forgotPassword, login, register, resendVerification, resetPassword, verifyEmail } from '../services/accounts.ts'
+import { runBackground } from '../services/background.ts'
 import { isOutageOpen } from '../services/outage.ts'
 import { registerRoutes } from './routes.ts'
-import { assertNoOperators, devLoginBody, parse } from './validation.ts'
+import { assertNoOperators, emailOnlyBody, loginBody, parse, registerBody, resetPasswordBody, verifyEmailBody } from './validation.ts'
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -21,6 +23,27 @@ declare module 'fastify' {
 export interface ServerOptions {
   corsOrigin: string
   logger: boolean
+  /** Behind a proxy (Vercel), read the client IP from X-Forwarded-For. */
+  trustProxy?: boolean
+  /** Bearer secret for /internal/tick (Vercel Cron). Empty = the route is off. */
+  cronSecret?: string
+  /** Send HSTS (only when served over https). */
+  https?: boolean
+}
+
+/**
+ * Small per-IP limit for the sign-in endpoints, on top of the per-account lockout
+ * and per-code attempt limits. In memory: each server instance counts on its own.
+ */
+function ipLimiter(max: number, windowMs: number) {
+  const hits = new Map<string, number[]>()
+  return (key: string, now = Date.now()) => {
+    const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs)
+    recent.push(now)
+    hits.set(key, recent)
+    if (hits.size > 10_000) for (const [k, v] of hits) if (now - v[v.length - 1]! >= windowMs) hits.delete(k)
+    if (recent.length > max) throw new AppError(429, 'too_many_requests', 'Too many attempts from this network. Wait a few minutes and try again.', { retryAfterS: Math.ceil(windowMs / 1000) })
+  }
 }
 
 export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise<FastifyInstance> {
@@ -29,6 +52,7 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
     // Request bodies are never logged (they contain candidate answers); auth headers are redacted.
     logger: opts.logger ? { level: 'info', redact: ['req.headers.authorization', 'req.headers.cookie'] } : false,
     genReqId: () => randomUUID(),
+    trustProxy: opts.trustProxy ?? false,
   })
   await app.register(cors, {
     origin: opts.corsOrigin.split(',').map((s) => s.trim()),
@@ -43,6 +67,12 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
     const given = req.headers['x-correlation-id']
     req.correlationId = typeof given === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(given) ? given : req.id
     reply.header('X-Correlation-Id', req.correlationId)
+    // API responses are private and never framed or sniffed.
+    reply.header('Cache-Control', 'no-store')
+    reply.header('X-Content-Type-Options', 'nosniff')
+    reply.header('X-Frame-Options', 'DENY')
+    reply.header('Referrer-Policy', 'no-referrer')
+    if (opts.https) reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
   })
   app.addHook('preValidation', async (req) => {
     if (req.body !== undefined && !Buffer.isBuffer(req.body)) assertNoOperators(req.body)
@@ -50,7 +80,7 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
 
   app.setErrorHandler((err, req, reply) => {
     const problem = (status: number, code: string, title: string, extra: Record<string, unknown> = {}) =>
-      reply.status(status).type('application/problem+json').send({ type: `https://resilient-interview-swarm.dev/problems/${code}`, title, status, code, correlationId: req.correlationId, ...extra })
+      reply.status(status).type('application/problem+json').send({ type: `https://wehire.dev/problems/${code}`, title, status, code, correlationId: req.correlationId, ...extra })
     if (err instanceof AppError) return problem(err.status, err.code, err.message, err.extra)
     const e = err as { statusCode?: number; code?: string; message?: string; name?: string }
     if (e.statusCode === 413) return problem(413, 'payload_too_large', 'Request body is too large')
@@ -89,26 +119,54 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
   })
   app.get('/health/llm', async () => ({ provider: ctx.llm.id, chatModel: ctx.llm.chatModel, evalModel: ctx.llm.evalModel, ...(await ctx.llm.health()) }))
 
-  // ---------- DEVELOPMENT-ONLY sign-in (disabled unless DEV_LOGIN_ENABLED=true)
-  if (ctx.config.DEV_LOGIN_ENABLED) {
-    app.get('/dev/users', async () => {
-      const [users, tenants] = await Promise.all([
-        ctx.cols.users.find({ status: 'active' }, { projection: { _id: 0, userId: 1, displayName: 1, role: 1, tenantId: 1 } }).sort({ tenantId: 1, role: 1 }).toArray(),
-        ctx.cols.tenants.find({}, { projection: { _id: 0, tenantId: 1, name: 1 } }).toArray(),
-      ])
-      const names = new Map(tenants.map((t) => [t.tenantId, t.name]))
-      return users.map((u) => ({ ...u, tenantName: names.get(u.tenantId) ?? u.tenantId }))
-    })
-    app.post('/dev/login', async (req: FastifyRequest) => {
-      const { userId } = parse(devLoginBody, req.body)
-      const user = await ctx.cols.users.findOne({ userId, status: 'active' })
-      if (!user) throw new AppError(401, 'unauthorized', 'Unknown or inactive user')
-      return { token: issueDevToken(ctx.config.DEV_AUTH_SECRET, { kind: 'user', sub: user.userId, tid: user.tenantId }), userId: user.userId, role: user.role, tenantId: user.tenantId, displayName: user.displayName }
+  // ---------- Sign-up and sign-in (no token needed). Business rules live in services/accounts.ts.
+  const authLimit = ipLimiter(30, 10 * 60_000)
+  const limited = (req: FastifyRequest) => authLimit(`${req.ip}:${req.routeOptions.url}`)
+  /** Create a company and its first admin; a 6-digit code is emailed to confirm the address. */
+  app.post('/auth/register', async (req, reply) => {
+    limited(req)
+    return reply.status(201).send(await register(ctx, req.correlationId, parse(registerBody, req.body)))
+  })
+  /** Enter the emailed code → email confirmed and signed in. */
+  app.post('/auth/verify-email', async (req) => {
+    limited(req)
+    return verifyEmail(ctx, req.correlationId, parse(verifyEmailBody, req.body))
+  })
+  app.post('/auth/resend-verification', async (req) => {
+    limited(req)
+    return resendVerification(ctx, parse(emailOnlyBody, req.body).email)
+  })
+  /** Email + password → session token. */
+  app.post('/auth/login', async (req) => {
+    limited(req)
+    return login(ctx, req.correlationId, parse(loginBody, req.body))
+  })
+  /** Email a reset code (also used by invited teammates to set their first password). */
+  app.post('/auth/forgot-password', async (req) => {
+    limited(req)
+    return forgotPassword(ctx, parse(emailOnlyBody, req.body).email)
+  })
+  app.post('/auth/reset-password', async (req) => {
+    limited(req)
+    return resetPassword(ctx, req.correlationId, parse(resetPasswordBody, req.body))
+  })
+
+  // ---------- Scheduled background run (Vercel Cron). Off unless CRON_SECRET is set.
+  if (opts.cronSecret) {
+    const expected = `Bearer ${opts.cronSecret}`
+    app.get('/internal/tick', async (req) => {
+      const given = req.headers.authorization ?? ''
+      if (given.length !== expected.length || !timingSafeEqual(Buffer.from(given), Buffer.from(expected))) throw new AppError(401, 'unauthorized', 'Missing or invalid credentials')
+      const ran = await runBackground(ctx, { budgetMs: 45_000, onError: (err) => req.log.error({ err: redact(String(err)) }, 'background error') })
+      return { status: 'ok', jobsRun: ran }
     })
   }
 
   // ---------- Authenticated API
   await app.register(async (scope) => {
+    // Runs before EVERY route below: read the session token from the Authorization header,
+    // check it (backend/src/auth/auth.ts), and remember who is asking as `req.principal`.
+    // No ticket, or a bad or expired one → 401, and the route never runs.
     scope.addHook('preHandler', async (req) => {
       req.principal = await authenticate(ctx, req.headers.authorization)
       await requireCandidateVerified(ctx, req.principal, req.url.split('?')[0]!)

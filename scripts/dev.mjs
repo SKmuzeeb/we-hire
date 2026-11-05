@@ -19,4 +19,4 @@ const stop = () => {
 }
 process.on('SIGINT', stop)
 process.on('SIGTERM', stop)
-console.log('Resilient Interview Swarm: backend http://127.0.0.1:8080 · frontend http://localhost:5173 (Ctrl+C stops both)')
+console.log('We Hire: backend http://127.0.0.1:8080 · frontend http://localhost:5173 (Ctrl+C stops both)')
