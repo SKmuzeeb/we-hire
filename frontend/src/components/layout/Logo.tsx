@@ -32,13 +32,9 @@ export function LogoMark({ className, animated = false }: { className?: string; 
   )
 }
 
-/** "Viva" in ink, "XAI" in the brand colour. */
+/** The name as one word, one colour: VivaXAI. */
 export function Wordmark({ tone = 'default', className }: { tone?: 'default' | 'inverse'; className?: string }) {
-  return (
-    <span className={cn('font-semibold tracking-tight', tone === 'inverse' ? 'text-white' : 'text-ink', className)}>
-      Viva<span className={tone === 'inverse' ? 'text-indigo-300' : 'text-primary'}>XAI</span>
-    </span>
-  )
+  return <span className={cn('font-semibold tracking-tight', tone === 'inverse' ? 'text-white' : 'text-ink', className)}>VivaXAI</span>
 }
 
 export function Logo({ subtitle, tone = 'default', className }: { subtitle?: string; tone?: 'default' | 'inverse'; className?: string }) {
