@@ -1,0 +1,10 @@
+node_modules
+**/node_modules
+.env
+**/.env
+.vercel
+frontend/dist
+ex.jsx
+ex1.jsx
+docs/ENGINEERING-REVIEW.md
+docs/INTERVIEW-QA.md

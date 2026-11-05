@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "npm ci --prefix backend && npm ci --prefix frontend",
+  "installCommand": "npm ci --include=dev --prefix backend && npm ci --include=dev --prefix frontend",
   "buildCommand": "node scripts/vercel-build.mjs"
 }

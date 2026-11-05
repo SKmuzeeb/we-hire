@@ -1,6 +1,6 @@
 # We Hire — AI Interview Platform
 
-**Live:** https://wehire.vercel.app
+**Live:** https://wehire-app.vercel.app
 
 ## Video walkthrough
 
@@ -166,7 +166,7 @@ Steps:
 1. Import the GitHub repository in Vercel (**Add New → Project**). Keep the defaults; `vercel.json` sets the build.
 2. Under **Settings → Environment Variables**, add the backend settings from `backend/.env.example`. For production use:
    - `NODE_ENV=production`, `MONGODB_DB_NAME=wehire`
-   - `FRONTEND_URL` and `CORS_ORIGIN` = your site address, for example `https://wehire.vercel.app`
+   - `FRONTEND_URL` and `CORS_ORIGIN` = your site address, for example `https://wehire-app.vercel.app`
    - `EMAIL_PROVIDER=smtp` with the `SMTP_*` values (production refuses to start without real email)
    - a new `AUTH_SECRET` and `CRON_SECRET`, `PLATFORM_ADMIN_EMAILS`, and `LLM_PROVIDER=groq` with `GROQ_API_KEY`
 3. In Atlas → **Network Access**, allow `0.0.0.0/0` (Vercel has no fixed IP addresses). The database user's password protects the data.
