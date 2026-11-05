@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ShieldCheck, Sparkles, UserCheck, Wifi } from 'lucide-react'
 import { Logo, LogoMark } from '@/components/layout/Logo'
 import { cn } from '@/utils/cn'
@@ -10,15 +10,69 @@ const FEATURES = [
   { icon: UserCheck, text: 'A person always makes the final decision' },
 ]
 
-/** Loudness per step of one 240-unit tile: quiet gaps between bursts of speech, like a voice beat. */
-const LEVELS = [0, 0, 0.15, 0, 0.35, 0.9, 0.5, 1, 0.3, 0.7, 0.2, 0, 0, 0, 0.2, 0.55, 0.3, 0.8, 0.45, 0.15, 0, 0, 0.1, 0.4, 1, 0.6, 0.85, 0.35, 0.5, 0.15, 0, 0, 0, 0, 0.25, 0.7, 0.4, 0.2, 0, 0]
-const STEP = 240 / LEVELS.length
+/** Three soft glowing curves, like an assistant's "speaking" wave. */
+const WAVES = [
+  { color: '#818cf8', freq: 2.2, speed: 2.4, amp: 1, width: 2.2, opacity: 0.95 },
+  { color: '#c084fc', freq: 3.1, speed: -1.8, amp: 0.75, width: 1.8, opacity: 0.8 },
+  { color: '#67e8f9', freq: 1.6, speed: 1.3, amp: 0.55, width: 1.4, opacity: 0.6 },
+]
+const W = 240
+const H = 48
 
-/** The tile drawn twice (0–480) so scrolling it left by 240 loops seamlessly. */
-const VOICE_PATH = [...LEVELS, ...LEVELS]
-  .map((a, n) => `${n === 0 ? 'M' : 'L'}${(n * STEP).toFixed(1)} ${(20 - (n % 2 ? -1 : 1) * a * 17).toFixed(1)}`)
-  .concat(`L480 20`)
-  .join(' ')
+/** One curve at time t: a sine wave pinched to zero at both ends. */
+function wavePath(t: number, level: number, w: (typeof WAVES)[number]) {
+  let d = ''
+  for (let x = 0; x <= W; x += 4) {
+    const u = x / W
+    const pinch = Math.pow(Math.sin(Math.PI * u), 2)
+    const y = H / 2 + Math.sin(u * Math.PI * 2 * w.freq + t * w.speed) * pinch * level * w.amp * (H / 2 - 3)
+    d += `${x ? 'L' : 'M'}${x} ${y.toFixed(2)}`
+  }
+  return d
+}
+
+/** Loudness rises and falls like syllables, with short pauses between phrases. */
+function speechLevel(t: number) {
+  const syllables = Math.abs(Math.sin(t * 5.2) * 0.6 + Math.sin(t * 3.1 + 1) * 0.4)
+  const phrase = Math.max(0, Math.sin(t * 0.9)) ** 0.5
+  return 0.12 + 0.88 * syllables * phrase
+}
+
+function SpeakingWave() {
+  const paths = useRef<(SVGPathElement | null)[]>([])
+  useEffect(() => {
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    let frame = 0
+    let level = 0.3
+    const draw = (ms: number) => {
+      const t = ms / 1000
+      level += (speechLevel(t) - level) * 0.12 // ease so it breathes instead of jumping
+      WAVES.forEach((w, n) => paths.current[n]?.setAttribute('d', wavePath(t, level, w)))
+      if (!still) frame = requestAnimationFrame(draw)
+    }
+    frame = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="size-full overflow-visible" style={{ mixBlendMode: 'screen' }}>
+      {WAVES.map((w, n) => (
+        <path
+          key={n}
+          ref={(el) => {
+            paths.current[n] = el
+          }}
+          fill="none"
+          stroke={w.color}
+          strokeOpacity={w.opacity}
+          strokeWidth={w.width}
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+          style={{ filter: `drop-shadow(0 0 6px ${w.color})` }}
+        />
+      ))}
+    </svg>
+  )
+}
 
 /**
  * Left half of the sign-in and sign-up screens: brand, one calm animated card
@@ -76,20 +130,9 @@ export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }
             </span>
           </div>
 
-          {/* Voice beat: a sharp waveform line scrolling past, faded at both edges */}
-          <div className="mt-6 h-10 [mask-image:linear-gradient(90deg,transparent,black_15%,black_85%,transparent)]">
-            <svg viewBox="0 0 240 40" preserveAspectRatio="none" className="size-full overflow-visible">
-              <defs>
-                <linearGradient id="voice-beat" x1="0" x2="480" y1="0" y2="0" gradientUnits="userSpaceOnUse">
-                  <stop offset="0" stopColor="#a5b4fc" />
-                  <stop offset="0.5" stopColor="#c4b5fd" />
-                  <stop offset="1" stopColor="#a5b4fc" />
-                </linearGradient>
-              </defs>
-              <g style={{ animation: 'wh-scroll 3.2s linear infinite' }}>
-                <path d={VOICE_PATH} fill="none" stroke="url(#voice-beat)" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" style={{ filter: 'drop-shadow(0 0 4px rgb(165 180 252 / 0.8))' }} />
-              </g>
-            </svg>
+          {/* The AI "speaking": soft glowing curves that swell with each syllable */}
+          <div className="mt-6 h-12">
+            <SpeakingWave />
           </div>
 
           <p className="mt-5 text-sm leading-relaxed text-indigo-50/85" style={{ animation: 'wh-type 5s steps(48) 0.6s infinite' }}>
