@@ -92,6 +92,98 @@
   }
 }
 
+/* ---- Sign-in showcase (features/auth/AuthShowcase.tsx) */
+@keyframes wh-draw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes wh-pop {
+  0%,
+  55% {
+    transform: scale(0);
+  }
+  80% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes wh-drift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  33% {
+    transform: translate(40px, -30px) scale(1.08);
+  }
+  66% {
+    transform: translate(-30px, 25px) scale(0.95);
+  }
+}
+@keyframes wh-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes wh-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes wh-type {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  60%,
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes wh-fill {
+  0%,
+  20% {
+    transform: scaleX(0);
+  }
+  70%,
+  100% {
+    transform: scaleX(var(--to, 1));
+  }
+}
+@keyframes wh-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.wh-draw {
+  stroke-dasharray: 100;
+  animation: wh-draw 1.4s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+.wh-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wh-pop 2s ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
