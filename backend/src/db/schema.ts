@@ -272,6 +272,24 @@ export const collections: CollectionDef[] = [
     ],
   },
   {
+    name: 'purchases',
+    validator: schema(['purchaseId', 'tenantId', 'planId', 'interviews', 'amount', 'currency', 'reference', 'status', 'createdBy', 'createdAt'], {
+      purchaseId: id,
+      tenantId: id,
+      interviews: { bsonType: ['int', 'long'], minimum: 1 },
+      amount: { bsonType: ['int', 'long', 'double'], minimum: 1 },
+      currency: { enum: ['INR'] },
+      status: { enum: ['awaiting_payment', 'submitted', 'approved', 'rejected'] },
+    }),
+    indexes: [
+      { name: 'uniq_purchaseId', key: { purchaseId: 1 }, options: unique },
+      // A UPI transaction number can be used for one purchase only.
+      { name: 'uniq_utr', key: { utr: 1 }, options: { unique: true, partialFilterExpression: { utr: { $type: 'string' } } } },
+      { name: 'tenant_createdAt', key: { tenantId: 1, createdAt: -1 } },
+      { name: 'status_submittedAt', key: { status: 1, submittedAt: -1 } },
+    ],
+  },
+  {
     name: 'verification_codes',
     validator: schema(['codeId', 'tenantId', 'interviewId', 'codeHash', 'attempts', 'expiresAt', 'createdAt'], {
       codeId: id,

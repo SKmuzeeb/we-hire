@@ -290,3 +290,33 @@ describe('costs', () => {
     expect(screen.getByText('charged USD 5')).toBeInTheDocument()
   })
 })
+
+describe('plans & billing', () => {
+  const plans = [
+    { planId: 'basic', name: 'Basic', interviews: 1, amount: 50, currency: 'INR', perInterview: 50 },
+    { planId: 'growth', name: 'Growth', interviews: 30, amount: 1000, currency: 'INR', perInterview: 33.33 },
+    { planId: 'scale', name: 'Scale', interviews: 100, amount: 3500, currency: 'INR', perInterview: 35 },
+  ]
+  const purchase = { purchaseId: 'pur_1', planId: 'growth', interviews: 30, amount: 1000, currency: 'INR', reference: 'VXAB23CD', status: 'awaiting_payment', utr: null, rejectReason: null, createdAt: new Date().toISOString(), submittedAt: null, reviewedAt: null, upiLink: 'upi://pay?pa=payee@upi.example&pn=VivaXAI&am=1000.00&cu=INR&tn=VivaXAI%20VXAB23CD' }
+
+  it('shows the three plans, a UPI QR without account details, and submits the transaction number', async () => {
+    const be = mockBackend({
+      ...base,
+      'GET /me': () => ({ ...ADMIN, credits: 0, creditsRequired: true }),
+      'GET /billing': () => ({ credits: 0, creditsRequired: true, paymentsEnabled: true, plans, purchases: [] }),
+      'POST /billing/purchases': () => ({ status: 201, body: purchase }),
+      'POST /billing/purchases/pur_1/submit': ({ body }: { body: unknown }) => ({ ...purchase, status: 'submitted', upiLink: null, utr: (body as { utr: string }).utr }),
+    })
+    const user = userEvent.setup()
+    renderRoute('/billing', testServices(be.fetchImpl))
+    expect(await screen.findByText('₹3,500')).toBeInTheDocument()
+    expect(screen.getByText('₹1,000')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /buy growth/i }))
+    expect(await screen.findByRole('img', { name: /upi qr code/i })).toBeInTheDocument()
+    // The payee's UPI ID is only inside the QR, never shown as text.
+    expect(document.body.textContent).not.toContain('payee@upi.example')
+    await user.type(screen.getByLabelText('UPI transaction number'), '412345678901')
+    await user.click(screen.getByRole('button', { name: /i have paid/i }))
+    await waitFor(() => expect(be.calls.find((c) => c.path === '/billing/purchases/pur_1/submit')?.body).toEqual({ utr: '412345678901' }))
+  })
+})

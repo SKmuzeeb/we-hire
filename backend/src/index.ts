@@ -4,6 +4,7 @@ import { ConfigError, loadConfig } from './config/env.ts'
 import { connectDatabase, DatabaseConnectionError } from './db/client.ts'
 import { checkDatabase } from './db/setup.ts'
 import { redact } from './observability/redact.ts'
+import { shutdownLangfuse } from './observability/langfuse.ts'
 import { startWorker } from './services/worker.ts'
 
 /** API process. With RUN_WORKER=true it also runs the job worker (single-process dev setup). */
@@ -30,6 +31,7 @@ async function main() {
     app.log.info(`${signal} received — shutting down gracefully`)
     await worker?.stop()
     await app.close()
+    await shutdownLangfuse()
     await database.close()
     process.exit(0)
   }

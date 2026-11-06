@@ -56,6 +56,10 @@ export const teamUpdateBody = z
   .strict()
   .refine((b) => b.role || b.status, 'send a role or a status')
 
+export const purchaseBody = z.object({ planId: z.enum(['basic', 'growth', 'scale']) }).strict()
+/** UPI transaction number (UTR / RRN): 12 digits. */
+export const submitPaymentBody = z.object({ utr: z.string().trim().regex(/^\d{12}$/, 'The UPI transaction number has 12 digits') }).strict()
+export const rejectPurchaseBody = z.object({ reason: text(300) }).strict()
 export const idempotencyKeyHeader = z.string().regex(/^[A-Za-z0-9:_-]{8,200}$/, 'Idempotency-Key header must be 8–200 characters of letters, digits, : _ or -')
 
 /** Reject MongoDB operator-looking keys anywhere in a payload (defence in depth on top of strict schemas). */

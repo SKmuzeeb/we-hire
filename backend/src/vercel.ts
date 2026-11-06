@@ -6,6 +6,7 @@ import type { AppContext } from './app/context.ts'
 import { createContext } from './app/createContext.ts'
 import { loadConfig } from './config/env.ts'
 import { connectDatabase } from './db/client.ts'
+import { flushLangfuse } from './observability/langfuse.ts'
 import { redact } from './observability/redact.ts'
 import { runBackground } from './services/background.ts'
 
@@ -58,5 +59,5 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   // Start the background run once the response is sent, so it sees the jobs this request just stored.
   const sent = new Promise<void>((resolve) => res.once('close', () => resolve()))
   booted.app.server.emit('request', req, res)
-  waitUntil(sent.then(() => runBackground(booted.ctx, { budgetMs: 40_000, onError: (err) => console.error(`[background] ${redact(String(err))}`) })))
+  waitUntil(sent.then(() => runBackground(booted.ctx, { budgetMs: 40_000, onError: (err) => console.error(`[background] ${redact(String(err))}`) })).then(flushLangfuse))
 }

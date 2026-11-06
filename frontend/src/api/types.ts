@@ -78,6 +78,49 @@ export interface Me {
   displayName?: string
   email?: string
   tenantName?: string
+  /** Interviews paid for and not yet used. */
+  credits?: number
+  /** Scheduling needs a credit on this deployment. */
+  creditsRequired?: boolean
+}
+
+export type PlanId = 'basic' | 'growth' | 'scale'
+export interface Plan {
+  planId: PlanId
+  name: string
+  interviews: number
+  /** Whole rupees. */
+  amount: number
+  currency: 'INR'
+  perInterview: number
+}
+export interface Purchase {
+  purchaseId: string
+  planId: PlanId
+  interviews: number
+  amount: number
+  currency: 'INR'
+  /** Goes in the UPI payment note so the payment can be matched. */
+  reference: string
+  status: 'awaiting_payment' | 'submitted' | 'approved' | 'rejected'
+  utr: string | null
+  rejectReason: string | null
+  createdAt: string
+  submittedAt: string | null
+  reviewedAt: string | null
+  /** upi://pay link for the QR; only while awaiting payment. */
+  upiLink: string | null
+}
+export interface Billing {
+  credits: number
+  creditsRequired: boolean
+  paymentsEnabled: boolean
+  plans: Plan[]
+  purchases: Purchase[]
+}
+export interface PurchaseForReview extends Purchase {
+  tenantId: string
+  companyName: string
 }
 
 /** A signed-in session returned by login, verify-email and reset-password. */

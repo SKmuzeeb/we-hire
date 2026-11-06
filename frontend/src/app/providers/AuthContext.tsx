@@ -12,6 +12,8 @@ interface AuthState {
   /** Keep a session token from register/verify/reset and load the user. */
   acceptSession(token: string): Promise<void>
   logout(): void
+  /** Reload the signed-in user (e.g. after credits change). */
+  refresh(): Promise<void>
 }
 
 const AuthContext = createContext<AuthState | null>(null)
@@ -72,7 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMe(null)
   }, [])
 
-  return <AuthContext.Provider value={{ me, loading, error, login, acceptSession, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ me, loading, error, login, acceptSession, logout, refresh: loadMe }}>{children}</AuthContext.Provider>
 }
 
 /** Any screen calls useAuth() to get the signed-in user (`me`) and the sign-in/out functions. */

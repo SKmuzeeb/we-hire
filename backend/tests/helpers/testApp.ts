@@ -33,6 +33,13 @@ export const testConfig = {
   AUTH_SECRET: TEST_SECRET,
   PLATFORM_ADMIN_EMAILS: '',
   CRON_SECRET: '',
+  LANGFUSE_PUBLIC_KEY: '',
+  LANGFUSE_SECRET_KEY: '',
+  LANGFUSE_BASE_URL: 'https://cloud.langfuse.com',
+  UPI_PAYEE_VPA: 'payee@upi.example',
+  UPI_PAYEE_NAME: 'VivaXAI',
+  // Off for the general suites; tests/api/billing.test.ts turns it on.
+  CREDITS_REQUIRED: false,
   BILLING_UNIT_AMOUNT: 5,
   BILLING_CURRENCY: 'USD',
   EMAIL_PROVIDER: 'log',

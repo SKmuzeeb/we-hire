@@ -10,6 +10,7 @@ import { Input, Label, Select } from '@/components/ui/input'
 import { Notice } from '@/components/feedback/Notices'
 import { QueryState } from '@/components/feedback/QueryState'
 import { useServices } from '@/app/providers/ServicesContext'
+import { useAuth } from '@/app/providers/AuthContext'
 import { useAsync } from '@/hooks/useAsync'
 import { ApiError } from '@/api/client'
 import type { Interview } from '@/api/types'
@@ -24,6 +25,8 @@ const TIMEZONES = ['Asia/Kolkata', 'Asia/Singapore', 'Europe/London', 'Europe/Be
  */
 export function InterviewRoomPage() {
   const { api } = useServices()
+  const { me, refresh } = useAuth()
+  const outOfCredits = Boolean(me?.creditsRequired) && (me?.credits ?? 0) < 1
   const jds = useAsync(() => api.jobDescriptions(), [])
   const [form, setForm] = useState({ name: '', email: '', jobDescriptionId: '', channel: 'voice', timezone: 'Asia/Kolkata', plannedDurationMin: 30, deadlineHours: 72, questionCount: 8 })
   const [sendInvite, setSendInvite] = useState(true)
@@ -44,6 +47,7 @@ export function InterviewRoomPage() {
     try {
       const r = await api.createInterview({ candidate: { name: form.name.trim(), email: form.email.trim() }, jobDescriptionId, channel: form.channel, timezone: form.timezone, plannedDurationMin: Number(form.plannedDurationMin), deadlineHours: Number(form.deadlineHours), questionCount: Number(form.questionCount), sendInvite })
       setCreated(r)
+      void refresh()
       toast.success('Interview scheduled', { description: `${r.interview.questions.length} configured questions saved.` })
       inviteToast(r.invite, r.emailProvider)
     } catch (err) {
@@ -60,6 +64,15 @@ export function InterviewRoomPage() {
         description="Schedule an interview from a job description and send the candidate their link. The candidate room runs full-screen with camera, voice or text."
         breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'AI Interview Room' }]}
       />
+      {outOfCredits && (
+        <Notice tone="warning" title="No interview credits left" className="mb-6">
+          Each interview uses one credit.{' '}
+          <Link to="/billing" className="font-medium underline">
+            Buy a plan
+          </Link>{' '}
+          to schedule candidates.
+        </Notice>
+      )}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>

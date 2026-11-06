@@ -4,6 +4,9 @@ import type { AppConfig } from '../config/env.ts'
 /** The product name shown in every email the platform sends. */
 export const PRODUCT_NAME = 'VivaXAI'
 
+/** Escape text placed inside an HTML email. */
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+
 export interface OutgoingEmail {
   to: string
   subject: string

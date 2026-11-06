@@ -46,6 +46,8 @@ const csp = [
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "connect-src 'self'",
+  // The product walkthrough video on the welcome and billing screens.
+  'frame-src https://www.loom.com https://www.youtube-nocookie.com',
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "base-uri 'self'",

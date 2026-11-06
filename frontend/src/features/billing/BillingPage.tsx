@@ -1,0 +1,342 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import QRCode from 'qrcode'
+import { toast } from 'sonner'
+import { CheckCircle2, Clock3, PlayCircle, QrCode, ShieldCheck, Sparkles, XCircle } from 'lucide-react'
+import { PageHeader } from '@/components/layout/PageHeader'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input, Label } from '@/components/ui/input'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { QueryState } from '@/components/feedback/QueryState'
+import { useAuth } from '@/app/providers/AuthContext'
+import { useServices } from '@/app/providers/ServicesContext'
+import { useAsync } from '@/hooks/useAsync'
+import { ApiError } from '@/api/client'
+import type { Billing, Plan, PlanId, Purchase } from '@/api/types'
+import { env } from '@/config/env'
+import { formatDateTime } from '@/utils/format'
+import { cn } from '@/utils/cn'
+
+const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`
+const PLAN_NOTE: Record<PlanId, string> = {
+  basic: 'Try it with one candidate',
+  growth: 'For a hiring round',
+  scale: 'For teams hiring all year',
+}
+
+/** The product walkthrough, so a new company sees what VivaXAI does before paying. */
+export function DemoVideo({ className }: { className?: string }) {
+  return (
+    <div className={cn('overflow-hidden rounded-xl border border-border bg-black shadow-card', className)}>
+      <div className="relative aspect-video">
+        <iframe src={env.demoVideoUrl} title="VivaXAI product walkthrough" className="absolute inset-0 size-full" allow="fullscreen; picture-in-picture" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Plans & billing. Companies buy interview credits in packs and pay by scanning a UPI QR
+ * (amount and reference prefilled). After paying they enter the 12-digit UPI transaction
+ * number; the product admin checks it against the bank statement and the credits appear.
+ * New companies land here once after their first sign-in (?welcome=1) with the demo video.
+ */
+export function BillingPage() {
+  const { api } = useServices()
+  const { me, refresh } = useAuth()
+  const [params, setParams] = useSearchParams()
+  const welcome = params.get('welcome') === '1'
+  const billing = useAsync(() => api.billing(), [])
+  const [active, setActive] = useState<Purchase | null>(null)
+  const [starting, setStarting] = useState<PlanId | null>(null)
+  const isAdmin = me?.role === 'admin'
+
+  // Re-open an unpaid purchase after a reload, so the QR is still there.
+  useEffect(() => {
+    if (!active && billing.data) setActive(billing.data.purchases.find((p) => p.status === 'awaiting_payment') ?? null)
+  }, [billing.data, active])
+
+  const choose = async (plan: Plan) => {
+    setStarting(plan.planId)
+    try {
+      setActive(await api.startPurchase(plan.planId))
+      document.getElementById('checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not start the payment')
+    } finally {
+      setStarting(null)
+    }
+  }
+
+  const onSubmitted = async () => {
+    setActive(null)
+    await Promise.all([billing.reload(), refresh()])
+  }
+
+  return (
+    <>
+      {welcome ? (
+        <div className="relative mb-8 overflow-hidden rounded-2xl bg-[#0b0d2a] px-6 py-8 text-white sm:px-10">
+          <div aria-hidden className="pointer-events-none absolute -top-24 -right-16 size-80 rounded-full bg-primary/50 blur-3xl" />
+          <div aria-hidden className="pointer-events-none absolute -bottom-24 left-10 size-72 rounded-full bg-accent/40 blur-3xl" />
+          <div className="relative grid items-center gap-8 lg:grid-cols-2">
+            <div>
+              <Badge tone="primary" className="border-white/20 bg-white/10 text-indigo-100">
+                <Sparkles aria-hidden className="size-3.5" /> Welcome
+              </Badge>
+              <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome to VivaXAI{me?.tenantName ? `, ${me.tenantName}` : ''}.</h1>
+              <p className="mt-3 max-w-md text-indigo-100/80">Watch the 2-minute walkthrough to see how an AI viva interview runs, then pick a plan to schedule your first candidate.</p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Button size="lg" onClick={() => document.getElementById('plans')?.scrollIntoView({ behavior: 'smooth' })}>
+                  See plans
+                </Button>
+                <Button size="lg" variant="ghost" className="text-white hover:bg-white/10 hover:text-white" asChild>
+                  <Link to="/" onClick={() => setParams({})}>
+                    Explore first
+                  </Link>
+                </Button>
+              </div>
+            </div>
+            <DemoVideo className="border-white/10" />
+          </div>
+        </div>
+      ) : (
+        <PageHeader title="Plans & billing" description="Buy interview credits. One credit schedules one interview." breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Plans & billing' }]} />
+      )}
+
+      <QueryState state={billing} rows={6}>
+        {(b) => (
+          <div className="space-y-8">
+            {!welcome && (
+              <div className="grid gap-6 lg:grid-cols-5">
+                <Card className="lg:col-span-2">
+                  <CardHeader>
+                    <div>
+                      <CardTitle>Interview credits</CardTitle>
+                      <CardDescription>{b.creditsRequired ? 'Each scheduled interview uses one credit.' : 'Credits are not required on this deployment.'}</CardDescription>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <p className="text-5xl font-semibold tracking-tight text-ink tabular-nums">{b.credits}</p>
+                    <p className="mt-1 text-sm text-ink-muted">{b.credits === 1 ? 'interview left' : 'interviews left'}</p>
+                    {b.purchases.some((p) => p.status === 'submitted') && (
+                      <p className="mt-4 flex items-center gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
+                        <Clock3 aria-hidden className="size-4" /> A payment is being verified. Credits appear once it is confirmed.
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+                <Card className="lg:col-span-3">
+                  <CardHeader>
+                    <div>
+                      <CardTitle className="flex items-center gap-2">
+                        <PlayCircle aria-hidden className="size-4 text-primary" /> How VivaXAI works
+                      </CardTitle>
+                      <CardDescription>A short walkthrough of scheduling, the AI interview and the report.</CardDescription>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <DemoVideo />
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+
+            <section id="plans" className="scroll-mt-6">
+              <h2 className="text-lg font-semibold text-ink">Choose a plan</h2>
+              <p className="mt-1 text-sm text-ink-secondary">Pay once by UPI. Credits never expire.</p>
+              <div className="mt-5 grid gap-5 md:grid-cols-3">
+                {b.plans.map((plan) => (
+                  <PlanCard key={plan.planId} plan={plan} featured={plan.planId === 'growth'} disabled={!isAdmin || !b.paymentsEnabled || starting !== null} busy={starting === plan.planId} onChoose={() => void choose(plan)} />
+                ))}
+              </div>
+              {!isAdmin && <p className="mt-4 text-sm text-ink-muted">Only a company admin can buy a plan.</p>}
+              {!b.paymentsEnabled && <p className="mt-4 text-sm text-ink-muted">Payments are not set up on this deployment yet.</p>}
+            </section>
+
+            {active && <Checkout key={active.purchaseId} purchase={active} plan={b.plans.find((p) => p.planId === active.planId)} onSubmitted={onSubmitted} />}
+
+            <History billing={b} onRetry={isAdmin ? (p) => setActive(p) : undefined} />
+          </div>
+        )}
+      </QueryState>
+    </>
+  )
+}
+
+function PlanCard({ plan, featured, disabled, busy, onChoose }: { plan: Plan; featured: boolean; disabled: boolean; busy: boolean; onChoose: () => void }) {
+  return (
+    <div className={cn('relative flex flex-col rounded-2xl border bg-surface p-6 shadow-card', featured ? 'border-primary ring-1 ring-primary' : 'border-border')}>
+      {featured && <span className="absolute -top-3 left-6 rounded-full bg-primary px-3 py-0.5 text-xs font-medium text-white">Best value</span>}
+      <p className="text-sm font-medium text-ink-secondary">{plan.name}</p>
+      <p className="mt-3 flex items-baseline gap-1.5">
+        <span className="text-4xl font-semibold tracking-tight text-ink">{inr(plan.amount)}</span>
+      </p>
+      <p className="mt-1 text-sm text-ink-muted">
+        {plan.interviews} {plan.interviews === 1 ? 'interview' : 'interviews'} · {inr(plan.perInterview)} each
+      </p>
+      <p className="mt-4 text-sm text-ink-secondary">{PLAN_NOTE[plan.planId]}</p>
+      <ul className="mt-4 space-y-2 text-sm text-ink-secondary">
+        {['AI questions from your job description', 'Voice or 3D avatar interview', 'Scored report with quoted proof'].map((f) => (
+          <li key={f} className="flex items-start gap-2">
+            <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+            {f}
+          </li>
+        ))}
+      </ul>
+      <Button className="mt-6 w-full" size="lg" variant={featured ? 'primary' : 'secondary'} disabled={disabled} onClick={onChoose}>
+        {busy ? 'Preparing…' : `Buy ${plan.name}`}
+      </Button>
+    </div>
+  )
+}
+
+/** The scan-and-pay step: QR only (no account details shown), then the UPI transaction number. */
+function Checkout({ purchase, plan, onSubmitted }: { purchase: Purchase; plan: Plan | undefined; onSubmitted: () => Promise<void> }) {
+  const { api } = useServices()
+  const [qr, setQr] = useState<string | null>(null)
+  const [utr, setUtr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!purchase.upiLink) return
+    void QRCode.toDataURL(purchase.upiLink, { width: 560, margin: 1, errorCorrectionLevel: 'M', color: { dark: '#0f172a', light: '#ffffff' } }).then(setQr)
+  }, [purchase.upiLink])
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await api.submitPayment(purchase.purchaseId, utr.trim())
+      toast.success('Payment submitted', { description: 'We will confirm it shortly and add your credits.' })
+      await onSubmitted()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not submit the payment')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card id="checkout" className="scroll-mt-6">
+      <CardHeader>
+        <div>
+          <CardTitle className="flex items-center gap-2">
+            <QrCode aria-hidden className="size-4 text-primary" /> Pay {inr(purchase.amount)} for {plan?.name ?? purchase.planId}
+          </CardTitle>
+          <CardDescription>
+            {purchase.interviews} {purchase.interviews === 1 ? 'interview' : 'interviews'} · reference {purchase.reference}
+          </CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className={cn('grid items-start gap-8', purchase.upiLink && 'md:grid-cols-2')}>
+          {purchase.upiLink && (
+          <div className="flex flex-col items-center">
+            <div className="rounded-2xl border border-border bg-white p-4 shadow-card">
+              {qr ? <img src={qr} alt={`UPI QR code to pay ${inr(purchase.amount)}`} className="size-60" /> : <div className="size-60 animate-pulse rounded-lg bg-surface-muted" />}
+            </div>
+            <p className="mt-3 text-center text-sm text-ink-secondary">Scan with any UPI app: Google Pay, PhonePe, Paytm or BHIM.</p>
+            <p className="text-center text-xs text-ink-muted">The amount and reference are filled in for you.</p>
+          </div>
+          )}
+          <form className="space-y-4" onSubmit={submit}>
+            <ol className="space-y-2 text-sm text-ink-secondary">
+              <li>
+                <span className="font-medium text-ink">1.</span> Scan the QR and pay <b className="text-ink">{inr(purchase.amount)}</b>.
+              </li>
+              <li>
+                <span className="font-medium text-ink">2.</span> Copy the 12-digit UPI transaction number (UTR) from your payment app.
+              </li>
+              <li>
+                <span className="font-medium text-ink">3.</span> Paste it below. Your credits appear once we confirm the payment.
+              </li>
+            </ol>
+            <div className="space-y-1.5">
+              <Label htmlFor="utr">UPI transaction number</Label>
+              <Input id="utr" inputMode="numeric" autoComplete="off" placeholder="e.g. 412345678901" pattern="\d{12}" maxLength={12} required value={utr} onChange={(e) => setUtr(e.target.value.replace(/\D/g, ''))} className="h-11 font-mono tracking-widest" />
+            </div>
+            {error && (
+              <p role="alert" className="text-sm text-danger">
+                {error}
+              </p>
+            )}
+            <Button type="submit" size="lg" className="w-full" disabled={busy || utr.length !== 12}>
+              {busy ? 'Submitting…' : 'I have paid, submit'}
+            </Button>
+            <p className="flex items-start gap-2 text-xs text-ink-muted">
+              <ShieldCheck aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+              Each transaction number can be used once. Payments are matched by amount and the reference in the note.
+            </p>
+          </form>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+const STATUS: Record<Purchase['status'], { label: string; tone: 'neutral' | 'warning' | 'success' | 'danger'; icon: typeof Clock3 }> = {
+  awaiting_payment: { label: 'Awaiting payment', tone: 'neutral', icon: Clock3 },
+  submitted: { label: 'Verifying', tone: 'warning', icon: Clock3 },
+  approved: { label: 'Credits added', tone: 'success', icon: CheckCircle2 },
+  rejected: { label: 'Not found', tone: 'danger', icon: XCircle },
+}
+
+function History({ billing, onRetry }: { billing: Billing; onRetry?: (p: Purchase) => void }) {
+  const rows = billing.purchases.filter((p) => p.status !== 'awaiting_payment')
+  if (!rows.length) return null
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>Payments</CardTitle>
+          <CardDescription>A payment we could not find can be submitted again with the correct transaction number.</CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Plan</TableHead>
+              <TableHead>Amount</TableHead>
+              <TableHead>Reference</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Submitted</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((p) => {
+              const s = STATUS[p.status]
+              return (
+                <TableRow key={p.purchaseId}>
+                  <TableCell className="capitalize">
+                    {p.planId} · {p.interviews}
+                  </TableCell>
+                  <TableCell className="tabular-nums">{inr(p.amount)}</TableCell>
+                  <TableCell className="font-mono text-xs">{p.reference}</TableCell>
+                  <TableCell>
+                    <Badge tone={s.tone}>
+                      <s.icon aria-hidden className="size-3.5" />
+                      {s.label}
+                    </Badge>
+                    {p.rejectReason && <p className="mt-1 text-xs text-ink-muted">{p.rejectReason}</p>}
+                    {p.status === 'rejected' && onRetry && (
+                      <Button size="sm" variant="link" className="mt-1 text-xs" onClick={() => onRetry(p)}>
+                        Submit the correct number
+                      </Button>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-xs text-ink-muted">{p.submittedAt ? formatDateTime(p.submittedAt) : '—'}</TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  )
+}

@@ -11,6 +11,7 @@ import { QueryState } from '@/components/feedback/QueryState'
 import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
 import { formatDateTime, formatUsd } from '@/utils/format'
+import { PaymentsToVerify } from './PaymentsToVerify'
 
 export const money = (currency: string, n: number) => `${currency} ${n.toFixed(2)}`
 
@@ -115,6 +116,7 @@ export function PlatformOverviewPage() {
                 )}
               </CardContent>
             </Card>
+            <PaymentsToVerify />
             <Notice tone="info" title="What the product admin can see">
               <span className="inline-flex items-start gap-1.5">
                 <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0" />

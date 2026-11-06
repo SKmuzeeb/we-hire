@@ -8,8 +8,8 @@ const bool = z
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   MONGODB_URI: z
-    .string({ required_error: 'MONGODB_URI is required (set it in backend/.env â€” see .env.example)' })
-    .min(1, 'MONGODB_URI is required (set it in backend/.env â€” see .env.example)'),
+    .string({ required_error: 'MONGODB_URI is required (set it in backend/.env — see .env.example)' })
+    .min(1, 'MONGODB_URI is required (set it in backend/.env — see .env.example)'),
   MONGODB_DB_NAME: z
     .string()
     .regex(/^[A-Za-z0-9_-]{1,38}$/, 'MONGODB_DB_NAME may contain letters, digits, _ and - only')
@@ -31,9 +31,22 @@ const schema = z.object({
   PLATFORM_ADMIN_EMAILS: z.string().default(''),
   /** Vercel Cron sends it as a Bearer token to /internal/tick. */
   CRON_SECRET: z.string().default(''),
+  /** Langfuse tracing of every AI call and LangGraph step. Off when the keys are empty. */
+  LANGFUSE_PUBLIC_KEY: z.string().default(''),
+  LANGFUSE_SECRET_KEY: z.string().default(''),
+  LANGFUSE_BASE_URL: z.string().url().default('https://cloud.langfuse.com'),
+  /** UPI ID that receives plan payments. It is only placed inside the QR code shown to signed-in admins. */
+  UPI_PAYEE_VPA: z.string().default(''),
+  /** Name sent in the UPI QR (pn=). The payer's app may still show the bank-verified account name. */
+  UPI_PAYEE_NAME: z.string().default('VivaXAI'),
+  /** Companies must hold interview credits (bought on the Plans page) to schedule an interview. */
+  CREDITS_REQUIRED: z
+    .enum(['true', 'false', '1', '0'])
+    .default('true')
+    .transform((v) => v === 'true' || v === '1'),
   BILLING_UNIT_AMOUNT: z.coerce.number().min(0).default(5),
   BILLING_CURRENCY: z.string().length(3).default('USD'),
-  /** "log" records emails without sending (safe default); "smtp" sends via any SMTP server (Gmail app password, Brevo, Mailtrapâ€¦). */
+  /** "log" records emails without sending (safe default); "smtp" sends via any SMTP server (Gmail app password, Brevo, Mailtrap…). */
   EMAIL_PROVIDER: z.enum(['log', 'smtp']).default('log'),
   SMTP_HOST: z.string().default(''),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),

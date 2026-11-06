@@ -18,5 +18,7 @@ export const env = {
   apiBaseUrl: (import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, ''),
   /** Speech input: server Whisper (via the backend), the browser recogniser, or typing only. */
   speechInput: pick<SpeechInputId>(import.meta.env.VITE_SPEECH_INPUT, ['whisper', 'browser', 'none'], 'browser'),
+  /** Product walkthrough shown to new companies (any embeddable video URL, e.g. a Loom or YouTube embed link). */
+  demoVideoUrl: import.meta.env.VITE_DEMO_VIDEO_URL ?? 'https://www.loom.com/embed/a635778638514b6f95d07dc33db466ac',
   silenceSeconds: num(import.meta.env.VITE_SILENCE_SECONDS, 20, 5, 300),
 } as const

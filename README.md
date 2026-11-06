@@ -150,6 +150,29 @@ Run these from the main folder.
 
 Register with an email listed in `PLATFORM_ADMIN_EMAILS` to become the product admin. You see every company: interviews by status, AI cost, money billed, paid and still owed. You can record payments. You can **not** see candidate names, emails, answers or reports — those stay inside each company.
 
+## Plans & billing
+
+Companies buy interview credits in advance. One credit schedules one interview.
+
+| Plan | Interviews | Price |
+|---|---|---|
+| Basic | 1 | ₹50 |
+| Growth | 30 | ₹1,000 |
+| Scale | 100 | ₹3,500 |
+
+1. After a new company's first sign-in, the admin sees a welcome screen with the demo video and the plans.
+2. They pick a plan and scan the UPI QR. The amount and a reference such as `VX7K2M9Q` are already filled in. The UPI ID is only inside the QR.
+3. They paste the 12-digit UPI transaction number (UTR).
+4. The product admin checks the bank statement and approves it on the **Companies** page. The credits appear straight away.
+
+There is no payment gateway, so step 4 is manual. To confirm payments automatically, connect a gateway such as Razorpay later.
+
+## AI tracing (LangGraph + Langfuse)
+
+- Scoring an answer runs as a **LangGraph** graph (`backend/src/services/evaluationGraph.ts`): check asked → non-answer rules → remove prompt injection → reuse stored score → AI score (one retry) → accept, or send to a human.
+- **Langfuse** records every AI call (questions, interviewer turns, scoring, transcription) as a generation with tokens and time, and every graph step as a span. Each interview is one Langfuse session.
+- Emails, phone numbers and keys are masked before anything is sent. Tracing turns off when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are empty.
+
 ## Deploying to Vercel (free)
 
 One Vercel project serves both parts on one domain:

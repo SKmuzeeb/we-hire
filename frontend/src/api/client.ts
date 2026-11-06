@@ -1,5 +1,9 @@
 import { env } from '@/config/env'
 import type {
+  Billing,
+  PlanId,
+  Purchase,
+  PurchaseForReview,
   CandidateSession,
   AuthSession,
   CodeSent,
@@ -110,6 +114,14 @@ export class ApiClient {
   me = () => this.request<Me>('GET', '/me')
   changePassword = (body: { currentPassword: string; newPassword: string }) => this.request<AuthSession>('POST', '/auth/change-password', { body })
   logoutEverywhere = () => this.request<{ status: string }>('POST', '/auth/logout-everywhere')
+
+  // ---- plans & billing
+  billing = () => this.request<Billing>('GET', '/billing')
+  startPurchase = (planId: PlanId) => this.request<Purchase>('POST', '/billing/purchases', { body: { planId } })
+  submitPayment = (purchaseId: string, utr: string) => this.request<Purchase>('POST', `/billing/purchases/${encodeURIComponent(purchaseId)}/submit`, { body: { utr } })
+  purchasesForReview = () => this.request<{ purchases: PurchaseForReview[] }>('GET', '/platform/purchases')
+  approvePurchase = (purchaseId: string) => this.request<Purchase>('POST', `/platform/purchases/${encodeURIComponent(purchaseId)}/approve`)
+  rejectPurchase = (purchaseId: string, reason: string) => this.request<Purchase>('POST', `/platform/purchases/${encodeURIComponent(purchaseId)}/reject`, { body: { reason } })
 
   // ---- team
   team = () => this.request<TeamMember[]>('GET', '/team')

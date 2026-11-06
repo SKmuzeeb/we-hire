@@ -19,6 +19,8 @@ export interface TenantDoc {
   tenantId: string
   name: string
   status: 'active' | 'suspended'
+  /** Interviews the company has paid for and not yet used (prepaid plans). */
+  credits?: number
   createdAt: Date
   updatedAt: Date
 }
@@ -332,6 +334,33 @@ export interface PaymentDoc {
   receivedAt: Date
   recordedBy: string
   createdAt: Date
+}
+
+/**
+ * A prepaid plan bought by a company over UPI. There is no payment gateway: the company pays by
+ * scanning the QR, enters the UPI transaction number (UTR), and the product admin approves it after
+ * checking the bank statement. Approval adds `interviews` to the company's credits.
+ */
+export interface PurchaseDoc {
+  purchaseId: string
+  tenantId: string
+  planId: string
+  interviews: number
+  /** Whole rupees. */
+  amount: number
+  currency: 'INR'
+  /** Short code put in the UPI payment note so the payment can be matched, e.g. VX7K2M9Q. */
+  reference: string
+  status: 'awaiting_payment' | 'submitted' | 'approved' | 'rejected'
+  /** 12-digit UPI transaction number entered by the company. Unique: one payment buys once. */
+  utr: string | null
+  createdBy: string
+  submittedAt: Date | null
+  reviewedBy: string | null
+  reviewedAt: Date | null
+  rejectReason: string | null
+  createdAt: Date
+  updatedAt: Date
 }
 
 /** Outbound email (candidate invite). The link with its token is built at send time and never stored. */

@@ -2,6 +2,7 @@ import type { AppContext, Principal } from '../app/context.ts'
 import { conflict, notFound } from '../app/errors.ts'
 import { issueToken, requireInterviewAccess, requireUser } from '../auth/auth.ts'
 import { isDuplicateKeyError, withTransaction } from '../db/collections.ts'
+import { requireCredit, useCreditTx } from './billing.ts'
 import type { CandidateDoc, Channel, ConfiguredQuestion, InterviewDoc, InterviewStatus } from '../db/types.ts'
 import { newId, normalizeEmail } from '../domain/ids.ts'
 import { FINAL_STATUSES, POLICY } from '../domain/policies.ts'
@@ -97,6 +98,8 @@ export async function createInterview(ctx: AppContext, p: Principal, correlation
   requireUser(p, ['admin', 'recruiter'])
   const jd = await ctx.cols.jobDescriptions.findOne({ tenantId: p.tenantId, jobDescriptionId: input.jobDescriptionId }, hide)
   if (!jd) throw notFound('Job description')
+  // Prepaid plans: no credit, no interview (checked again atomically below).
+  await requireCredit(ctx, p.tenantId)
   const now = ctx.now()
   const emailNormalized = normalizeEmail(input.candidate.email)
   let candidate: CandidateDoc | null = await ctx.cols.candidates.findOne({ tenantId: p.tenantId, emailNormalized }, hide)
@@ -170,6 +173,7 @@ export async function createInterview(ctx: AppContext, p: Principal, correlation
     updatedAt: now,
   }
   await withTransaction(ctx.database.client, async (session) => {
+    await useCreditTx(ctx, session, p.tenantId)
     await ctx.cols.interviews.insertOne({ ...doc }, { session })
     // G1: if the candidate never starts, the interview expires at its deadline (no charge, a person decides).
     await enqueueJobTx(ctx, session, { jobId: `expiry:${interviewId}:not_started`, tenantId: p.tenantId, kind: 'expiry', interviewId, runAt: doc.deadlineAt, payload: { notStarted: true } })

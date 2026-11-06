@@ -1,9 +1,22 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/app/providers/AuthContext'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { LoadingBlock } from '@/components/feedback/QueryState'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
+
+const welcomedKey = (tenantId: string) => `vivaxai.welcomed.${tenantId}`
+/** True only the first time it is asked for this company in this browser. */
+function firstVisit(tenantId: string): boolean {
+  try {
+    if (localStorage.getItem(welcomedKey(tenantId))) return false
+    localStorage.setItem(welcomedKey(tenantId), '1')
+    return true
+  } catch {
+    return false
+  }
+}
 
 /**
  * The gate in front of every company screen.
@@ -13,6 +26,11 @@ import { Topbar } from './Topbar'
 export function AppShell() {
   const { me, loading } = useAuth()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+  // A new company's admin sees the welcome screen (demo video + plans) once, after the first sign-in.
+  useEffect(() => {
+    if (me?.role === 'admin' && me.creditsRequired && !me.credits && firstVisit(me.tenantId)) navigate('/billing?welcome=1', { replace: true })
+  }, [me, navigate])
   if (loading) return <div className="mx-auto max-w-xl p-10"><LoadingBlock /></div>
   if (!me) return <LoginPage />
   // Send each user to their side of the app: the product admin only has cross-company views; company users never see them.

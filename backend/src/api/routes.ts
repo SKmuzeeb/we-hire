@@ -19,6 +19,7 @@ import { listInvites, queueInvite } from '../services/invites.ts'
 import { isOutageOpen } from '../services/outage.ts'
 import { ingestEvents } from '../services/pipeline.ts'
 import { platformCompanyInterviews, platformOverview, recordPayment } from '../services/platform.ts'
+import { approvePurchase, createPurchase, getBilling, listPurchasesForReview, rejectPurchase, submitPayment } from '../services/billing.ts'
 import { heartbeat } from '../services/presence.ts'
 import { confirmVerification, startVerification } from '../services/verification.ts'
 import { loadScenarios } from '../simulator/catalog.ts'
@@ -34,6 +35,9 @@ import {
   idSchema,
   parse,
   platformFailureBody,
+  purchaseBody,
+  rejectPurchaseBody,
+  submitPaymentBody,
   teamInviteBody,
   teamUpdateBody,
   turnBody,
@@ -53,9 +57,9 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     if (p.kind !== 'user') return p
     const [user, tenant] = await Promise.all([
       ctx.cols.users.findOne({ userId: p.userId }, { projection: { _id: 0, displayName: 1, email: 1, role: 1 } }),
-      ctx.cols.tenants.findOne({ tenantId: p.tenantId }, { projection: { _id: 0, name: 1 } }),
+      ctx.cols.tenants.findOne({ tenantId: p.tenantId }, { projection: { _id: 0, name: 1, credits: 1 } }),
     ])
-    return { ...p, displayName: user?.displayName, email: user?.email, tenantName: tenant?.name }
+    return { ...p, displayName: user?.displayName, email: user?.email, tenantName: tenant?.name, credits: tenant?.credits ?? 0, creditsRequired: ctx.config.CREDITS_REQUIRED }
   })
 
   // ---- Own account
@@ -83,6 +87,14 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const r = await recordPayment(ctx, principal(req), req.correlationId, param(req, 'id'), key, body)
     return reply.status(r.replayed ? 200 : 201).send(r)
   })
+
+  // ---- Plans & billing (prepaid interview credits, paid over UPI)
+  app.get('/billing', async (req) => getBilling(ctx, principal(req)))
+  app.post('/billing/purchases', async (req, reply) => reply.status(201).send(await createPurchase(ctx, principal(req), req.correlationId, parse(purchaseBody, req.body).planId)))
+  app.post('/billing/purchases/:id/submit', async (req) => submitPayment(ctx, principal(req), req.correlationId, param(req, 'id'), parse(submitPaymentBody, req.body).utr))
+  app.get('/platform/purchases', async (req) => listPurchasesForReview(ctx, principal(req)))
+  app.post('/platform/purchases/:id/approve', async (req) => approvePurchase(ctx, principal(req), req.correlationId, param(req, 'id')))
+  app.post('/platform/purchases/:id/reject', async (req) => rejectPurchase(ctx, principal(req), req.correlationId, param(req, 'id'), parse(rejectPurchaseBody, req.body).reason))
 
   // ---- Job descriptions
   app.get('/job-descriptions', async (req) => listJobDescriptions(ctx, principal(req)))

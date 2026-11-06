@@ -17,6 +17,7 @@ import { SimulationLabPage } from '@/features/simulation/SimulationLabPage'
 import { ReliabilityPage } from '@/features/reliability/ReliabilityPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 import { TeamPage } from '@/features/team/TeamPage'
+import { BillingPage } from '@/features/billing/BillingPage'
 import { NotFoundPage } from './NotFoundPage'
 
 export const routes: RouteObject[] = [
@@ -36,6 +37,7 @@ export const routes: RouteObject[] = [
       { path: 'costs', element: <CostsPage /> },
       { path: 'simulation', element: <SimulationLabPage /> },
       { path: 'reliability', element: <ReliabilityPage /> },
+      { path: 'billing', element: <BillingPage /> },
       { path: 'team', element: <TeamPage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: '*', element: <NotFoundPage /> },
