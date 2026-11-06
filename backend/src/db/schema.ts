@@ -287,6 +287,8 @@ export const collections: CollectionDef[] = [
       { name: 'uniq_utr', key: { utr: 1 }, options: { unique: true, partialFilterExpression: { utr: { $type: 'string' } } } },
       { name: 'tenant_createdAt', key: { tenantId: 1, createdAt: -1 } },
       { name: 'status_submittedAt', key: { status: 1, submittedAt: -1 } },
+      { name: 'uniq_gatewayOrderId', key: { gatewayOrderId: 1 }, options: { unique: true, partialFilterExpression: { gatewayOrderId: { $type: 'string' } } } },
+      { name: 'uniq_gatewayPaymentId', key: { gatewayPaymentId: 1 }, options: { unique: true, partialFilterExpression: { gatewayPaymentId: { $type: 'string' } } } },
     ],
   },
   {

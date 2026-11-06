@@ -9,11 +9,16 @@ import { newId } from '../domain/ids.ts'
 import { escapeHtml, PRODUCT_NAME } from '../email/sender.ts'
 import { audit } from './audit.ts'
 import { PLATFORM_TENANT_ID } from './accounts.ts'
+import { capturePayment, checkoutSignatureValid, createOrder, fetchPayment, webhookSignatureValid, type RazorpayKeys } from './razorpay.ts'
 
 /**
- * Prepaid interview plans, paid over UPI.
+ * Prepaid interview plans. Two ways to pay:
  *
- * There is no payment gateway, so payment cannot be confirmed automatically:
+ * Razorpay (when RAZORPAY_KEY_ID/SECRET are set): Razorpay Checkout shows a UPI QR, cards and net
+ * banking; the payment is verified on the server (signature + payment lookup) and the credits are
+ * added at once. A webhook (order.paid) covers buyers who close the tab before the page hears back.
+ *
+ * Manual UPI QR (fallback, no gateway): payment cannot be confirmed automatically:
  *   1. a company admin picks a plan → a purchase with a short reference is created;
  *   2. they scan the UPI QR (amount and reference prefilled) and pay;
  *   3. they enter the 12-digit UPI transaction number (UTR) → "submitted";
@@ -30,6 +35,13 @@ export type PlanId = (typeof PLANS)[number]['planId']
 const hide = { projection: { _id: 0 } } as const
 const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const newReference = () => `VX${Array.from({ length: 6 }, () => REF_ALPHABET[randomInt(REF_ALPHABET.length)]).join('')}`
+
+export type PaymentMode = 'razorpay' | 'upi_manual' | 'none'
+export function paymentMode(ctx: AppContext): PaymentMode {
+  if (ctx.config.RAZORPAY_KEY_ID && ctx.config.RAZORPAY_KEY_SECRET) return 'razorpay'
+  return ctx.config.UPI_PAYEE_VPA ? 'upi_manual' : 'none'
+}
+const razorpayKeys = (ctx: AppContext): RazorpayKeys => ({ keyId: ctx.config.RAZORPAY_KEY_ID, keySecret: ctx.config.RAZORPAY_KEY_SECRET })
 
 /** UPI deep link encoded in the QR. Amount and note are prefilled; the payee name is the brand, not a person. */
 export function upiLink(ctx: AppContext, purchase: Pick<PurchaseDoc, 'amount' | 'reference'>): string | null {
@@ -51,8 +63,9 @@ const view = (ctx: AppContext, p: PurchaseDoc) => ({
   createdAt: p.createdAt,
   submittedAt: p.submittedAt,
   reviewedAt: p.reviewedAt,
+  method: p.method ?? 'upi_manual',
   // The QR is only needed until the payment is submitted.
-  upiLink: p.status === 'awaiting_payment' ? upiLink(ctx, p) : null,
+  upiLink: p.status === 'awaiting_payment' && (p.method ?? 'upi_manual') === 'upi_manual' ? upiLink(ctx, p) : null,
 })
 
 /** Credits, plans and this company's purchases. Every company user can see the balance; only admins buy. */
@@ -65,7 +78,8 @@ export async function getBilling(ctx: AppContext, p: Principal) {
   return {
     credits: tenant?.credits ?? 0,
     creditsRequired: ctx.config.CREDITS_REQUIRED,
-    paymentsEnabled: Boolean(ctx.config.UPI_PAYEE_VPA),
+    paymentsEnabled: paymentMode(ctx) !== 'none',
+    paymentMode: paymentMode(ctx),
     plans: PLANS.map((x) => ({ ...x, currency: 'INR' as const, perInterview: Math.round((x.amount / x.interviews) * 100) / 100 })),
     purchases: purchases.map((x) => view(ctx, x)),
   }
@@ -75,11 +89,13 @@ export async function getBilling(ctx: AppContext, p: Principal) {
 export async function createPurchase(ctx: AppContext, p: Principal, correlationId: string, planId: PlanId) {
   requireUser(p, ['admin'])
   if (p.kind !== 'user') throw new AppError(403, 'forbidden', 'Only a company admin can buy a plan')
-  if (!ctx.config.UPI_PAYEE_VPA) throw new AppError(503, 'payments_unavailable', 'Payments are not set up on this deployment yet.')
+  const mode = paymentMode(ctx)
+  if (mode === 'none') throw new AppError(503, 'payments_unavailable', 'Payments are not set up on this deployment yet.')
   const plan = PLANS.find((x) => x.planId === planId)
   if (!plan) throw badRequest('Unknown plan')
-  const open = await ctx.cols.purchases.findOne({ tenantId: p.tenantId, planId, status: 'awaiting_payment' }, hide)
-  if (open) return view(ctx, open)
+  const method = mode === 'razorpay' ? 'razorpay' : 'upi_manual'
+  const open = await ctx.cols.purchases.findOne({ tenantId: p.tenantId, planId, status: 'awaiting_payment', ...(method === 'razorpay' ? { method } : { method: { $ne: 'razorpay' as const } }) }, hide)
+  if (open) return withCheckout(ctx, open)
   const now = ctx.now()
   for (let attempt = 0; ; attempt++) {
     const doc: PurchaseDoc = {
@@ -97,13 +113,20 @@ export async function createPurchase(ctx: AppContext, p: Principal, correlationI
       reviewedBy: null,
       reviewedAt: null,
       rejectReason: null,
+      method,
+      gatewayOrderId: null,
+      gatewayPaymentId: null,
       createdAt: now,
       updatedAt: now,
     }
+    if (method === 'razorpay') {
+      const order = await createOrder(razorpayKeys(ctx), { amountPaise: plan.amount * 100, receipt: doc.reference, notes: { purchaseId: doc.purchaseId, tenantId: doc.tenantId, planId: plan.planId } })
+      doc.gatewayOrderId = order.id
+    }
     try {
       await ctx.cols.purchases.insertOne({ ...doc })
-      await audit(ctx, p, correlationId, { action: 'billing.purchase_started', resourceType: 'purchase', resourceId: doc.purchaseId, metadata: { planId, amount: plan.amount } })
-      return view(ctx, doc)
+      await audit(ctx, p, correlationId, { action: 'billing.purchase_started', resourceType: 'purchase', resourceId: doc.purchaseId, metadata: { planId, amount: plan.amount, method } })
+      return withCheckout(ctx, doc)
     } catch (err) {
       if (!isDuplicateKeyError(err) || attempt > 2) throw err
     }
@@ -115,6 +138,7 @@ export async function submitPayment(ctx: AppContext, p: Principal, correlationId
   requireUser(p, ['admin'])
   const purchase = await ctx.cols.purchases.findOne({ tenantId: p.tenantId, purchaseId }, hide)
   if (!purchase) throw notFound('Purchase')
+  if (purchase.method === 'razorpay') throw conflict('This purchase is paid through the payment window and confirmed automatically.')
   if (purchase.status === 'submitted' && purchase.utr === utr) return view(ctx, purchase)
   if (purchase.status !== 'awaiting_payment' && purchase.status !== 'rejected') throw conflict(`This purchase is already ${purchase.status}.`)
   const now = ctx.now()
@@ -139,6 +163,69 @@ async function notifyProductAdmins(ctx: AppContext, x: PurchaseDoc) {
   const text = `${company?.name ?? x.tenantId} says it paid ₹${x.amount} for ${x.interviews} interview(s).\nReference: ${x.reference}\nUPI transaction number: ${x.utr}\n\nCheck your bank statement, then approve or reject it on the Companies page: ${ctx.config.FRONTEND_URL}/platform`
   const html = `<p>${escapeHtml(company?.name ?? x.tenantId)} says it paid <b>₹${x.amount}</b> for ${x.interviews} interview(s).</p><p>Reference: <b>${x.reference}</b><br>UPI transaction number: <b>${escapeHtml(x.utr ?? '')}</b></p><p>Check your bank statement, then approve or reject it on the <a href="${ctx.config.FRONTEND_URL}/platform">Companies page</a>.</p>`
   for (const addr of to) await ctx.email.send({ to: addr, subject, text, html, messageId: `<${x.purchaseId}.${addr.replace(/[^A-Za-z0-9]/g, '')}@vivaxai.local>` })
+}
+
+/** What the browser needs to open Razorpay Checkout for this purchase (nothing secret). */
+function withCheckout(ctx: AppContext, x: PurchaseDoc) {
+  const checkout =
+    x.method === 'razorpay' && x.gatewayOrderId && x.status === 'awaiting_payment'
+      ? { keyId: ctx.config.RAZORPAY_KEY_ID, orderId: x.gatewayOrderId, amountPaise: x.amount * 100, currency: 'INR' as const, name: PRODUCT_NAME }
+      : null
+  return { ...view(ctx, x), checkout }
+}
+
+/**
+ * Mark a Razorpay purchase paid and add its credits, exactly once (shared by the checkout
+ * confirmation and the webhook). The payment is looked up at Razorpay: it must belong to this
+ * order, be for the full amount, and be captured (an authorized payment is captured here).
+ */
+async function settleRazorpay(ctx: AppContext, purchase: PurchaseDoc, paymentId: string, actor: Principal, correlationId: string) {
+  if (purchase.status === 'approved') return purchase
+  const keys = razorpayKeys(ctx)
+  let payment = await fetchPayment(keys, paymentId)
+  const amountPaise = purchase.amount * 100
+  if (payment.order_id !== purchase.gatewayOrderId || payment.amount !== amountPaise || payment.currency !== 'INR') throw new AppError(400, 'payment_mismatch', 'This payment does not match the purchase.')
+  if (payment.status === 'authorized') payment = await capturePayment(keys, paymentId, amountPaise)
+  if (payment.status !== 'captured') throw new AppError(402, 'payment_not_completed', 'The payment has not completed yet.')
+  const now = ctx.now()
+  await withTransaction(ctx.database.client, async (session) => {
+    const r = await ctx.cols.purchases.findOneAndUpdate(
+      { purchaseId: purchase.purchaseId, status: 'awaiting_payment' },
+      { $set: { status: 'approved', gatewayPaymentId: paymentId, submittedAt: now, reviewedBy: 'razorpay', reviewedAt: now, updatedAt: now } },
+      { session, projection: { _id: 0 } },
+    )
+    if (!r) return // already settled by the other path
+    await ctx.cols.tenants.updateOne({ tenantId: r.tenantId }, { $inc: { credits: r.interviews }, $set: { updatedAt: now } }, { session })
+    await audit(ctx, actor, correlationId, { action: 'billing.purchase_paid', resourceType: 'purchase', resourceId: r.purchaseId, metadata: { tenantId: r.tenantId, interviews: r.interviews, amount: r.amount, method: payment.method ?? 'razorpay' } }, session)
+  })
+  return (await ctx.cols.purchases.findOne({ purchaseId: purchase.purchaseId }, hide))!
+}
+
+/** Razorpay Checkout returned success: verify the signature against OUR stored order id, then settle. */
+export async function confirmRazorpayPayment(ctx: AppContext, p: Principal, correlationId: string, purchaseId: string, input: { paymentId: string; signature: string }) {
+  requireUser(p, ['admin'])
+  const purchase = await ctx.cols.purchases.findOne({ tenantId: p.tenantId, purchaseId }, hide)
+  if (!purchase || purchase.method !== 'razorpay' || !purchase.gatewayOrderId) throw notFound('Purchase')
+  if (!checkoutSignatureValid(ctx.config.RAZORPAY_KEY_SECRET, purchase.gatewayOrderId, input.paymentId, input.signature)) throw new AppError(400, 'invalid_signature', 'The payment could not be verified.')
+  return view(ctx, await settleRazorpay(ctx, purchase, input.paymentId, p, correlationId))
+}
+
+/**
+ * Razorpay webhook (order.paid / payment.captured). Public route; trusted only after the
+ * X-Razorpay-Signature check over the raw body. Replays are harmless (settling is idempotent).
+ */
+export async function handleRazorpayWebhook(ctx: AppContext, rawBody: string, signature: string | undefined) {
+  if (!ctx.config.RAZORPAY_WEBHOOK_SECRET) throw new AppError(404, 'not_found', 'Not found')
+  if (!signature || !webhookSignatureValid(ctx.config.RAZORPAY_WEBHOOK_SECRET, rawBody, signature)) throw new AppError(400, 'invalid_signature', 'Invalid webhook signature')
+  const event = JSON.parse(rawBody) as { event?: string; payload?: { payment?: { entity?: { id?: string; order_id?: string } }; order?: { entity?: { id?: string } } } }
+  if (event.event !== 'order.paid' && event.event !== 'payment.captured') return { status: 'ignored' }
+  const orderId = event.payload?.payment?.entity?.order_id ?? event.payload?.order?.entity?.id
+  const paymentId = event.payload?.payment?.entity?.id
+  if (!orderId || !paymentId) return { status: 'ignored' }
+  const purchase = await ctx.cols.purchases.findOne({ gatewayOrderId: orderId }, hide)
+  if (!purchase) return { status: 'unknown_order' }
+  await settleRazorpay(ctx, purchase, paymentId, { kind: 'system', actorId: 'system:razorpay', tenantId: purchase.tenantId }, 'razorpay:' + paymentId)
+  return { status: 'ok' }
 }
 
 // ---- product admin

@@ -352,6 +352,12 @@ export interface PurchaseDoc {
   /** Short code put in the UPI payment note so the payment can be matched, e.g. VX7K2M9Q. */
   reference: string
   status: 'awaiting_payment' | 'submitted' | 'approved' | 'rejected'
+  /** How it is paid: the manual UPI QR (UTR + approval) or Razorpay (confirmed automatically). Missing = upi_manual. */
+  method?: 'upi_manual' | 'razorpay'
+  /** Razorpay order created for this purchase. */
+  gatewayOrderId?: string | null
+  /** Razorpay payment that paid the order. Unique: one payment buys once. */
+  gatewayPaymentId?: string | null
   /** 12-digit UPI transaction number entered by the company. Unique: one payment buys once. */
   utr: string | null
   createdBy: string

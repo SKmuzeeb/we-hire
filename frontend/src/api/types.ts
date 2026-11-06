@@ -103,6 +103,8 @@ export interface Purchase {
   /** Goes in the UPI payment note so the payment can be matched. */
   reference: string
   status: 'awaiting_payment' | 'submitted' | 'approved' | 'rejected'
+  /** razorpay = paid in the Razorpay window, confirmed automatically; upi_manual = QR + transaction number. */
+  method: 'razorpay' | 'upi_manual'
   utr: string | null
   rejectReason: string | null
   createdAt: string
@@ -115,8 +117,20 @@ export interface Billing {
   credits: number
   creditsRequired: boolean
   paymentsEnabled: boolean
+  paymentMode: 'razorpay' | 'upi_manual' | 'none'
   plans: Plan[]
   purchases: Purchase[]
+}
+/** What the browser needs to open Razorpay Checkout (no secrets). */
+export interface RazorpayCheckout {
+  keyId: string
+  orderId: string
+  amountPaise: number
+  currency: 'INR'
+  name: string
+}
+export interface StartedPurchase extends Purchase {
+  checkout: RazorpayCheckout | null
 }
 export interface PurchaseForReview extends Purchase {
   tenantId: string

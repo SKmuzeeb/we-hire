@@ -18,6 +18,7 @@ import type { Billing, Plan, PlanId, Purchase } from '@/api/types'
 import { env } from '@/config/env'
 import { formatDateTime } from '@/utils/format'
 import { cn } from '@/utils/cn'
+import { payWithRazorpay } from './razorpayCheckout'
 
 const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`
 const PLAN_NOTE: Record<PlanId, string> = {
@@ -51,22 +52,52 @@ export function BillingPage() {
   const billing = useAsync(() => api.billing(), [])
   const [active, setActive] = useState<Purchase | null>(null)
   const [starting, setStarting] = useState<PlanId | null>(null)
+  const [confirming, setConfirming] = useState(false)
   const isAdmin = me?.role === 'admin'
 
   // Re-open an unpaid purchase after a reload, so the QR is still there.
   useEffect(() => {
-    if (!active && billing.data) setActive(billing.data.purchases.find((p) => p.status === 'awaiting_payment') ?? null)
+    if (!active && billing.data) setActive(billing.data.purchases.find((p) => p.status === 'awaiting_payment' && p.method === 'upi_manual') ?? null)
   }, [billing.data, active])
 
   const choose = async (plan: Plan) => {
     setStarting(plan.planId)
     try {
-      setActive(await api.startPurchase(plan.planId))
+      const started = await api.startPurchase(plan.planId)
+      if (started.checkout) {
+        await payOnline(plan, started.purchaseId, started.checkout)
+        return
+      }
+      setActive(started)
       document.getElementById('checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : 'Could not start the payment')
     } finally {
       setStarting(null)
+    }
+  }
+
+  /** Razorpay window → verify on the server → credits. If the page loses contact, wait up to 2 minutes for the webhook. */
+  const payOnline = async (plan: Plan, purchaseId: string, checkout: NonNullable<Awaited<ReturnType<typeof api.startPurchase>>['checkout']>) => {
+    const paid = await payWithRazorpay(checkout, { description: `${plan.name}: ${plan.interviews} ${plan.interviews === 1 ? 'interview' : 'interviews'}`, prefill: { name: me?.displayName, email: me?.email } })
+    if (!paid) return
+    setConfirming(true)
+    try {
+      await api.confirmRazorpay(purchaseId, paid)
+      toast.success('Payment received', { description: `${plan.interviews} interview credits added.` })
+    } catch {
+      // The money may still have been taken: the webhook settles it. Watch for up to 2 minutes.
+      const until = Date.now() + 120_000
+      let settled = false
+      while (!settled && Date.now() < until) {
+        await new Promise((r) => setTimeout(r, 5000))
+        settled = (await api.billing().catch(() => null))?.purchases.some((x) => x.purchaseId === purchaseId && x.status === 'approved') ?? false
+      }
+      if (settled) toast.success('Payment received', { description: `${plan.interviews} interview credits added.` })
+      else toast.error('We could not confirm the payment yet', { description: 'If money was taken, the credits are added automatically as soon as Razorpay confirms it. Otherwise it is refunded by Razorpay.' })
+    } finally {
+      setConfirming(false)
+      await Promise.all([billing.reload(), refresh()])
     }
   }
 
@@ -146,10 +177,15 @@ export function BillingPage() {
 
             <section id="plans" className="scroll-mt-6">
               <h2 className="text-lg font-semibold text-ink">Choose a plan</h2>
-              <p className="mt-1 text-sm text-ink-secondary">Pay once by UPI. Credits never expire.</p>
+              <p className="mt-1 text-sm text-ink-secondary">{b.paymentMode === 'razorpay' ? 'Pay by UPI (scan the QR), card or net banking. Credits are added the moment the payment goes through and never expire.' : 'Pay once by UPI. Credits never expire.'}</p>
+              {confirming && (
+                <p role="status" className="mt-4 flex items-center gap-2 rounded-lg bg-primary-soft px-3 py-2 text-sm text-primary-ink">
+                  <Clock3 aria-hidden className="size-4 animate-spin" /> Confirming your payment… this can take up to 2 minutes.
+                </p>
+              )}
               <div className="mt-5 grid gap-5 md:grid-cols-3">
                 {b.plans.map((plan) => (
-                  <PlanCard key={plan.planId} plan={plan} featured={plan.planId === 'growth'} disabled={!isAdmin || !b.paymentsEnabled || starting !== null} busy={starting === plan.planId} onChoose={() => void choose(plan)} />
+                  <PlanCard key={plan.planId} plan={plan} featured={plan.planId === 'growth'} disabled={!isAdmin || !b.paymentsEnabled || starting !== null || confirming} busy={starting === plan.planId} onChoose={() => void choose(plan)} />
                 ))}
               </div>
               {!isAdmin && <p className="mt-4 text-sm text-ink-muted">Only a company admin can buy a plan.</p>}

@@ -4,6 +4,7 @@ import type {
   PlanId,
   Purchase,
   PurchaseForReview,
+  StartedPurchase,
   CandidateSession,
   AuthSession,
   CodeSent,
@@ -117,7 +118,8 @@ export class ApiClient {
 
   // ---- plans & billing
   billing = () => this.request<Billing>('GET', '/billing')
-  startPurchase = (planId: PlanId) => this.request<Purchase>('POST', '/billing/purchases', { body: { planId } })
+  startPurchase = (planId: PlanId) => this.request<StartedPurchase>('POST', '/billing/purchases', { body: { planId } })
+  confirmRazorpay = (purchaseId: string, body: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => this.request<Purchase>('POST', `/billing/purchases/${encodeURIComponent(purchaseId)}/razorpay`, { body })
   submitPayment = (purchaseId: string, utr: string) => this.request<Purchase>('POST', `/billing/purchases/${encodeURIComponent(purchaseId)}/submit`, { body: { utr } })
   purchasesForReview = () => this.request<{ purchases: PurchaseForReview[] }>('GET', '/platform/purchases')
   approvePurchase = (purchaseId: string) => this.request<Purchase>('POST', `/platform/purchases/${encodeURIComponent(purchaseId)}/approve`)

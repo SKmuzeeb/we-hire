@@ -38,6 +38,9 @@ export const testConfig = {
   LANGFUSE_BASE_URL: 'https://cloud.langfuse.com',
   UPI_PAYEE_VPA: 'payee@upi.example',
   UPI_PAYEE_NAME: 'VivaXAI',
+  RAZORPAY_KEY_ID: '',
+  RAZORPAY_KEY_SECRET: '',
+  RAZORPAY_WEBHOOK_SECRET: '',
   // Off for the general suites; tests/api/billing.test.ts turns it on.
   CREDITS_REQUIRED: false,
   BILLING_UNIT_AMOUNT: 5,

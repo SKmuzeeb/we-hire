@@ -39,6 +39,15 @@ const schema = z.object({
   UPI_PAYEE_VPA: z.string().default(''),
   /** Name sent in the UPI QR (pn=). The payer's app may still show the bank-verified account name. */
   UPI_PAYEE_NAME: z.string().default('VivaXAI'),
+  /**
+   * Razorpay payment gateway (UPI QR, cards, net banking). When the key id and secret are set,
+   * plans are paid through Razorpay Checkout and credits are added automatically; otherwise the
+   * manual UPI QR flow above is used. Test keys (rzp_test_...) work without KYC.
+   */
+  RAZORPAY_KEY_ID: z.string().default(''),
+  RAZORPAY_KEY_SECRET: z.string().default(''),
+  /** Secret of the Razorpay webhook (order.paid) — confirms payments even if the buyer closes the tab. */
+  RAZORPAY_WEBHOOK_SECRET: z.string().default(''),
   /** Companies must hold interview credits (bought on the Plans page) to schedule an interview. */
   CREDITS_REQUIRED: z
     .enum(['true', 'false', '1', '0'])

@@ -59,6 +59,10 @@ export const teamUpdateBody = z
 export const purchaseBody = z.object({ planId: z.enum(['basic', 'growth', 'scale']) }).strict()
 /** UPI transaction number (UTR / RRN): 12 digits. */
 export const submitPaymentBody = z.object({ utr: z.string().trim().regex(/^\d{12}$/, 'The UPI transaction number has 12 digits') }).strict()
+/** Razorpay Checkout success response (ids are alphanumeric with an underscore prefix). */
+export const razorpayConfirmBody = z
+  .object({ razorpay_payment_id: z.string().regex(/^pay_[A-Za-z0-9]{6,40}$/), razorpay_order_id: z.string().max(60).optional(), razorpay_signature: z.string().regex(/^[a-f0-9]{64}$/) })
+  .strict()
 export const rejectPurchaseBody = z.object({ reason: text(300) }).strict()
 export const idempotencyKeyHeader = z.string().regex(/^[A-Za-z0-9:_-]{8,200}$/, 'Idempotency-Key header must be 8–200 characters of letters, digits, : _ or -')
 

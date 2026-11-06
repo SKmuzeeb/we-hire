@@ -26,6 +26,9 @@ Set in the Catalyst console (AppSail → Configuration → Environment Variables
 | `CREDITS_REQUIRED` | Interviews need prepaid credits | no | `true` |
 | `UPI_PAYEE_VPA` | UPI ID inside the payment QR | no (not shown in the UI) | |
 | `UPI_PAYEE_NAME` | Name in the QR | no | `VivaXAI` |
+| `RAZORPAY_KEY_ID` | Razorpay key id (automatic payments) | no | rzp_test_… or rzp_live_… |
+| `RAZORPAY_KEY_SECRET` | Razorpay key secret | **yes** | |
+| `RAZORPAY_WEBHOOK_SECRET` | Secret of the Razorpay webhook (order.paid) | **yes** | |
 | `LANGFUSE_PUBLIC_KEY` | Langfuse tracing | no | |
 | `LANGFUSE_SECRET_KEY` | Langfuse tracing | **yes** | |
 | `LANGFUSE_BASE_URL` | Langfuse region | no | `https://us.cloud.langfuse.com` |

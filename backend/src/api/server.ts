@@ -13,6 +13,7 @@ import { isOutageOpen } from '../services/outage.ts'
 import { registerRoutes } from './routes.ts'
 import { assertNoOperators, emailOnlyBody, loginBody, parse, registerBody, resetPasswordBody, verifyEmailBody } from './validation.ts'
 import { registerWebsite, splitUrl } from './website.ts'
+import { handleRazorpayWebhook } from '../services/billing.ts'
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -166,6 +167,16 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
       return { status: 'ok', jobsRun: ran }
     })
   }
+
+  // ---------- Razorpay webhook (no token: trusted only after the signature check over the raw body)
+  await app.register(async (scope) => {
+    scope.removeContentTypeParser('application/json')
+    scope.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => done(null, body))
+    scope.post('/billing/razorpay/webhook', async (req) => {
+      const sig = req.headers['x-razorpay-signature']
+      return handleRazorpayWebhook(ctx, typeof req.body === 'string' ? req.body : '', typeof sig === 'string' ? sig : undefined)
+    })
+  })
 
   // ---------- Authenticated API
   await app.register(async (scope) => {

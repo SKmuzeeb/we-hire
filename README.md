@@ -160,12 +160,11 @@ Companies buy interview credits in advance. One credit schedules one interview.
 | Growth | 30 | ₹1,000 |
 | Scale | 100 | ₹3,500 |
 
-1. After a new company's first sign-in, the admin sees a welcome screen with the demo video and the plans.
-2. They pick a plan and scan the UPI QR. The amount and a reference such as `VX7K2M9Q` are already filled in. The UPI ID is only inside the QR.
-3. They paste the 12-digit UPI transaction number (UTR).
-4. The product admin checks the bank statement and approves it on the **Companies** page. The credits appear straight away.
+After a new company's first sign-in, the admin sees a welcome screen with the demo video and the plans.
 
-There is no payment gateway, so step 4 is manual. To confirm payments automatically, connect a gateway such as Razorpay later.
+**With Razorpay (automatic).** When `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set, Buy opens the Razorpay window: scan the UPI QR, use a UPI app, card or net banking. The server checks the payment signature, looks the payment up at Razorpay (right order, full amount, captured) and adds the credits at once. A webhook (`order.paid` → `/api/billing/razorpay/webhook`) adds them even if the buyer closes the tab. Razorpay has no setup or monthly fee; it keeps a small percentage of each payment.
+
+**Without Razorpay (manual UPI QR).** The company scans your UPI QR, types the 12-digit transaction number, and the product admin approves it on the **Companies** page.
 
 ## AI tracing (LangGraph + Langfuse)
 
