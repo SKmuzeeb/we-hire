@@ -6,3 +6,6 @@ dist
 .vercel
 *.log
 ~$*
+
+# Zoho Catalyst build output
+catalyst/appsail/build

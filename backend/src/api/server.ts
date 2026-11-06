@@ -12,6 +12,7 @@ import { runBackground } from '../services/background.ts'
 import { isOutageOpen } from '../services/outage.ts'
 import { registerRoutes } from './routes.ts'
 import { assertNoOperators, emailOnlyBody, loginBody, parse, registerBody, resetPasswordBody, verifyEmailBody } from './validation.ts'
+import { registerWebsite, splitUrl } from './website.ts'
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -29,6 +30,8 @@ export interface ServerOptions {
   cronSecret?: string
   /** Send HSTS (only when served over https). */
   https?: boolean
+  /** Also serve the built website from this folder, with the API under /api (Zoho Catalyst AppSail). */
+  websiteDir?: string
 }
 
 /**
@@ -53,7 +56,9 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
     logger: opts.logger ? { level: 'info', redact: ['req.headers.authorization', 'req.headers.cookie'] } : false,
     genReqId: () => randomUUID(),
     trustProxy: opts.trustProxy ?? false,
+    ...(opts.websiteDir ? { rewriteUrl: (req: { url?: string }) => splitUrl(req.url ?? '/') } : {}),
   })
+  if (opts.websiteDir) registerWebsite(app, opts.websiteDir)
   await app.register(cors, {
     origin: opts.corsOrigin.split(',').map((s) => s.trim()),
     allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Correlation-Id'],

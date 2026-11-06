@@ -77,6 +77,8 @@ export class ConfigError extends Error {
 
 /** Parse and validate configuration. Error messages never include secret values. */
 export function loadConfig(source: Record<string, string | undefined> = process.env): AppConfig {
+  // Zoho Catalyst AppSail gives the port in X_ZOHO_CATALYST_LISTEN_PORT and must reach the server from outside the container.
+  if (source.X_ZOHO_CATALYST_LISTEN_PORT) source = { ...source, PORT: source.X_ZOHO_CATALYST_LISTEN_PORT, HOST: '0.0.0.0' }
   const parsed = schema.safeParse(source)
   if (!parsed.success) throw new ConfigError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`))
   const cfg = parsed.data

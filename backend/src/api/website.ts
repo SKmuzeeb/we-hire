@@ -1,0 +1,95 @@
+import { readFile, stat } from 'node:fs/promises'
+import { extname, join, normalize, sep } from 'node:path'
+import type { FastifyInstance } from 'fastify'
+
+/**
+ * Serves the built React website from the API process (Zoho Catalyst AppSail), so the
+ * website and the API share one origin exactly as on Vercel: the API lives under /api,
+ * everything else is the single-page app.
+ *
+ * The URL split happens in buildServer's rewriteUrl: "/api/x" → "/x" (API routes are
+ * unchanged), any other path → WEBSITE_PREFIX + path, handled here.
+ */
+export const WEBSITE_PREFIX = '/__website'
+
+// Same policy as the Vercel build (scripts/vercel-build.mjs); keep the two in sync.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "connect-src 'self'",
+  'frame-src https://www.loom.com https://www.youtube-nocookie.com',
+  "worker-src 'self' blob:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ')
+
+const PAGE_HEADERS: Record<string, string> = {
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  // Candidates need the microphone (and camera for video interviews) on this site only.
+  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(), payment=()',
+  'Content-Security-Policy': CSP,
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+  '.glb': 'model/gltf-binary',
+  '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg',
+  '.txt': 'text/plain; charset=utf-8',
+}
+
+/** "/api/..." goes to the API; everything else to the website. */
+export function splitUrl(url: string): string {
+  if (url === '/api' || url.startsWith('/api/') || url.startsWith('/api?')) return url.slice(4) || '/'
+  return `${WEBSITE_PREFIX}${url}`
+}
+
+export function registerWebsite(app: FastifyInstance, dir: string) {
+  const root = normalize(dir.endsWith(sep) ? dir : dir + sep)
+
+  const send = async (path: string) => {
+    const file = normalize(join(root, path))
+    if (!file.startsWith(root)) return null // no "../" escapes
+    try {
+      if (!(await stat(file)).isFile()) return null
+      return { file, body: await readFile(file) }
+    } catch {
+      return null
+    }
+  }
+
+  app.get(`${WEBSITE_PREFIX}/*`, async (req, reply) => {
+    const path = decodeURIComponent((req.params as { '*': string })['*'].split('?')[0] ?? '')
+    const asset = path ? await send(path) : null
+    reply.headers(PAGE_HEADERS)
+    if (asset) {
+      // Vite file names carry a content hash, so assets can be cached for a year.
+      reply.header('Cache-Control', path.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=300')
+      return reply.type(TYPES[extname(asset.file).toLowerCase()] ?? 'application/octet-stream').send(asset.body)
+    }
+    // A missing file with an extension is a real 404; anything else is an app route (SPA fallback).
+    if (extname(path)) return reply.status(404).type('text/plain; charset=utf-8').send('Not found')
+    const index = await send('index.html')
+    if (!index) return reply.status(503).type('text/plain; charset=utf-8').send('Website build missing')
+    reply.header('Cache-Control', 'no-cache')
+    return reply.type('text/html; charset=utf-8').send(index.body)
+  })
+}
