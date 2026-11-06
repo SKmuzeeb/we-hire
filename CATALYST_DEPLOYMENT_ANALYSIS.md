@@ -83,6 +83,6 @@ No route, response, schema, auth, AI model or business-logic changes. Vercel sta
 
 - `catalyst login` (browser sign-in to Zoho) and creating the Catalyst project.
 - Option A or B.
-- Billing: AppSail's free tier is 900 GB-minutes per month on the pay-as-you-go plan (512 MB always on ≈ 22,000 GB-minutes per month, so above the free tier unless instances sleep). Production deployment and billing need explicit approval.
+- Billing: AppSail's free tier is 900 GB-minutes per month on the pay-as-you-go plan (512 MB always on ≈ 22,000 GB-minutes per month, so above the free tier unless instances sleep). Owner decision: free tier only, Development environment, 256 MB, no Production or billing.
 - Checking Atlas Network Access allows AppSail.
 - Rotating the credentials that were in git history.
