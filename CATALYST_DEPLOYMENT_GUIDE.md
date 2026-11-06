@@ -51,8 +51,8 @@ From the repository root:
 
 ```bash
 npm ci --prefix backend && npm ci --prefix frontend   # when dependencies changed
-node scripts/catalyst-build.mjs                       # website + bundled server → catalyst/appsail/build
-catalyst deploy --only appsail:vivaxai               # deploys to the Development environment
+node scripts/catalyst-deploy.mjs   # run in PowerShell: writes app-config.json from backend/.env, builds, deploys to Development
+# Only if the AppSail URL ever changes: node scripts/catalyst-deploy.mjs --url https://<new AppSail URL>
 ```
 
 The CLI prints the AppSail URL at the end.
