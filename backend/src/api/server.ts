@@ -67,6 +67,8 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
   })
   // Raw audio for server-side transcription.
   app.addContentTypeParser(/^audio\/.*/, { parseAs: 'buffer' }, (_req, body, done) => done(null, body))
+  // Resume uploads: one PDF per request.
+  app.addContentTypeParser('application/pdf', { parseAs: 'buffer' }, (_req, body, done) => done(null, body))
 
   app.decorateRequest('correlationId', '')
   app.addHook('onRequest', async (req, reply) => {

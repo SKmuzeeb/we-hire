@@ -82,6 +82,53 @@ export interface JobDescriptionDoc {
   updatedAt: Date
 }
 
+// ---------------------------------------------------------------- resume screening
+
+/** An uploaded resume (PDF text) with its job-independent ATS review. */
+export interface ResumeDoc {
+  resumeId: string
+  tenantId: string
+  fileName: string
+  /** sha256 of the PDF bytes: the same file uploaded twice is stored once. */
+  fileHash: string
+  pages: number
+  candidateName: string | null
+  email: string | null
+  phone: string | null
+  /** Extracted text (capped), kept so the resume can be screened against other jobs later. */
+  text: string
+  ats: { score: number; wordCount: number; checks: { id: string; label: string; status: 'pass' | 'warn' | 'fail'; detail: string }[] }
+  /** Sentences addressed to an AI (hidden "rank me first" text). Removed before any model sees the resume. */
+  injectionFlag: boolean
+  review: { summary: string; strengths: string[]; gaps: string[]; improvements: string[]; yearsOfExperience: number | null } | null
+  createdBy: string
+  createdAt: Date
+}
+
+/** One resume screened against one job description. */
+export interface ResumeMatchDoc {
+  matchId: string
+  tenantId: string
+  resumeId: string
+  jobDescriptionId: string
+  score: number
+  tier: 'best' | 'moderate' | 'not_fit'
+  /** null when the AI was unavailable and the score comes from skills and ATS checks only. */
+  fitScore: number | null
+  keywordScore: number
+  matchedSkills: string[]
+  missingSkills: string[]
+  summary: string
+  strengths: string[]
+  gaps: string[]
+  yearsOfExperience: number | null
+  aiUsed: boolean
+  modelId: string | null
+  promptVersion: string
+  createdBy: string
+  createdAt: Date
+}
+
 // ---------------------------------------------------------------- interview
 
 export type AnswerType = 'open' | 'closed'
@@ -441,7 +488,7 @@ export interface LlmCallDoc {
   callId: string
   tenantId: string
   interviewId: string | null
-  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription'
+  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription' | 'jd_draft' | 'resume_screening'
   provider: 'stub' | 'groq'
   model: string
   inputTokens: number

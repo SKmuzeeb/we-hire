@@ -17,6 +17,8 @@ import type {
   PaymentDoc,
   PurchaseDoc,
   ReportDoc,
+  ResumeDoc,
+  ResumeMatchDoc,
   SideEffectDoc,
   SystemStateDoc,
   TenantDoc,
@@ -44,6 +46,8 @@ export interface Collections {
   authCodes: Collection<AuthCodeDoc>
   payments: Collection<PaymentDoc>
   purchases: Collection<PurchaseDoc>
+  resumes: Collection<ResumeDoc>
+  resumeMatches: Collection<ResumeMatchDoc>
   llmCalls: Collection<LlmCallDoc>
   systemState: Collection<SystemStateDoc>
   auditLogs: Collection<AuditLogDoc>
@@ -70,6 +74,8 @@ export function getCollections(db: Db): Collections {
     authCodes: db.collection('auth_codes'),
     payments: db.collection('payments'),
     purchases: db.collection('purchases'),
+    resumes: db.collection('resumes'),
+    resumeMatches: db.collection('resume_matches'),
     llmCalls: db.collection('llm_calls'),
     systemState: db.collection('system_state'),
     auditLogs: db.collection('audit_logs'),

@@ -1,5 +1,5 @@
-import { evaluationPrompt, planPrompt, turnPrompt } from './prompts.ts'
-import { estimateTokens, LLMError, MAX_SCORE, type EvaluationContext, type LLMProvider, type LLMResult, type PlanContext, type PlanQuestion, type TurnContext, type Usage } from './types.ts'
+import { evaluationPrompt, jdDraftPrompt, planPrompt, screenPrompt, turnPrompt } from './prompts.ts'
+import { estimateTokens, LLMError, MAX_SCORE, type EvaluationContext, type JdDraftContext, type LLMProvider, type LLMResult, type PlanContext, type PlanQuestion, type ScreenContext, type TurnContext, type Usage } from './types.ts'
 
 const usageFor = (messages: { content: string }[], output: unknown): Usage => ({
   inputTokens: estimateTokens(messages.map((m) => m.content).join('\n')),
@@ -86,6 +86,56 @@ export class StubProvider implements LLMProvider {
             : 'Thank you. The interview is complete. A human reviewer will make the decision.'
     const value = { ...(ctx.previous && ctx.kind === 'present_question' ? { reaction: ctx.previous.nonAnswer ? (ctx.previous.lead ?? "Let's move on to the next one.") : 'Thanks for walking me through that.' } : {}), say, questionId: ctx.kind === 'present_question' ? ctx.question!.questionId : null }
     return { value, modelId: this.modelId, usage: usageFor(turnPrompt(ctx), value), latencyMs: 0 }
+  }
+
+  async draftJobDescription(ctx: JdDraftContext): Promise<LLMResult<unknown>> {
+    const openings = [
+      `We are hiring a ${ctx.seniority} ${ctx.title} to own important parts of our product from design to production.`,
+      `As our next ${ctx.title}, you will join a small team that ships often and cares about quality.`,
+      `This ${ctx.seniority} ${ctx.title} role is for someone who enjoys turning unclear problems into reliable software.`,
+      `Our ${ctx.title} team is growing, and we need a ${ctx.seniority} engineer who can raise the bar for everyone.`,
+    ]
+    // Pick an opening not used by the drafts already shown, so "Try another" always changes.
+    const used = new Set(ctx.avoid.map((a) => a.slice(0, 40)))
+    const opening = openings.find((o) => !used.has(o.slice(0, 40))) ?? openings[Math.floor(Math.random() * openings.length)]!
+    const skills = ctx.requiredSkills.length ? ctx.requiredSkills : ['Problem solving']
+    const description = [
+      opening,
+      `You will work closely with product and design, take ownership of your work and help the team deliver (${ctx.angle}).`,
+      '',
+      'Responsibilities',
+      `- Design, build and maintain features end to end as a ${ctx.title}.`,
+      '- Review code, write tests and keep the system reliable in production.',
+      '- Break large problems into small, shippable steps and communicate trade-offs clearly.',
+      '- Improve performance, monitoring and developer experience over time.',
+      '- Mentor teammates and share what you learn.',
+      '',
+      'Required skills',
+      ...skills.map((s) => `- ${s}: hands-on experience applying ${s} to real production work.`),
+      '',
+      'Nice to have',
+      '- Experience in a fast-moving product team.',
+      '- Written communication that makes complex topics easy to follow.',
+      '',
+      'What success looks like in the first 6 months',
+      `- You have shipped meaningful work using ${skills.slice(0, 3).join(', ')} and are a go-to person for at least one area.`,
+    ].join('\n')
+    const value = { description }
+    return { value, modelId: this.modelId, usage: usageFor(jdDraftPrompt(ctx), value), latencyMs: 0 }
+  }
+
+  async screenResume(ctx: ScreenContext): Promise<LLMResult<unknown>> {
+    const total = ctx.matchedSkills.length + ctx.missingSkills.length
+    const fitScore = ctx.jd ? Math.round((100 * ctx.matchedSkills.length) / Math.max(1, total)) : null
+    const value = {
+      fitScore,
+      summary: ctx.jd ? `Shows ${ctx.matchedSkills.length} of ${total} required skills for ${ctx.jd.title}.` : 'General resume review.',
+      strengths: ctx.matchedSkills.slice(0, 3).map((s) => `Mentions ${s}.`),
+      gaps: ctx.missingSkills.slice(0, 3).map((s) => `No evidence of ${s}.`),
+      improvements: ['Add measurable results (numbers, %) to each role.'],
+      yearsOfExperience: null,
+    }
+    return { value, modelId: this.modelId, usage: usageFor(screenPrompt(ctx), value), latencyMs: 0 }
   }
 
   async transcribe(): Promise<LLMResult<{ text: string; confidence: number | null }>> {

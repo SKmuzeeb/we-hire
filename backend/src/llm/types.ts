@@ -88,6 +88,41 @@ export interface TurnContext {
 export const turnOutputSchema = z.object({ reaction: z.string().max(400).optional(), say: z.string().min(1).max(800), questionId: z.string().nullable() })
 export type TurnOutput = z.infer<typeof turnOutputSchema>
 
+// ---- job description draft (recruiter presses "Generate"; every press must read differently) ----
+export const JD_DRAFT_PROMPT_VERSION = 'jd-draft@1.0.0'
+export interface JdDraftContext {
+  title: string
+  seniority: JobDescriptionDoc['seniority']
+  requiredSkills: string[]
+  /** Openings of drafts already shown for this form, so a retry does not repeat them. */
+  avoid: string[]
+  /** Which angle to take this time (rotates on every retry). */
+  angle: string
+}
+export const jdDraftSchema = z.object({ description: z.string().min(200).max(8000) })
+
+// ---- resume screening ----
+export const SCREEN_PROMPT_VERSION = 'screen@1.0.0'
+export interface ScreenContext {
+  /** null = general ATS review with no job to compare against. */
+  jd: Pick<JobDescriptionDoc, 'title' | 'description' | 'requiredSkills' | 'seniority'> | null
+  /** Resume text with instruction-like sentences removed. Untrusted. */
+  resumeText: string
+  matchedSkills: string[]
+  missingSkills: string[]
+}
+export const screenOutputSchema = z.object({
+  /** 0–100 fit to the job; null when there is no job. */
+  fitScore: z.number().int().min(0).max(100).nullable(),
+  summary: z.string().min(3).max(800),
+  strengths: z.array(z.string().min(2).max(240)).max(5),
+  gaps: z.array(z.string().min(2).max(240)).max(5),
+  /** Concrete edits that would make the resume read better to an ATS and a recruiter. */
+  improvements: z.array(z.string().min(2).max(240)).max(5),
+  yearsOfExperience: z.number().min(0).max(60).nullable(),
+})
+export type ScreenOutput = z.infer<typeof screenOutputSchema>
+
 export class LLMError extends Error {
   constructor(
     readonly code: 'timeout' | 'unavailable' | 'rate_limited' | 'unauthorized' | 'invalid_output' | 'unsupported',
@@ -109,6 +144,9 @@ export interface LLMProvider {
   interviewerTurn(ctx: TurnContext): Promise<LLMResult<unknown>>
   /** `confidence` (0–1, null if unknown) feeds the "unintelligible" rule (G6). */
   transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te'): Promise<LLMResult<{ text: string; confidence: number | null }>>
+  draftJobDescription(ctx: JdDraftContext): Promise<LLMResult<unknown>>
+  /** A shortlist aid only: fit, strengths and gaps. People decide who moves forward. */
+  screenResume(ctx: ScreenContext): Promise<LLMResult<unknown>>
   health(): Promise<{ ok: boolean; detail: string }>
 }
 

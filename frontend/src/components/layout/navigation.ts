@@ -1,4 +1,4 @@
-import { Activity, Building2, CircleDollarSign, CreditCard, FileBarChart2, FileText, FlaskConical, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Settings, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Building2, CircleDollarSign, CreditCard, FileBarChart2, FileSearch, FileText, FlaskConical, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Settings, Users, type LucideIcon } from 'lucide-react'
 
 export interface NavItem {
   label: string
@@ -9,6 +9,7 @@ export interface NavItem {
 export const primaryNav: NavItem[] = [
   { label: 'Overview', to: '/', icon: LayoutDashboard },
   { label: 'Job Descriptions', to: '/job-descriptions', icon: FileText },
+  { label: 'Resume Screening', to: '/resume-screening', icon: FileSearch },
   { label: 'Interviews', to: '/interviews', icon: ListChecks },
   { label: 'AI Interview Room', to: '/interview-room', icon: MessagesSquare },
   { label: 'Evaluation Reports', to: '/reports', icon: FileBarChart2 },

@@ -523,3 +523,55 @@ export interface IngestResult {
   status: 'stored' | 'duplicate' | 'conflict' | 'rejected'
   reason?: string
 }
+
+// ---- resume screening
+export type FitTier = 'best' | 'moderate' | 'not_fit'
+export interface AtsCheck {
+  id: string
+  label: string
+  status: 'pass' | 'warn' | 'fail'
+  detail: string
+}
+export interface ResumeMatch {
+  matchId: string
+  resumeId: string
+  jobDescriptionId: string
+  /** 0–100 overall match to the job. */
+  score: number
+  tier: FitTier
+  fitScore: number | null
+  keywordScore: number
+  matchedSkills: string[]
+  missingSkills: string[]
+  summary: string
+  strengths: string[]
+  gaps: string[]
+  yearsOfExperience: number | null
+  /** false = the AI was unavailable; the score uses skills and ATS checks only. */
+  aiUsed: boolean
+  createdAt: string
+}
+export interface Resume {
+  resumeId: string
+  fileName: string
+  pages: number
+  candidateName: string | null
+  email: string | null
+  phone: string | null
+  ats: { score: number; wordCount: number; checks: AtsCheck[] }
+  injectionFlag: boolean
+  review: { summary: string; strengths: string[]; gaps: string[]; improvements: string[]; yearsOfExperience: number | null } | null
+  createdAt: string
+}
+export interface ResumeRow extends Resume {
+  match: ResumeMatch | null
+}
+export interface ResumeList {
+  resumes: ResumeRow[]
+  counts: { total: number; best: number; moderate: number; notFit: number; unscreened: number }
+}
+export interface UploadedResume {
+  resume: Resume
+  match: ResumeMatch | null
+  duplicate: boolean
+}

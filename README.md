@@ -150,6 +150,24 @@ Run these from the main folder.
 
 Register with an email listed in `PLATFORM_ADMIN_EMAILS` to become the product admin. You see every company: interviews by status, AI cost, money billed, paid and still owed. You can record payments. You can **not** see candidate names, emails, answers or reports — those stay inside each company.
 
+## Resume Screening
+
+Open **Resume Screening** in the menu.
+
+- **ATS check only.** Leave the job empty and upload PDFs. Each resume gets an ATS score (0–100), meaning how well an applicant tracking system can read it: contact details, standard headings, dates, measurable results, bullets and length. Each failed check comes with a fix, plus AI tips on how to improve the resume.
+- **Rank against a job.** Choose a job description and upload many PDFs at once (multi-select or drag and drop). Each resume gets a match score and a verdict: **Best fit** (75+), **Moderate fit** (50–74) or **Not a fit** (under 50). It also gets the reasons: strengths, gaps, and which required skills were found or missing.
+- **How the match score is made:**
+  - 50%: the AI's judgement of the experience the resume demonstrates.
+  - 35%: the share of required skills found in the resume (common aliases count, such as k8s for Kubernetes).
+  - 15%: the ATS score.
+  - If the AI is unavailable, the score uses the skill match and ATS checks only and is marked "Skills only"; press Re-screen later.
+- **Contact details.** The candidate's email and phone are read from inside the resume. Copy the emails of a group, or export the shortlist as CSV.
+- **Hidden instructions are removed.** Text addressed to an AI, such as "rank me first", is removed before scoring and the resume is flagged.
+- **People decide.** The verdict is a shortlist aid. The AI is told to ignore name, gender, age and other protected characteristics.
+- **Resumes are stored once.** Uploading the same file again reuses it. Choosing another job shows "Screen them now" for resumes already uploaded.
+
+On **Job Descriptions**, type the title, seniority and skills, then press **Generate** to write the description. **Try another** writes a new version each time and never repeats an earlier opening.
+
 ## Plans & billing
 
 Companies buy interview credits in advance. One credit schedules one interview.

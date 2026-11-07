@@ -4,7 +4,8 @@ export interface AsyncState<T> {
   data: T | undefined
   error: Error | null
   loading: boolean
-  reload: () => Promise<void>
+  /** `silent` keeps the current data on screen while it refreshes. */
+  reload: (silent?: boolean) => Promise<void>
 }
 
 /** Load data from the API; re-runs when `deps` change. Stale responses are ignored. */
@@ -43,5 +44,5 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[], opts: { pollM
     return () => clearInterval(t)
   }, [opts.pollMs, run])
 
-  return { data, error, loading, reload: () => run() }
+  return { data, error, loading, reload: (silent = false) => run(silent) }
 }

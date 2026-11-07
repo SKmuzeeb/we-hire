@@ -24,6 +24,9 @@ import type {
   Invariants,
   InviteEmail,
   JobDescription,
+  ResumeList,
+  ResumeMatch,
+  UploadedResume,
   JobRecord,
   EventRecord,
   Me,
@@ -139,6 +142,14 @@ export class ApiClient {
   dashboard = () => this.request<Dashboard>('GET', '/dashboard')
   jobDescriptions = () => this.request<JobDescription[]>('GET', '/job-descriptions')
   createJobDescription = (body: { title: string; description: string; requiredSkills: string[]; seniority: JobDescription['seniority'] }) => this.request<JobDescription>('POST', '/job-descriptions', { body })
+  draftJobDescription = (body: { title: string; seniority: JobDescription['seniority']; requiredSkills: string[]; previous: string[] }) => this.request<{ description: string; source: string }>('POST', '/job-descriptions/draft', { body })
+
+  // ---- resume screening
+  resumes = (jobDescriptionId?: string) => this.request<ResumeList>('GET', `/resumes${jobDescriptionId ? `?jobDescriptionId=${encodeURIComponent(jobDescriptionId)}` : ''}`)
+  uploadResume = (file: File, jobDescriptionId?: string) =>
+    this.request<UploadedResume>('POST', `/resumes?${new URLSearchParams({ fileName: file.name, ...(jobDescriptionId ? { jobDescriptionId } : {}) })}`, { raw: new Blob([file], { type: 'application/pdf' }) })
+  screenResume = (resumeId: string, jobDescriptionId: string, refresh = false) => this.request<ResumeMatch>('POST', `/resumes/${encodeURIComponent(resumeId)}/screen`, { body: { jobDescriptionId, refresh } })
+  deleteResume = (resumeId: string) => this.request<{ deleted: true }>('DELETE', `/resumes/${encodeURIComponent(resumeId)}`)
   interviews = (q: { status?: InterviewStatus; q?: string; page?: number; pageSize?: number }) => {
     const p = new URLSearchParams()
     for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v))

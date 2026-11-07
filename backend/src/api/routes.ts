@@ -9,6 +9,7 @@ import { interviewerTurn, transcribe } from '../services/ai.ts'
 import { changePassword, inviteTeammate, listTeam, logoutEverywhere, resendTeamInvite, updateTeammate } from '../services/accounts.ts'
 import { listAudit } from '../services/audit.ts'
 import { createJobDescription, getJobDescription, listJobDescriptions } from '../services/catalog.ts'
+import { deleteResume, draftJobDescription, listResumes, MAX_RESUME_BYTES, screenResume, uploadResume } from '../services/resumes.ts'
 import { interviewCost, tenantCosts } from '../services/costs.ts'
 import { dashboard } from '../services/dashboard.ts'
 import { getReport, listReports, rescoreInterview } from '../services/evaluation.ts'
@@ -29,6 +30,9 @@ import {
   changePasswordBody,
   createInterviewBody,
   createJobDescriptionBody,
+  draftJobDescriptionBody,
+  screenResumeBody,
+  uploadResumeQuery,
   decisionBody,
   eventsBody,
   idempotencyKeyHeader,
@@ -105,6 +109,21 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/job-descriptions', async (req) => listJobDescriptions(ctx, principal(req)))
   app.post('/job-descriptions', async (req, reply) => reply.status(201).send(await createJobDescription(ctx, principal(req), req.correlationId, parse(createJobDescriptionBody, req.body))))
   app.get('/job-descriptions/:id', async (req) => getJobDescription(ctx, principal(req), param(req, 'id')))
+  app.post('/job-descriptions/draft', async (req) => draftJobDescription(ctx, principal(req), parse(draftJobDescriptionBody, req.body)))
+
+  // ---- Resume screening (ATS checks; ranking against a job description)
+  app.get('/resumes', async (req) => listResumes(ctx, principal(req), parse(z.object({ jobDescriptionId: idSchema.optional() }).strict(), req.query, 'query').jobDescriptionId))
+  app.post('/resumes', { bodyLimit: MAX_RESUME_BYTES + 512 * 1024 }, async (req, reply) => {
+    const q = parse(uploadResumeQuery, req.query, 'query')
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new AppError(400, 'bad_request', 'Expected a PDF file (Content-Type: application/pdf)')
+    const r = await uploadResume(ctx, principal(req), req.correlationId, { bytes: req.body, fileName: q.fileName, jobDescriptionId: q.jobDescriptionId })
+    return reply.status(r.duplicate ? 200 : 201).send(r)
+  })
+  app.post('/resumes/:id/screen', async (req) => {
+    const b = parse(screenResumeBody, req.body)
+    return screenResume(ctx, principal(req), req.correlationId, param(req, 'id'), b.jobDescriptionId, b.refresh)
+  })
+  app.delete('/resumes/:id', async (req) => deleteResume(ctx, principal(req), req.correlationId, param(req, 'id')))
 
   // ---- Interviews (recruiter side)
   app.post('/interviews', async (req, reply) => {

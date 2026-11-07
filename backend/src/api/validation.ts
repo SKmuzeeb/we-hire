@@ -9,6 +9,21 @@ export const createJobDescriptionBody = z
   .object({ title: text(200), description: text(10_000), requiredSkills: z.array(text(80)).min(1).max(30), seniority: z.enum(['junior', 'mid', 'senior', 'staff']) })
   .strict()
 
+export const draftJobDescriptionBody = z
+  .object({
+    title: text(200),
+    seniority: z.enum(['junior', 'mid', 'senior', 'staff']),
+    requiredSkills: z.array(text(80)).min(1).max(30),
+    /** Drafts already shown for this form, so the next one reads differently. */
+    previous: z.array(z.string().max(10_000)).max(10).default([]),
+  })
+  .strict()
+
+export const uploadResumeQuery = z
+  .object({ fileName: z.string().trim().min(1).max(200).default('resume.pdf'), jobDescriptionId: idSchema.optional() })
+  .strict()
+export const screenResumeBody = z.object({ jobDescriptionId: idSchema, refresh: z.boolean().default(false) }).strict()
+
 export const createInterviewBody = z
   .object({
     candidate: z.object({ name: text(200), email: z.string().trim().email().max(320) }).strict(),

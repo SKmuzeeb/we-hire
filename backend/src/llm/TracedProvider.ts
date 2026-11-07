@@ -1,5 +1,5 @@
 import { traceGeneration } from '../observability/langfuse.ts'
-import type { EvaluationContext, LLMProvider, PlanContext, TurnContext } from './types.ts'
+import type { EvaluationContext, JdDraftContext, LLMProvider, PlanContext, ScreenContext, TurnContext } from './types.ts'
 
 /**
  * Wraps any provider so each call is recorded in Langfuse as a generation.
@@ -27,6 +27,15 @@ export class TracedProvider implements LLMProvider {
 
   interviewerTurn(ctx: TurnContext) {
     return traceGeneration('interviewer-turn', this.chatModel, { kind: ctx.kind, question: ctx.question?.text, language: ctx.language }, () => this.inner.interviewerTurn(ctx))
+  }
+
+  draftJobDescription(ctx: JdDraftContext) {
+    return traceGeneration('draft-job-description', this.inner.chatModel, { title: ctx.title, seniority: ctx.seniority, skills: ctx.requiredSkills, angle: ctx.angle }, () => this.inner.draftJobDescription(ctx))
+  }
+
+  screenResume(ctx: ScreenContext) {
+    // Resume text is personal data: only the job and the skill match go to Langfuse.
+    return traceGeneration('screen-resume', this.evalModel, { job: ctx.jd?.title ?? null, matched: ctx.matchedSkills, missing: ctx.missingSkills, chars: ctx.resumeText.length }, () => this.inner.screenResume(ctx))
   }
 
   transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te') {

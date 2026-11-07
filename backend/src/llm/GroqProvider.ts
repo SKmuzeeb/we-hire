@@ -1,5 +1,5 @@
-import { evaluationPrompt, planPrompt, turnPrompt, type ChatMessage } from './prompts.ts'
-import { LLMError, type EvaluationContext, type LLMProvider, type LLMResult, type PlanContext, type TurnContext, type Usage } from './types.ts'
+import { evaluationPrompt, jdDraftPrompt, planPrompt, screenPrompt, turnPrompt, type ChatMessage } from './prompts.ts'
+import { LLMError, type EvaluationContext, type JdDraftContext, type LLMProvider, type LLMResult, type PlanContext, type ScreenContext, type TurnContext, type Usage } from './types.ts'
 
 export interface GroqConfig {
   apiKey: string
@@ -96,7 +96,7 @@ export class GroqProvider implements LLMProvider {
    * `maxTokens` covers the model's reasoning AND the JSON answer (gpt-oss reasons before answering);
    * too small a budget truncates the JSON and Groq rejects the response with HTTP 400.
    */
-  private async chat(model: string, messages: ChatMessage[], temperature: number, maxTokens = 2000): Promise<LLMResult<unknown>> {
+  private async chat(model: string, messages: ChatMessage[], temperature: number, maxTokens = 2000, seed = 7): Promise<LLMResult<unknown>> {
     const started = performance.now()
     const res = await this.request('/chat/completions', {
       method: 'POST',
@@ -105,7 +105,7 @@ export class GroqProvider implements LLMProvider {
         model,
         messages,
         temperature,
-        seed: 7,
+        seed,
         max_tokens: maxTokens,
         response_format: { type: 'json_object' },
         ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
@@ -136,6 +136,16 @@ export class GroqProvider implements LLMProvider {
 
   interviewerTurn(ctx: TurnContext) {
     return this.chat(this.cfg.chatModel, turnPrompt(ctx), 0.3)
+  }
+
+  draftJobDescription(ctx: JdDraftContext) {
+    // High temperature and a fresh seed on every press: "Try another" must not return the same text.
+    return this.chat(this.cfg.chatModel, jdDraftPrompt(ctx), 0.9, 4000, Math.floor(Math.random() * 1_000_000))
+  }
+
+  screenResume(ctx: ScreenContext) {
+    // Deterministic like answer scoring: the same resume and job get the same verdict.
+    return this.chat(this.cfg.evalModel, screenPrompt(ctx), 0, 3000)
   }
 
   async transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te'): Promise<LLMResult<{ text: string; confidence: number | null }>> {

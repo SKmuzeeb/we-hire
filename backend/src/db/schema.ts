@@ -292,6 +292,33 @@ export const collections: CollectionDef[] = [
     ],
   },
   {
+    name: 'resumes',
+    validator: schema(['resumeId', 'tenantId', 'fileName', 'fileHash', 'text', 'ats', 'createdBy', 'createdAt'], { resumeId: id, tenantId: id, fileName: str, fileHash: str, text: str, createdAt: date }),
+    indexes: [
+      { name: 'uniq_tenant_resume', key: { tenantId: 1, resumeId: 1 }, options: unique },
+      { name: 'uniq_tenant_fileHash', key: { tenantId: 1, fileHash: 1 }, options: unique },
+      { name: 'tenant_createdAt', key: { tenantId: 1, createdAt: -1 } },
+    ],
+  },
+  {
+    name: 'resume_matches',
+    validator: schema(['matchId', 'tenantId', 'resumeId', 'jobDescriptionId', 'score', 'tier', 'createdAt'], {
+      matchId: id,
+      tenantId: id,
+      resumeId: id,
+      jobDescriptionId: id,
+      score: num,
+      tier: { enum: ['best', 'moderate', 'not_fit'] },
+      createdAt: date,
+    }),
+    indexes: [
+      { name: 'uniq_tenant_match', key: { tenantId: 1, matchId: 1 }, options: unique },
+      // One verdict per resume per job; re-screening replaces it.
+      { name: 'uniq_tenant_resume_jd', key: { tenantId: 1, resumeId: 1, jobDescriptionId: 1 }, options: unique },
+      { name: 'tenant_jd_score', key: { tenantId: 1, jobDescriptionId: 1, score: -1 } },
+    ],
+  },
+  {
     name: 'verification_codes',
     validator: schema(['codeId', 'tenantId', 'interviewId', 'codeHash', 'attempts', 'expiresAt', 'createdAt'], {
       codeId: id,
@@ -310,7 +337,7 @@ export const collections: CollectionDef[] = [
   {
     name: 'llm_calls',
     validator: schema(['callId', 'tenantId', 'purpose', 'provider', 'model', 'costUsd', 'createdAt'], {
-      purpose: { enum: ['question_plan', 'interviewer_turn', 'evaluation', 'transcription'] },
+      purpose: { enum: ['question_plan', 'interviewer_turn', 'evaluation', 'transcription', 'jd_draft', 'resume_screening'] },
       costUsd: num,
     }),
     indexes: [

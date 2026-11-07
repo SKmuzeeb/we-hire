@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { FileText, Plus } from 'lucide-react'
+import { FileText, Plus, RefreshCw, Sparkles } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -39,6 +39,30 @@ export function JobDescriptionsPage() {
   const canCreate = me?.role === 'admin' || me?.role === 'recruiter'
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }))
   const skills = parseSkills(form.skills)
+  const [drafts, setDrafts] = useState<string[]>([])
+  const [drafting, setDrafting] = useState(false)
+  const canDraft = form.title.trim().length > 1 && skills.length > 0
+
+  /** Write the description from title, seniority and skills. Each press sends earlier drafts so the next one reads differently. */
+  const generate = async () => {
+    if (!canDraft) {
+      setError('Enter the job title and at least one skill first, then press Generate.')
+      return
+    }
+    setDrafting(true)
+    setError(null)
+    try {
+      const previous = [...drafts, ...(form.description.trim() && !drafts.includes(form.description) ? [form.description] : [])].slice(-5)
+      const r = await api.draftJobDescription({ title: form.title.trim(), seniority: form.seniority, requiredSkills: skills, previous })
+      set('description', r.description.slice(0, 10_000))
+      setDrafts([...previous, r.description].slice(-5))
+      if (r.source === 'template') toast.info('The AI is busy, so a template was used', { description: 'Edit it, or press Try another in a moment.' })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not generate a description')
+    } finally {
+      setDrafting(false)
+    }
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -52,6 +76,7 @@ export function JobDescriptionsPage() {
       const jd = await api.createJobDescription({ title: form.title.trim(), description: form.description.trim(), requiredSkills: skills, seniority: form.seniority })
       toast.success('Job description saved', { description: `“${jd.title}” is now available when scheduling.` })
       setForm(empty)
+      setDrafts([])
       await list.reload()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save the job description')
@@ -112,14 +137,21 @@ export function JobDescriptionsPage() {
                   )}
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="jd-description">Job description</Label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label htmlFor="jd-description">Job description</Label>
+                    <Button type="button" size="sm" variant={drafts.length ? 'secondary' : 'primary'} onClick={generate} disabled={drafting || busy} title={canDraft ? undefined : 'Enter the title and skills first'}>
+                      {drafts.length ? <RefreshCw aria-hidden className={drafting ? 'animate-spin' : undefined} /> : <Sparkles aria-hidden className={drafting ? 'animate-pulse' : undefined} />}
+                      {drafting ? 'Writing…' : drafts.length ? 'Try another' : 'Generate'}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-ink-muted">Press Generate to write it from the title, seniority and skills. Not right? Try another gives a new version each time. You can edit it afterwards.</p>
                   <Textarea
                     id="jd-description"
                     rows={12}
                     value={form.description}
                     onChange={(e) => set('description', e.target.value)}
                     maxLength={10_000}
-                    placeholder="Paste the full job description: responsibilities, the tech stack, what a great hire does in the first 6 months…"
+                    placeholder="Press Generate above, or paste the full job description: responsibilities, the tech stack, what a great hire does in the first 6 months…"
                   />
                   <p className="text-right text-xs text-ink-muted tabular-nums">{form.description.length} / 10,000</p>
                 </div>

@@ -320,3 +320,66 @@ describe('plans & billing', () => {
     await waitFor(() => expect(be.calls.find((c) => c.path === '/billing/purchases/pur_1/submit')?.body).toEqual({ utr: '412345678901' }))
   })
 })
+
+describe('resume screening', () => {
+  const jd = { jobDescriptionId: 'jd_1', title: 'Backend Engineer', seniority: 'senior', requiredSkills: ['Node.js', 'MongoDB'], description: 'x'.repeat(60), createdAt: new Date().toISOString() }
+  const ats = { score: 88, wordCount: 400, checks: [{ id: 'email', label: 'Email address', status: 'pass', detail: 'Found.' }] }
+  const row = (id: string, email: string, tier: string, score: number) => ({
+    resumeId: id, fileName: `${id}.pdf`, pages: 1, candidateName: `Cand ${id}`, email, phone: null, ats, injectionFlag: false, review: null, createdAt: new Date().toISOString(),
+    match: { matchId: `m_${id}`, resumeId: id, jobDescriptionId: 'jd_1', score, tier, fitScore: score, keywordScore: 50, matchedSkills: ['Node.js'], missingSkills: ['MongoDB'], summary: `Summary ${id}`, strengths: [`Strength ${id}`], gaps: [`Gap ${id}`], yearsOfExperience: 5, aiUsed: true, createdAt: new Date().toISOString() },
+  })
+
+  it('uploads several PDFs against a job and shows the ranked shortlist with reasons', async () => {
+    let uploaded = 0
+    const be = mockBackend({
+      ...base,
+      'GET /me': () => ADMIN,
+      'GET /job-descriptions': () => [jd],
+      'GET /resumes': ({ query }: { query: URLSearchParams }) => {
+        const rows = uploaded ? [row('a', 'a@candidate.example.test', 'best', 90), row('b', 'b@candidate.example.test', 'not_fit', 20)].slice(0, uploaded) : []
+        return { resumes: query.get('jobDescriptionId') ? rows : rows.map((r) => ({ ...r, match: null })), counts: { total: rows.length, best: rows.filter((r) => r.match.tier === 'best').length, moderate: 0, notFit: rows.filter((r) => r.match.tier === 'not_fit').length, unscreened: 0 } }
+      },
+      'POST /resumes': ({ query }: { query: URLSearchParams }) => {
+        uploaded++
+        const r = row(uploaded === 1 ? 'a' : 'b', '', uploaded === 1 ? 'best' : 'not_fit', uploaded === 1 ? 90 : 20)
+        return { status: 201, body: { resume: { ...r, match: undefined, fileName: query.get('fileName') }, match: r.match, duplicate: false } }
+      },
+    })
+    const user = userEvent.setup()
+    renderRoute('/resume-screening', testServices(be.fetchImpl))
+    await screen.findByRole('option', { name: /backend engineer/i })
+    await user.selectOptions(screen.getByLabelText('Screen against'), 'jd_1')
+    const files = [new File(['%PDF-1.4'], 'one.pdf', { type: 'application/pdf' }), new File(['%PDF-1.4'], 'two.pdf', { type: 'application/pdf' })]
+    await user.upload(screen.getByLabelText('Choose PDF resumes'), files)
+    await waitFor(() => expect(be.calls.filter((c) => c.method === 'POST' && c.path === '/resumes')).toHaveLength(2))
+    expect(await screen.findByText('a@candidate.example.test')).toBeInTheDocument()
+    expect(screen.getByText('b@candidate.example.test')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /best fit \(1\)/i })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /not a fit \(1\)/i })).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: /why\?/i })[0]!)
+    expect(screen.getByText('Strength a')).toBeInTheDocument()
+    expect(screen.getByText('Gap a')).toBeInTheDocument()
+  })
+
+  it('generates a job description and a different one on Try another', async () => {
+    const drafts = ['First draft '.repeat(30), 'Second draft '.repeat(30)]
+    const be = mockBackend({
+      ...base,
+      'GET /me': () => ADMIN,
+      'GET /job-descriptions': () => [],
+      'POST /job-descriptions/draft': ({ body }: { body: unknown }) => ({ description: drafts[(body as { previous: string[] }).previous.length]!, source: 'groq:test' }),
+    })
+    const user = userEvent.setup()
+    renderRoute('/job-descriptions', testServices(be.fetchImpl))
+    expect(await screen.findByText('No job descriptions yet')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Job title'), 'Backend Engineer')
+    await user.type(screen.getByLabelText('Required skills'), 'Node.js, MongoDB')
+    await user.click(screen.getByRole('button', { name: /^generate$/i }))
+    await waitFor(() => expect((screen.getByLabelText('Job description') as HTMLTextAreaElement).value).toContain('First draft'))
+    await user.click(screen.getByRole('button', { name: /try another/i }))
+    await waitFor(() => expect((screen.getByLabelText('Job description') as HTMLTextAreaElement).value).toContain('Second draft'))
+    const last = be.calls.filter((c) => c.path === '/job-descriptions/draft').at(-1)!.body as { previous: string[]; requiredSkills: string[] }
+    expect(last.previous).toEqual([drafts[0]])
+    expect(last.requiredSkills).toEqual(['Node.js', 'MongoDB'])
+  })
+})
