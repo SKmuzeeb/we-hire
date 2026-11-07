@@ -9,6 +9,7 @@ import { JobDescriptionsPage } from '@/features/job-descriptions/JobDescriptions
 import { ResumeScreeningPage } from '@/features/resume-screening/ResumeScreeningPage'
 import { PlatformCompanyPage } from '@/features/platform/PlatformCompanyPage'
 import { PlatformOverviewPage } from '@/features/platform/PlatformOverviewPage'
+import { SalesRoomPage } from '@/features/sales/SalesRoomPage'
 import { CandidateInterviewRoute } from '@/features/candidate-interview/CandidateInterviewRoute'
 import { ReportsPage } from '@/features/evaluation/ReportsPage'
 import { ReportDetailPage } from '@/features/evaluation/ReportDetailPage'
@@ -28,6 +29,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <OverviewPage /> },
       { path: 'platform', element: <PlatformOverviewPage /> },
       { path: 'platform/companies/:tenantId', element: <PlatformCompanyPage /> },
+      { path: 'sales', element: <SalesRoomPage /> },
       { path: 'job-descriptions', element: <JobDescriptionsPage /> },
       { path: 'resume-screening', element: <ResumeScreeningPage /> },
       { path: 'interviews', element: <InterviewsPage /> },

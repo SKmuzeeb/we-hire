@@ -633,3 +633,70 @@ export interface UploadedResume {
   match: ResumeMatch | null
   duplicate: boolean
 }
+
+// ---- B2B sales room (product admin)
+export type SalesStage = 'new' | 'contacted' | 'interested' | 'proposal_sent' | 'won' | 'lost'
+export type SalesInterest = 'hot' | 'warm' | 'cold' | 'not_reached'
+export interface SalesProspect {
+  prospectId: string
+  company: string
+  contactName: string | null
+  phone: string
+  email: string | null
+  brief: string
+  region: 'india' | 'global'
+  consent: boolean
+  doNotCall: boolean
+  stage: SalesStage
+  lastInterest: SalesInterest | null
+  lastCallAt: string | null
+  emails: { subject: string; to: string; sentAt: string }[]
+  createdAt: string
+  updatedAt: string
+  calls?: number
+}
+export interface SalesCallFeedback {
+  summary: string
+  interest: SalesInterest
+  theySaid: string[]
+  objections: string[]
+  improvements: string[]
+  nextStep: string
+}
+export interface SalesCall {
+  callId: string
+  prospectId: string
+  mode: 'twilio' | 'rehearsal'
+  status: 'queued' | 'ringing' | 'in_progress' | 'completed' | 'busy' | 'no_answer' | 'failed' | 'canceled'
+  turns: { role: 'agent' | 'prospect'; text: string; at: string }[]
+  feedback: SalesCallFeedback | null
+  durationS: number | null
+  error: string | null
+  createdAt: string
+  endedAt: string | null
+}
+export interface SalesStatus {
+  callsEnabled: boolean
+  publicUrl: boolean
+  fromNumber: string | null
+  emailEnabled: boolean
+}
+export interface ProspectInput {
+  company: string
+  contactName: string | null
+  phone: string
+  email: string | null
+  brief: string
+  region: 'india' | 'global'
+  consent: boolean
+}
+export interface PitchSession {
+  sessionId: string
+  title: string
+  scenario: string
+  turns: { role: 'me' | 'buyer'; text: string; at: string }[]
+  ended: boolean
+  score: { score: number; verdict: 'convinced' | 'interested' | 'unconvinced'; summary: string; strengths: string[]; improvements: string[]; betterLines: string[] } | null
+  createdAt: string
+  updatedAt: string
+}

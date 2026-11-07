@@ -1,4 +1,4 @@
-import { Activity, Building2, CircleDollarSign, CreditCard, FileBarChart2, FileSearch, FileText, FlaskConical, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Settings, Users, type LucideIcon } from 'lucide-react'
+import { Activity, Building2, CircleDollarSign, CreditCard, FileBarChart2, FileSearch, FileText, FlaskConical, Inbox, LayoutDashboard, ListChecks, MessagesSquare, PhoneCall, Settings, Users, type LucideIcon } from 'lucide-react'
 
 export interface NavItem {
   label: string
@@ -29,7 +29,10 @@ export const footerNav: NavItem[] = [
 ]
 
 /** The product admin's menu: cross-company aggregates only. */
-export const platformNav: NavItem[] = [{ label: 'Companies', to: '/platform', icon: Building2 }]
+export const platformNav: NavItem[] = [
+  { label: 'Companies', to: '/platform', icon: Building2 },
+  { label: 'B2B Sales Room', to: '/sales', icon: PhoneCall },
+]
 
 const all = [...primaryNav, ...developerNav, ...footerNav, ...platformNav]
 

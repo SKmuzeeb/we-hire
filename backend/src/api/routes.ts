@@ -23,6 +23,28 @@ import { grantCredits, platformCompanyInterviews, platformOverview, recordPaymen
 import { approvePurchase, confirmCashfreePayment, confirmRazorpayPayment, createPurchase, getBilling, listPurchasesForReview, rejectPurchase, submitPayment } from '../services/billing.ts'
 import { heartbeat } from '../services/presence.ts'
 import { confirmVerification, startVerification } from '../services/verification.ts'
+import {
+  createProspect,
+  deletePractice,
+  deleteProspect,
+  draftProposal,
+  endCall,
+  getCall,
+  getPractice,
+  getProspect,
+  listPractice,
+  listProspects,
+  practiceReply,
+  redoFeedback,
+  rehearsalReply,
+  salesStatus,
+  scorePractice,
+  sendProposal,
+  startPhoneCall,
+  startPractice,
+  startRehearsal,
+  updateProspect,
+} from '../services/sales.ts'
 import { loadScenarios } from '../simulator/catalog.ts'
 import { runScenario } from '../simulator/runner.ts'
 import { StubProvider } from '../llm/StubProvider.ts'
@@ -98,6 +120,43 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const r = await grantCredits(ctx, principal(req), req.correlationId, param(req, 'id'), key, body)
     return reply.status(r.replayed ? 200 : 201).send(r)
   })
+
+  // ---- B2B sales room (product admin): companies to sell to, AI calls, proposals, pitch practice
+  const prospectFields = {
+    company: z.string().trim().min(1).max(120),
+    contactName: z.string().trim().max(120).nullable().optional(),
+    phone: z.string().trim().min(6).max(24),
+    email: z.string().trim().email().max(200).nullable().optional().or(z.literal('')),
+    brief: z.string().trim().min(10).max(3000),
+    region: z.enum(['india', 'global']),
+    consent: z.boolean(),
+  }
+  const text = (max: number) => z.object({ text: z.string().trim().min(1).max(max) }).strict()
+  app.get('/sales/status', async (req) => salesStatus(ctx, principal(req)))
+  app.get('/sales/prospects', async (req) => listProspects(ctx, principal(req)))
+  app.post('/sales/prospects', async (req, reply) => reply.status(201).send(await createProspect(ctx, principal(req), req.correlationId, parse(z.object(prospectFields).strict(), req.body))))
+  app.get('/sales/prospects/:id', async (req) => getProspect(ctx, principal(req), param(req, 'id')))
+  app.patch('/sales/prospects/:id', async (req) => {
+    const body = parse(z.object({ ...prospectFields, stage: z.enum(['new', 'contacted', 'interested', 'proposal_sent', 'won', 'lost']), doNotCall: z.boolean() }).partial().strict(), req.body)
+    return updateProspect(ctx, principal(req), req.correlationId, param(req, 'id'), body)
+  })
+  app.delete('/sales/prospects/:id', async (req) => deleteProspect(ctx, principal(req), req.correlationId, param(req, 'id')))
+  app.post('/sales/prospects/:id/call', async (req, reply) => reply.status(201).send(await startPhoneCall(ctx, principal(req), req.correlationId, param(req, 'id'))))
+  app.post('/sales/prospects/:id/rehearse', async (req, reply) => reply.status(201).send(await startRehearsal(ctx, principal(req), param(req, 'id'))))
+  app.post('/sales/prospects/:id/proposal/draft', async (req) => draftProposal(ctx, principal(req), param(req, 'id'), parse(z.object({ previous: z.array(z.string().max(200)).max(10).default([]) }).strict(), req.body ?? {}).previous))
+  app.post('/sales/prospects/:id/proposal/send', async (req) =>
+    sendProposal(ctx, principal(req), req.correlationId, param(req, 'id'), parse(z.object({ to: z.string().trim().email().max(200), subject: z.string().trim().min(3).max(150), body: z.string().trim().min(20).max(8000) }).strict(), req.body)),
+  )
+  app.get('/sales/calls/:id', async (req) => getCall(ctx, principal(req), param(req, 'id')))
+  app.post('/sales/calls/:id/reply', async (req) => rehearsalReply(ctx, principal(req), param(req, 'id'), parse(text(1000), req.body).text))
+  app.post('/sales/calls/:id/end', async (req) => endCall(ctx, principal(req), param(req, 'id')))
+  app.post('/sales/calls/:id/feedback', async (req) => redoFeedback(ctx, principal(req), param(req, 'id')))
+  app.get('/sales/practice', async (req) => listPractice(ctx, principal(req)))
+  app.post('/sales/practice', async (req, reply) => reply.status(201).send(await startPractice(ctx, principal(req), parse(z.object({ title: z.string().trim().min(1).max(120), scenario: z.string().trim().min(20).max(3000) }).strict(), req.body))))
+  app.get('/sales/practice/:id', async (req) => getPractice(ctx, principal(req), param(req, 'id')))
+  app.post('/sales/practice/:id/reply', async (req) => practiceReply(ctx, principal(req), param(req, 'id'), parse(text(1500), req.body).text))
+  app.post('/sales/practice/:id/score', async (req) => scorePractice(ctx, principal(req), param(req, 'id')))
+  app.delete('/sales/practice/:id', async (req) => deletePractice(ctx, principal(req), param(req, 'id')))
 
   // ---- Plans & billing (prepaid interview credits, paid over UPI)
   app.get('/billing', async (req) => getBilling(ctx, principal(req)))

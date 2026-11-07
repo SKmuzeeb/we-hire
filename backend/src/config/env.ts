@@ -56,6 +56,14 @@ const schema = z.object({
   CASHFREE_APP_ID: z.string().default(''),
   CASHFREE_SECRET_KEY: z.string().default(''),
   CASHFREE_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
+  /**
+   * Twilio, for the product admin's AI sales calls (B2B sales room). Twilio dials and handles the
+   * phone audio; Groq decides what the agent says. Off when empty (rehearsal in the browser still works).
+   * TWILIO_FROM_NUMBER is your Twilio phone number in E.164 (+1…). Trial accounts can only call verified numbers.
+   */
+  TWILIO_ACCOUNT_SID: z.string().default(''),
+  TWILIO_AUTH_TOKEN: z.string().default(''),
+  TWILIO_FROM_NUMBER: z.string().default(''),
   /** Companies must hold interview credits (bought on the Plans page) to schedule an interview. */
   CREDITS_REQUIRED: z
     .enum(['true', 'false', '1', '0'])

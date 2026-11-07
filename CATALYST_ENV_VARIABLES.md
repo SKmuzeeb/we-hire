@@ -32,6 +32,9 @@ Set in the Catalyst console (AppSail → Configuration → Environment Variables
 | `CASHFREE_APP_ID` | Cashfree app id (automatic payments; takes priority over Razorpay) | no | TEST… or live id |
 | `CASHFREE_SECRET_KEY` | Cashfree secret key (also signs webhooks) | **yes** | |
 | `CASHFREE_ENV` | `sandbox` (test keys) or `production` (live keys) | no | sandbox |
+| `TWILIO_ACCOUNT_SID` | Twilio account SID (AI sales calls) | no | AC… |
+| `TWILIO_AUTH_TOKEN` | Twilio auth token | **yes** | |
+| `TWILIO_FROM_NUMBER` | Your Twilio phone number, E.164 | no | +1… |
 | `LANGFUSE_PUBLIC_KEY` | Langfuse tracing | no | |
 | `LANGFUSE_SECRET_KEY` | Langfuse tracing | **yes** | |
 | `LANGFUSE_BASE_URL` | Langfuse region | no | `https://us.cloud.langfuse.com` |

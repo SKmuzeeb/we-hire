@@ -123,6 +123,46 @@ export const screenOutputSchema = z.object({
 })
 export type ScreenOutput = z.infer<typeof screenOutputSchema>
 
+/** B2B sales room (product admin only): AI phone calls to companies, proposals and pitch practice. */
+export const SALES_PROMPT_VERSION = 'sales@1.0.0'
+export interface SalesProspectBrief {
+  company: string
+  contactName: string | null
+  /** The product admin's own notes: who they are, what they need, how to open the call. */
+  brief: string
+  region: 'india' | 'global'
+}
+export type SalesLine = { role: 'agent' | 'prospect'; text: string }
+export type PracticeLine = { role: 'me' | 'buyer'; text: string }
+export type SalesTask =
+  | { kind: 'call_turn'; prospect: SalesProspectBrief; transcript: SalesLine[]; turnsLeft: number }
+  | { kind: 'call_feedback'; prospect: SalesProspectBrief; transcript: SalesLine[] }
+  | { kind: 'proposal'; prospect: SalesProspectBrief; lastCall: string | null; avoid: string[] }
+  | { kind: 'practice_turn'; scenario: string; transcript: PracticeLine[] }
+  | { kind: 'practice_score'; scenario: string; transcript: PracticeLine[] }
+
+export const callTurnSchema = z.object({ say: z.string().trim().min(1).max(700), end: z.boolean() })
+export const callFeedbackSchema = z.object({
+  summary: z.string().trim().min(1).max(800),
+  interest: z.enum(['hot', 'warm', 'cold', 'not_reached']),
+  theySaid: z.array(z.string().max(300)).max(8),
+  objections: z.array(z.string().max(300)).max(6),
+  improvements: z.array(z.string().max(300)).max(6),
+  nextStep: z.string().trim().max(300),
+})
+export const proposalSchema = z.object({ subject: z.string().trim().min(5).max(150), body: z.string().trim().min(200).max(6000) })
+export const practiceTurnSchema = z.object({ reply: z.string().trim().min(1).max(900), end: z.boolean() })
+export const practiceScoreSchema = z.object({
+  score: z.number().int().min(0).max(100),
+  verdict: z.enum(['convinced', 'interested', 'unconvinced']),
+  summary: z.string().trim().min(1).max(800),
+  strengths: z.array(z.string().max(300)).max(5),
+  improvements: z.array(z.string().max(300)).max(5),
+  betterLines: z.array(z.string().max(400)).max(4),
+})
+export type CallFeedback = z.infer<typeof callFeedbackSchema>
+export type PracticeScore = z.infer<typeof practiceScoreSchema>
+
 export class LLMError extends Error {
   constructor(
     readonly code: 'timeout' | 'unavailable' | 'rate_limited' | 'unauthorized' | 'invalid_output' | 'unsupported',
@@ -147,6 +187,8 @@ export interface LLMProvider {
   draftJobDescription(ctx: JdDraftContext): Promise<LLMResult<unknown>>
   /** A shortlist aid only: fit, strengths and gaps. People decide who moves forward. */
   screenResume(ctx: ScreenContext): Promise<LLMResult<unknown>>
+  /** B2B sales room: call turns, call feedback, proposal drafts, pitch practice. Raw JSON; the caller validates it. */
+  sales(task: SalesTask): Promise<LLMResult<unknown>>
   health(): Promise<{ ok: boolean; detail: string }>
 }
 

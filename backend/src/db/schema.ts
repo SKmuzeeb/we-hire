@@ -292,6 +292,48 @@ export const collections: CollectionDef[] = [
     ],
   },
   {
+    name: 'sales_prospects',
+    validator: schema(['prospectId', 'tenantId', 'company', 'phone', 'brief', 'region', 'consent', 'stage', 'createdAt'], {
+      prospectId: id,
+      tenantId: id,
+      company: str,
+      phone: { bsonType: 'string', pattern: '^\\+[1-9][0-9]{7,14}$' },
+      brief: str,
+      region: { enum: ['india', 'global'] },
+      consent: { bsonType: 'bool' },
+      stage: { enum: ['new', 'contacted', 'interested', 'proposal_sent', 'won', 'lost'] },
+      createdAt: date,
+    }),
+    indexes: [
+      { name: 'uniq_tenant_prospect', key: { tenantId: 1, prospectId: 1 }, options: unique },
+      { name: 'tenant_updatedAt', key: { tenantId: 1, updatedAt: -1 } },
+    ],
+  },
+  {
+    name: 'sales_calls',
+    validator: schema(['callId', 'tenantId', 'prospectId', 'mode', 'status', 'turns', 'createdAt'], {
+      callId: id,
+      tenantId: id,
+      prospectId: id,
+      mode: { enum: ['twilio', 'rehearsal'] },
+      status: { enum: ['queued', 'ringing', 'in_progress', 'completed', 'busy', 'no_answer', 'failed', 'canceled'] },
+      turns: { bsonType: 'array' },
+      createdAt: date,
+    }),
+    indexes: [
+      { name: 'uniq_callId', key: { callId: 1 }, options: unique },
+      { name: 'tenant_prospect_createdAt', key: { tenantId: 1, prospectId: 1, createdAt: -1 } },
+    ],
+  },
+  {
+    name: 'pitch_sessions',
+    validator: schema(['sessionId', 'tenantId', 'title', 'scenario', 'turns', 'createdAt'], { sessionId: id, tenantId: id, title: str, scenario: str, turns: { bsonType: 'array' }, createdAt: date }),
+    indexes: [
+      { name: 'uniq_tenant_session', key: { tenantId: 1, sessionId: 1 }, options: unique },
+      { name: 'tenant_updatedAt', key: { tenantId: 1, updatedAt: -1 } },
+    ],
+  },
+  {
     name: 'credit_grants',
     validator: schema(['grantId', 'tenantId', 'credits', 'note', 'grantedBy', 'createdAt'], { grantId: str, tenantId: id, credits: { bsonType: ['int', 'long'], minimum: 1 }, note: str, grantedBy: str, createdAt: date }),
     indexes: [
@@ -345,7 +387,7 @@ export const collections: CollectionDef[] = [
   {
     name: 'llm_calls',
     validator: schema(['callId', 'tenantId', 'purpose', 'provider', 'model', 'costUsd', 'createdAt'], {
-      purpose: { enum: ['question_plan', 'interviewer_turn', 'evaluation', 'transcription', 'jd_draft', 'resume_screening'] },
+      purpose: { enum: ['question_plan', 'interviewer_turn', 'evaluation', 'transcription', 'jd_draft', 'resume_screening', 'sales'] },
       costUsd: num,
     }),
     indexes: [

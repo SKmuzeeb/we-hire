@@ -148,7 +148,17 @@ Run these from the main folder.
 
 ## Product admin
 
-Register with an email listed in `PLATFORM_ADMIN_EMAILS` to become the product admin. You see every company: interviews by status, AI cost, money billed, paid and still owed. You can record payments. You can **not** see candidate names, emails, answers or reports — those stay inside each company.
+Register with an email listed in `PLATFORM_ADMIN_EMAILS` to become the product admin (or run `scripts/create-platform-admin.ts` with the password in `ADMIN_PASSWORD`). The **Companies** page lists every registered company: its admin contact, plans bought and ₹ paid, credits left, usage, last activity and a health verdict (healthy / check / needs attention / inactive) with reasons. **Give credits** adds free interview credits so a company can try the product; the company sees them on its billing page. You can **not** see candidate names, emails, answers or reports — those stay inside each company.
+
+### B2B Sales Room (product admin)
+
+Sell VivaXAI to companies from **B2B Sales Room** in the product admin sidebar.
+
+- **Companies & calls.** Add a company with its mobile number and a brief on how to open the call. **Call now** places a real phone call: Twilio dials and handles the audio, and on every turn our AI (Groq) decides what the agent says. The agent says it is an AI on its first line, never claims to be human, sticks to real product facts and prices, and stops when asked. "Do not call" is remembered and blocks later calls, and a call needs the box "this company agreed to be contacted". When the call ends you get feedback: what they said, objections, where to improve, interest (hot / warm / cold) and the next step. **Rehearse** runs the same agent in the browser with you playing the company — no phone call, no cost.
+- **Email proposal.** The AI drafts a proposal from your brief and the last call (**Try another** for a different version). Edit it and send it from the app's email account. **Proposals sent** lists every email.
+- **Global business discussions.** Describe an international business; the AI plays its decision-maker and pushes back like a real buyer. Pitch by typing, then **End & get my score** for a 0–100 score, what worked, what to improve and better lines to use.
+
+Real calls need `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_FROM_NUMBER`, and run from the deployed https site. Twilio charges per minute after its trial credit; a trial account can only call numbers you have verified in Twilio. Only call businesses that agreed to be contacted: automated calls are regulated (TRAI/DLT in India, TCPA in the US, and similar rules elsewhere).
 
 ## Resume Screening
 

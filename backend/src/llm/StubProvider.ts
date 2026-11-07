@@ -1,5 +1,6 @@
 import { evaluationPrompt, jdDraftPrompt, planPrompt, screenPrompt, turnPrompt } from './prompts.ts'
-import { estimateTokens, LLMError, MAX_SCORE, type EvaluationContext, type JdDraftContext, type LLMProvider, type LLMResult, type PlanContext, type PlanQuestion, type ScreenContext, type TurnContext, type Usage } from './types.ts'
+import { salesPrompt } from './salesPrompts.ts'
+import { estimateTokens, LLMError, MAX_SCORE, type EvaluationContext, type JdDraftContext, type LLMProvider, type LLMResult, type PlanContext, type PlanQuestion, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
 
 const usageFor = (messages: { content: string }[], output: unknown): Usage => ({
   inputTokens: estimateTokens(messages.map((m) => m.content).join('\n')),
@@ -136,6 +137,66 @@ export class StubProvider implements LLMProvider {
       yearsOfExperience: null,
     }
     return { value, modelId: this.modelId, usage: usageFor(screenPrompt(ctx), value), latencyMs: 0 }
+  }
+
+  async sales(task: SalesTask): Promise<LLMResult<unknown>> {
+    const said = (t: { role: string; text: string }[], role: string) => t.filter((l) => l.role === role).map((l) => l.text.toLowerCase())
+    const declined = (texts: string[]) => texts.some((s) => /not interested|stop calling|don't call|do not call|remove me/.test(s))
+    const keen = (texts: string[]) => texts.some((s) => /interested|send|trial|demo|yes/.test(s) && !/not interested/.test(s))
+    let value: unknown
+    switch (task.kind) {
+      case 'call_turn': {
+        const them = said(task.transcript, 'prospect')
+        if (!task.transcript.length) value = { say: `Hello, this is Viva, an AI assistant calling from VivaXAI about AI interviews for ${task.prospect.company}. Is this a good time for two minutes?`, end: false }
+        else if (declined(them)) value = { say: 'I understand, sorry to disturb you. We will not call again. Have a good day.', end: true }
+        else if (keen(them) || task.turnsLeft <= 1) value = { say: 'Thank you! I will email you a proposal and a free trial today. Have a great day.', end: true }
+        else value = { say: 'VivaXAI runs the first-round interview for you from your job description and scores every answer with evidence. How do you screen candidates today?', end: false }
+        break
+      }
+      case 'call_feedback': {
+        const them = said(task.transcript, 'prospect')
+        const interest = !them.length ? 'not_reached' : declined(them) ? 'cold' : keen(them) ? 'hot' : 'warm'
+        value = {
+          summary: them.length ? `Spoke with ${task.prospect.company}; they were ${interest}.` : 'No conversation took place.',
+          interest,
+          theySaid: them.slice(0, 5),
+          objections: them.filter((s) => /price|cost|expensive|privacy|busy/.test(s)).slice(0, 3),
+          improvements: ['Ask how they screen candidates today before pitching.'],
+          nextStep: interest === 'cold' ? 'Do not contact again.' : interest === 'not_reached' ? 'Call again later.' : 'Email the proposal.',
+        }
+        break
+      }
+      case 'proposal':
+        value = {
+          subject: `${['AI interviews', 'Faster first-round hiring', 'Screen candidates in minutes'][task.avoid.length % 3]} for ${task.prospect.company}`,
+          body: `Hello${task.prospect.contactName ? ` ${task.prospect.contactName}` : ''},\n\nThank you for your time. VivaXAI runs the first interview round for you: it writes questions from your job description, interviews candidates by voice in the browser and scores every answer with quoted evidence, so your team only meets the best people.\n\nIt also screens PDF resumes against a job and ranks them as best, moderate or not a fit, with reasons.\n\nPlans: Basic ₹50 for 1 interview, Growth ₹1000 for 30, Scale ₹3500 for 100. Credits never expire.\n\nStart a free trial at https://vivaxai.vercel.app or reply to book a 15-minute demo.\n\nThe VivaXAI team`,
+        }
+        break
+      case 'practice_turn': {
+        const mine = said(task.transcript, 'me')
+        value = !task.transcript.length
+          ? { reply: 'I run hiring at a 200-person logistics firm. You have five minutes: why should I change how we screen people?', end: false }
+          : mine.length >= 4
+            ? { reply: 'Alright, send me a trial for one role and we will see.', end: true }
+            : { reply: mine.at(-1)?.includes('?') ? 'Good question: we hire about 40 people a quarter. But what does it cost and is candidate data safe?' : 'That sounds generic. How is this different from a phone screen by my recruiter?', end: false }
+        break
+      }
+      case 'practice_score': {
+        const mine = said(task.transcript, 'me')
+        const questions = mine.filter((s) => s.includes('?')).length
+        const score = Math.min(95, 35 + questions * 15 + Math.min(mine.length, 4) * 5)
+        value = {
+          score,
+          verdict: score >= 75 ? 'convinced' : score >= 55 ? 'interested' : 'unconvinced',
+          summary: `You sent ${mine.length} message(s) and asked ${questions} question(s).`,
+          strengths: questions ? ['You asked about their situation.'] : [],
+          improvements: questions ? ['Quote the plan price that fits their volume.'] : ['Ask discovery questions before pitching.'],
+          betterLines: ['Instead of listing features, say "How many people do you interview each month?"'],
+        }
+        break
+      }
+    }
+    return { value, modelId: this.modelId, usage: usageFor(salesPrompt(task), value), latencyMs: 0 }
   }
 
   async transcribe(): Promise<LLMResult<{ text: string; confidence: number | null }>> {

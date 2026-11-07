@@ -2,6 +2,12 @@ import { env } from '@/config/env'
 import type {
   Billing,
   CreditGrant,
+  PitchSession,
+  ProspectInput,
+  SalesCall,
+  SalesProspect,
+  SalesStage,
+  SalesStatus,
   PlanId,
   Purchase,
   PurchaseForReview,
@@ -192,6 +198,27 @@ export class ApiClient {
   /** Free interview credits for a company. Same key on a retry → credited once. */
   grantCredits = (tenantId: string, idempotencyKey: string, body: { credits: number; note: string }) =>
     this.request<{ grant: CreditGrant; credits: number; replayed: boolean }>('POST', `/platform/companies/${encodeURIComponent(tenantId)}/credits`, { body, headers: { 'Idempotency-Key': idempotencyKey } })
+
+  // ---- B2B sales room (product admin)
+  salesStatus = () => this.request<SalesStatus>('GET', '/sales/status')
+  prospects = () => this.request<{ prospects: SalesProspect[] }>('GET', '/sales/prospects')
+  prospect = (id: string) => this.request<{ prospect: SalesProspect; calls: SalesCall[] }>('GET', `/sales/prospects/${encodeURIComponent(id)}`)
+  createProspect = (body: ProspectInput) => this.request<SalesProspect>('POST', '/sales/prospects', { body })
+  updateProspect = (id: string, body: Partial<ProspectInput> & { stage?: SalesStage; doNotCall?: boolean }) => this.request<{ prospect: SalesProspect; calls: SalesCall[] }>('PATCH', `/sales/prospects/${encodeURIComponent(id)}`, { body })
+  deleteProspect = (id: string) => this.request<{ deleted: boolean }>('DELETE', `/sales/prospects/${encodeURIComponent(id)}`)
+  callProspect = (id: string) => this.request<SalesCall>('POST', `/sales/prospects/${encodeURIComponent(id)}/call`)
+  rehearse = (id: string) => this.request<SalesCall>('POST', `/sales/prospects/${encodeURIComponent(id)}/rehearse`)
+  salesCall = (callId: string) => this.request<SalesCall>('GET', `/sales/calls/${encodeURIComponent(callId)}`)
+  rehearsalReply = (callId: string, text: string) => this.request<SalesCall>('POST', `/sales/calls/${encodeURIComponent(callId)}/reply`, { body: { text } })
+  endSalesCall = (callId: string) => this.request<SalesCall>('POST', `/sales/calls/${encodeURIComponent(callId)}/end`)
+  redoCallFeedback = (callId: string) => this.request<SalesCall>('POST', `/sales/calls/${encodeURIComponent(callId)}/feedback`)
+  draftProposal = (id: string, previous: string[]) => this.request<{ subject: string; body: string }>('POST', `/sales/prospects/${encodeURIComponent(id)}/proposal/draft`, { body: { previous } })
+  sendProposal = (id: string, body: { to: string; subject: string; body: string }) => this.request<{ prospect: SalesProspect; calls: SalesCall[] }>('POST', `/sales/prospects/${encodeURIComponent(id)}/proposal/send`, { body })
+  practiceSessions = () => this.request<{ sessions: PitchSession[] }>('GET', '/sales/practice')
+  startPractice = (body: { title: string; scenario: string }) => this.request<PitchSession>('POST', '/sales/practice', { body })
+  practiceReply = (id: string, text: string) => this.request<PitchSession>('POST', `/sales/practice/${encodeURIComponent(id)}/reply`, { body: { text } })
+  scorePractice = (id: string) => this.request<PitchSession>('POST', `/sales/practice/${encodeURIComponent(id)}/score`)
+  deletePractice = (id: string) => this.request<{ deleted: boolean }>('DELETE', `/sales/practice/${encodeURIComponent(id)}`)
   events = (q: { interviewId?: string; type?: string; status?: string; limit?: number } = {}) => {
     const p = new URLSearchParams()
     for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v))

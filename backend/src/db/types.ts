@@ -418,6 +418,67 @@ export interface PurchaseDoc {
   updatedAt: Date
 }
 
+/**
+ * B2B sales room (product admin only; tenantId is always the product admin tenant). A prospect is a
+ * business the product admin wants to sell VivaXAI to — business contact details, not candidates.
+ */
+export interface SalesProspectDoc {
+  prospectId: string
+  tenantId: string
+  company: string
+  contactName: string | null
+  /** E.164, e.g. +919876543210. */
+  phone: string
+  email: string | null
+  /** How to open the call, who they are, what they need. Read by the AI agent. */
+  brief: string
+  region: 'india' | 'global'
+  /** The product admin confirmed this business agreed to be contacted (required before an AI call). */
+  consent: boolean
+  /** Set when they ask not to be called again; calls are then refused. */
+  doNotCall: boolean
+  stage: 'new' | 'contacted' | 'interested' | 'proposal_sent' | 'won' | 'lost'
+  lastInterest: 'hot' | 'warm' | 'cold' | 'not_reached' | null
+  lastCallAt: Date | null
+  emails: { subject: string; to: string; sentAt: Date }[]
+  createdBy: string
+  createdAt: Date
+  updatedAt: Date
+}
+
+export interface SalesCallDoc {
+  callId: string
+  tenantId: string
+  prospectId: string
+  /** twilio = a real phone call; rehearsal = the product admin plays the company in the browser. */
+  mode: 'twilio' | 'rehearsal'
+  providerCallId: string | null
+  status: 'queued' | 'ringing' | 'in_progress' | 'completed' | 'busy' | 'no_answer' | 'failed' | 'canceled'
+  turns: { role: 'agent' | 'prospect'; text: string; at: Date }[]
+  /** Consecutive turns where the other side said nothing. */
+  silences: number
+  feedback: { summary: string; interest: 'hot' | 'warm' | 'cold' | 'not_reached'; theySaid: string[]; objections: string[]; improvements: string[]; nextStep: string } | null
+  durationS: number | null
+  error: string | null
+  startedBy: string
+  createdAt: Date
+  endedAt: Date | null
+}
+
+/** "Global business discussions": the product admin practises a pitch against an AI buyer. */
+export interface PitchSessionDoc {
+  sessionId: string
+  tenantId: string
+  title: string
+  scenario: string
+  turns: { role: 'me' | 'buyer'; text: string; at: Date }[]
+  ended: boolean
+  score: { score: number; verdict: 'convinced' | 'interested' | 'unconvinced'; summary: string; strengths: string[]; improvements: string[]; betterLines: string[] } | null
+  createdBy: string
+  createdAt: Date
+  updatedAt: Date
+}
+
 /** Free interview credits the product admin gave a company (e.g. to try the product). Adds to TenantDoc.credits. */
 export interface CreditGrantDoc {
   /** grant:<tenantId>:<Idempotency-Key> — a retried grant is stored (and credited) once. */
@@ -501,7 +562,7 @@ export interface LlmCallDoc {
   callId: string
   tenantId: string
   interviewId: string | null
-  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription' | 'jd_draft' | 'resume_screening'
+  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription' | 'jd_draft' | 'resume_screening' | 'sales'
   provider: 'stub' | 'groq'
   model: string
   inputTokens: number

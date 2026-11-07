@@ -34,7 +34,7 @@ export function AppShell() {
   if (loading) return <div className="mx-auto max-w-xl p-10"><LoadingBlock /></div>
   if (!me) return <LoginPage />
   // Send each user to their side of the app: the product admin only has cross-company views; company users never see them.
-  const onPlatform = pathname === '/platform' || pathname.startsWith('/platform/')
+  const onPlatform = pathname === '/platform' || pathname.startsWith('/platform/') || pathname === '/sales'
   if (me.role === 'platform_admin' && !onPlatform) return <Navigate to="/platform" replace />
   if (me.role !== 'platform_admin' && onPlatform) return <Navigate to="/" replace />
   return (

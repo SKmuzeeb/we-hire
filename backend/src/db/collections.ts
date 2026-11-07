@@ -6,6 +6,9 @@ import type {
   BillingLedgerDoc,
   CandidateDoc,
   CreditGrantDoc,
+  PitchSessionDoc,
+  SalesCallDoc,
+  SalesProspectDoc,
   DecisionAttemptDoc,
   EmailDoc,
   EvaluationDoc,
@@ -48,6 +51,9 @@ export interface Collections {
   payments: Collection<PaymentDoc>
   purchases: Collection<PurchaseDoc>
   creditGrants: Collection<CreditGrantDoc>
+  salesProspects: Collection<SalesProspectDoc>
+  salesCalls: Collection<SalesCallDoc>
+  pitchSessions: Collection<PitchSessionDoc>
   resumes: Collection<ResumeDoc>
   resumeMatches: Collection<ResumeMatchDoc>
   llmCalls: Collection<LlmCallDoc>
@@ -77,6 +83,9 @@ export function getCollections(db: Db): Collections {
     payments: db.collection('payments'),
     purchases: db.collection('purchases'),
     creditGrants: db.collection('credit_grants'),
+    salesProspects: db.collection('sales_prospects'),
+    salesCalls: db.collection('sales_calls'),
+    pitchSessions: db.collection('pitch_sessions'),
     resumes: db.collection('resumes'),
     resumeMatches: db.collection('resume_matches'),
     llmCalls: db.collection('llm_calls'),

@@ -44,6 +44,9 @@ export const testConfig = {
   CASHFREE_APP_ID: '',
   CASHFREE_SECRET_KEY: '',
   CASHFREE_ENV: 'sandbox',
+  TWILIO_ACCOUNT_SID: '',
+  TWILIO_AUTH_TOKEN: '',
+  TWILIO_FROM_NUMBER: '',
   // Off for the general suites; tests/api/billing.test.ts turns it on.
   CREDITS_REQUIRED: false,
   BILLING_UNIT_AMOUNT: 5,

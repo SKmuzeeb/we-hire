@@ -1,5 +1,6 @@
 import { evaluationPrompt, jdDraftPrompt, planPrompt, screenPrompt, turnPrompt, type ChatMessage } from './prompts.ts'
-import { LLMError, type EvaluationContext, type JdDraftContext, type LLMProvider, type LLMResult, type PlanContext, type ScreenContext, type TurnContext, type Usage } from './types.ts'
+import { salesPrompt } from './salesPrompts.ts'
+import { LLMError, type EvaluationContext, type JdDraftContext, type LLMProvider, type LLMResult, type PlanContext, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
 
 export interface GroqConfig {
   apiKey: string
@@ -146,6 +147,21 @@ export class GroqProvider implements LLMProvider {
   screenResume(ctx: ScreenContext) {
     // Deterministic like answer scoring: the same resume and job get the same verdict.
     return this.chat(this.cfg.evalModel, screenPrompt(ctx), 0, 3000)
+  }
+
+  sales(task: SalesTask) {
+    // Live phone turns and the practice buyer use the fast chat model; feedback and scoring use the eval model.
+    const seed = Math.floor(Math.random() * 1_000_000)
+    switch (task.kind) {
+      case 'call_turn':
+        return this.chat(this.cfg.chatModel, salesPrompt(task), 0.5, 1200, seed)
+      case 'practice_turn':
+        return this.chat(this.cfg.chatModel, salesPrompt(task), 0.8, 1500, seed)
+      case 'proposal':
+        return this.chat(this.cfg.chatModel, salesPrompt(task), 0.8, 3000, seed)
+      default:
+        return this.chat(this.cfg.evalModel, salesPrompt(task), 0, 2500)
+    }
   }
 
   async transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te'): Promise<LLMResult<{ text: string; confidence: number | null }>> {

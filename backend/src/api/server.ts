@@ -14,6 +14,7 @@ import { registerRoutes } from './routes.ts'
 import { assertNoOperators, emailOnlyBody, loginBody, parse, registerBody, resetPasswordBody, verifyEmailBody } from './validation.ts'
 import { registerWebsite, splitUrl } from './website.ts'
 import { handleCashfreeWebhook, handleRazorpayWebhook } from '../services/billing.ts'
+import { twilioStatus, twilioTurn, twilioVoice } from '../services/sales.ts'
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -184,6 +185,16 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
       const ts = req.headers['x-webhook-timestamp']
       return handleCashfreeWebhook(ctx, typeof req.body === 'string' ? req.body : '', typeof sig === 'string' ? sig : undefined, typeof ts === 'string' ? ts : undefined)
     })
+  })
+
+  // ---------- Twilio voice webhooks for AI sales calls (no token: each URL carries a per-call key)
+  await app.register(async (scope) => {
+    scope.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => done(null, Object.fromEntries(new URLSearchParams(String(body)))))
+    const args = (req: { query: unknown; body: unknown }) => [req.query as { callId?: string; k?: string }, (req.body ?? {}) as Record<string, string>] as const
+    const twiml = (reply: { type: (t: string) => { send: (x: string) => unknown } }, x: string) => reply.type('text/xml').send(x)
+    scope.post('/sales/twilio/voice', async (req, reply) => twiml(reply, await twilioVoice(ctx, ...args(req))))
+    scope.post('/sales/twilio/turn', async (req, reply) => twiml(reply, await twilioTurn(ctx, ...args(req))))
+    scope.post('/sales/twilio/status', async (req) => twilioStatus(ctx, ...args(req)))
   })
 
   // ---------- Authenticated API
