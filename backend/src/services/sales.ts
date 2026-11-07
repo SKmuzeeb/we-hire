@@ -199,7 +199,9 @@ async function nextAgentLine(ctx: AppContext, call: SalesCallDoc, prospect: Sale
   const silences = text ? 0 : call.silences + 1
   if (text && DO_NOT_CALL.test(text)) await ctx.cols.salesProspects.updateOne({ prospectId: prospect.prospectId }, { $set: { doNotCall: true, updatedAt: now } })
   const agentTurns = call.turns.filter((t) => t.role === 'agent').length
-  const turnsLeft = MAX_AGENT_TURNS - agentTurns
+  // The call is also capped in time here (Twilio's own TimeLimit is not allowed on trial accounts).
+  const nearTimeLimit = now.getTime() - call.createdAt.getTime() >= (CALL_TIME_LIMIT_S - 60) * 1000
+  const turnsLeft = nearTimeLimit ? 1 : MAX_AGENT_TURNS - agentTurns
   let line: { say: string; end: boolean }
   if (silences >= 2) line = { say: 'I cannot hear you, so I will send the details by email instead. Thank you, goodbye.', end: true }
   else if (!text) line = { say: 'Sorry, I did not catch that. Could you say it again?', end: false }

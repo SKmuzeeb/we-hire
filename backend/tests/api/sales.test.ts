@@ -8,6 +8,8 @@ const TOKEN = 'twilio-test-token'.padEnd(32, 't')
 
 /** A fake Twilio REST API: records the calls we place and hang up. */
 const placed: Record<string, string[]>[] = []
+/** Like a Twilio trial account: refuses Method, StatusCallbackMethod, Timeout and TimeLimit. */
+let trialAccount = false
 const realFetch = globalThis.fetch
 const fakeFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
   const url = String(input)
@@ -15,6 +17,8 @@ const fakeFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit
   const form: Record<string, string[]> = {}
   for (const [k, v] of new URLSearchParams(String(init?.body))) (form[k] ??= []).push(v)
   if (url.endsWith('/Calls.json')) {
+    if (trialAccount && (form.TimeLimit || form.Timeout || form.Method || form.StatusCallbackMethod))
+      return new Response(JSON.stringify({ code: 0, message: 'Invalid or disallowed parameters provided - trial accounts have limited parameter access, upgrade your account to unlock full functionality' }), { status: 400 })
     placed.push(form)
     return new Response(JSON.stringify({ sid: `CA${placed.length}`.padEnd(34, '0'), status: 'queued' }), { status: 201 })
   }
@@ -108,6 +112,21 @@ describe('B2B sales room', () => {
     // They asked not to be called: the next call is refused.
     expect((await req('GET', `/sales/prospects/${id}`)).json().prospect.doNotCall).toBe(true)
     expect((await req('POST', `/sales/prospects/${id}/call`)).statusCode).toBe(409)
+  })
+
+  it('on a Twilio trial account, retries the call with only the settings trials accept', async () => {
+    trialAccount = true
+    try {
+      const id = (await req('POST', '/sales/prospects', { ...company, company: 'Trial Ltd', phone: '+919000000001' })).json().prospectId as string
+      const r = await req('POST', `/sales/prospects/${id}/call`)
+      expect(r.statusCode, r.body).toBe(201)
+      const sent = placed.at(-1)!
+      expect(sent.To).toEqual(['+919000000001'])
+      expect(sent.TimeLimit).toBeUndefined()
+      expect(sent.StatusCallbackEvent).toEqual(['initiated', 'ringing', 'answered', 'completed'])
+    } finally {
+      trialAccount = false
+    }
   })
 
   it('requires consent before an AI call', async () => {

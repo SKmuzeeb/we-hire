@@ -26,29 +26,45 @@ async function call<T>(keys: TwilioKeys, path: string, form: [string, string][])
   if (res.status === 401) throw new AppError(502, 'phone_misconfigured', 'Twilio rejected the account SID or auth token.')
   if (!res.ok) {
     const b = (await res.json().catch(() => ({}))) as { message?: string; code?: number }
-    // 21219/21608: trial accounts can only call verified numbers.
-    const hint = b.code === 21219 || b.code === 21608 ? ' On a Twilio trial, verify this number first (Twilio console → Phone Numbers → Verified Caller IDs).' : ''
-    throw new AppError(502, 'phone_error', `Twilio refused the call${b.message ? `: ${b.message.slice(0, 200)}` : ''}.${hint}`)
+    if (TRIAL_PARAMS.test(b.message ?? '')) throw new TrialParamsError()
+    // 21219/21608/573002: trial accounts can only call verified numbers.
+    const hint = b.code === 21219 || b.code === 21608 || b.code === 573002 ? ' On a Twilio trial, verify this number first (Twilio console → Phone Numbers → Verified Caller IDs).' : ''
+    throw new AppError(502, 'phone_error', `Twilio refused the call${b.message ? `: ${b.message.slice(0, 200).replace(/\.$/, '')}` : ''}.${hint}`)
   }
   return (await res.json()) as T
 }
 
-/** Start an outbound call. Twilio fetches `url` for the first instructions and posts status changes to `statusCallback`. */
-export const placeCall = (keys: TwilioKeys, input: { to: string; url: string; statusCallback: string; timeLimitS: number }) =>
-  call<{ sid: string; status: string }>(keys, '/Calls.json', [
+const TRIAL_PARAMS = /trial accounts have limited parameter access/i
+class TrialParamsError extends AppError {
+  constructor() {
+    super(502, 'phone_error', 'Twilio trial accounts do not accept some call settings.')
+  }
+}
+
+/**
+ * Start an outbound call. Twilio fetches `url` for the first instructions and posts status changes to
+ * `statusCallback`. Trial accounts refuse Method, StatusCallbackMethod, Timeout and TimeLimit, so the
+ * call is retried with only the settings they accept (the defaults are POST, and the 10-minute cap
+ * is then enforced by the conversation itself, see sales.ts).
+ */
+export async function placeCall(keys: TwilioKeys, input: { to: string; url: string; statusCallback: string; timeLimitS: number }) {
+  const basic: [string, string][] = [
     ['To', input.to],
     ['From', keys.from],
     ['Url', input.url],
-    ['Method', 'POST'],
     ['StatusCallback', input.statusCallback],
-    ['StatusCallbackMethod', 'POST'],
     ['StatusCallbackEvent', 'initiated'],
     ['StatusCallbackEvent', 'ringing'],
     ['StatusCallbackEvent', 'answered'],
     ['StatusCallbackEvent', 'completed'],
-    ['Timeout', '30'],
-    ['TimeLimit', String(input.timeLimitS)],
-  ])
+  ]
+  try {
+    return await call<{ sid: string; status: string }>(keys, '/Calls.json', [...basic, ['Method', 'POST'], ['StatusCallbackMethod', 'POST'], ['Timeout', '30'], ['TimeLimit', String(input.timeLimitS)]])
+  } catch (err) {
+    if (!(err instanceof TrialParamsError)) throw err
+    return call<{ sid: string; status: string }>(keys, '/Calls.json', basic)
+  }
+}
 
 /** Hang up a call in progress. */
 export const hangUp = (keys: TwilioKeys, sid: string) => call<{ sid: string; status: string }>(keys, `/Calls/${encodeURIComponent(sid)}.json`, [['Status', 'completed']])
