@@ -70,6 +70,9 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
   app.addContentTypeParser(/^audio\/.*/, { parseAs: 'buffer' }, (_req, body, done) => done(null, body))
   // Resume uploads: one PDF per request.
   app.addContentTypeParser('application/pdf', { parseAs: 'buffer' }, (_req, body, done) => done(null, body))
+  // Any other type: allowed only when the body is empty. Some proxies (Zoho Catalyst AppSail) add a
+  // Content-Type to body-less POST/DELETE requests, which must not turn into "415 Unsupported content type".
+  app.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => (body.length === 0 ? done(null, undefined) : done(Object.assign(new Error('Unsupported content type'), { statusCode: 415 }), undefined)))
 
   app.decorateRequest('correlationId', '')
   app.addHook('onRequest', async (req, reply) => {

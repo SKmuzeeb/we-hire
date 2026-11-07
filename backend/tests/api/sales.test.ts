@@ -141,3 +141,15 @@ describe('B2B sales room', () => {
     expect((await req('GET', '/sales/practice')).json().sessions).toHaveLength(1)
   })
 })
+
+describe('body-less requests behind proxies', () => {
+  it('accepts an empty body whatever Content-Type a proxy adds, but still refuses unknown non-empty bodies', async () => {
+    const id = (await req('POST', '/sales/prospects', { ...company, company: 'Proxy Test Ltd' })).json().prospectId as string
+    const empty = await t.app.inject({ method: 'POST', url: `/sales/prospects/${id}/rehearse`, headers: { ...admin(), 'content-type': 'application/octet-stream' } })
+    expect(empty.statusCode, empty.body).toBe(201)
+    const del = await t.app.inject({ method: 'DELETE', url: `/sales/prospects/${id}`, headers: { ...admin(), 'content-type': 'text/plain' } })
+    expect(del.statusCode, del.body).toBe(200)
+    const junk = await t.app.inject({ method: 'POST', url: '/sales/prospects', headers: { ...admin(), 'content-type': 'application/xml' }, payload: '<company>x</company>' })
+    expect(junk.statusCode).toBe(415)
+  })
+})
