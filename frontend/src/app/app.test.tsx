@@ -93,8 +93,8 @@ describe('recruiter workspace (live API, no demo data)', () => {
     expect(be.calls.some((c) => c.path === '/interviews')).toBe(true)
   })
 
-  it('product admin lands on the cross-company view: interviews per company, cost, billed, paid and outstanding', async () => {
-    const company = (tenantId: string, name: string, n: Record<string, number>, money: { billed: number; paid: number }) => ({
+  it('product admin sees every company: who paid, how much, credits, health, and gives free credits', async () => {
+    const company = (tenantId: string, name: string, n: Record<string, number>, extra: Record<string, unknown>) => ({
       tenantId,
       name,
       status: 'active',
@@ -102,29 +102,68 @@ describe('recruiter workspace (live API, no demo data)', () => {
       modelCostUsd: 0.0123,
       modelCalls: 40,
       costEstimated: false,
-      charges: money.billed / 5,
-      ...money,
-      outstanding: money.billed - money.paid,
+      charges: 0,
+      billed: 0,
+      paid: 0,
+      outstanding: 0,
       lastPaymentAt: null,
       lastActivityAt: new Date().toISOString(),
+      credits: 0,
+      revenue: 0,
+      purchasesPaid: 0,
+      plansBought: {},
+      lastPurchaseAt: null,
+      pendingPayments: 0,
+      freeCredits: 0,
+      resumesScreened: 0,
+      teamSize: 1,
+      owner: { name: 'Owner', email: `owner@${tenantId}.example.test`, role: 'admin', verified: true },
+      lastLoginAt: new Date().toISOString(),
+      registeredAt: new Date().toISOString(),
+      lastSeenAt: new Date().toISOString(),
+      health: { level: 'good', label: 'Healthy', reasons: [] },
+      ...extra,
     })
+    let globexCredits = 0
     const be = mockBackend({
       'GET /me': () => ({ ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'VivaXAI (product admin)', displayName: 'Product Admin' }),
       'GET /platform/overview': () => ({
         currency: 'USD',
         unitPrice: 5,
-        totals: { companies: 2, interviews: 9, finished: 5, interrupted: 2, modelCostUsd: 0.0246, billed: 25, paid: 10, outstanding: 15 },
-        companies: [company('tenant_acme', 'Acme Talent', { completed: 4, interrupted: 2, scheduled: 1 }, { billed: 20, paid: 10 }), company('tenant_globex', 'Globex Hiring', { completed: 1, scheduled: 1 }, { billed: 5, paid: 5 })],
+        totals: { companies: 2, interviews: 9, finished: 5, interrupted: 2, modelCostUsd: 0.0246, billed: 0, paid: 0, outstanding: 0, payingCompanies: 1, revenue: 1000, creditsLeft: 12, freeCredits: 0, pendingPayments: 0, needsAttention: 1 },
+        companies: [
+          company('tenant_acme', 'Acme Talent', { completed: 4, interrupted: 2, scheduled: 1 }, { credits: 12, revenue: 1000, purchasesPaid: 1, plansBought: { growth: 1 } }),
+          company('tenant_globex', 'Globex Hiring', { scheduled: 1 }, { credits: globexCredits, health: { level: 'warning', label: 'Check', reasons: ['No credits left: cannot schedule interviews'] } }),
+        ],
       }),
+      'GET /platform/purchases': () => ({ purchases: [] }),
+      'POST /platform/companies/:id/credits': ({ body, headers }) => {
+        expect(headers['idempotency-key']).toBeTruthy()
+        globexCredits += (body as { credits: number }).credits
+        return { status: 201, body: { grant: { grantId: 'g1', tenantId: 'tenant_globex', credits: globexCredits, note: 'Free trial', grantedBy: 'usr_platform_admin', createdAt: new Date().toISOString() }, credits: globexCredits, replayed: false } }
+      },
     })
     // Opening a company screen as the product admin redirects to the platform view.
     renderRoute('/interviews', testServices(be.fetchImpl))
     expect(await screen.findByRole('heading', { level: 1, name: 'Companies' })).toBeInTheDocument()
     const acme = (await screen.findByText('Acme Talent')).closest('tr')!
-    expect(within(acme).getByText('USD 20.00')).toBeInTheDocument()
-    expect(within(acme).getAllByText('USD 10.00')).toHaveLength(2) // paid 10 and outstanding 10
-    expect(within(screen.getByText('Globex Hiring').closest('tr')!).getByText('Paid up')).toBeInTheDocument()
+    expect(within(acme).getByText('₹1,000')).toBeInTheDocument()
+    expect(within(acme).getByText('Growth')).toBeInTheDocument()
+    expect(within(acme).getByText('owner@tenant_acme.example.test')).toBeInTheDocument()
+    const globex = screen.getByText('Globex Hiring').closest('tr')!
+    expect(within(globex).getByText('Not paid yet')).toBeInTheDocument()
+    expect(within(globex).getByText('No credits left: cannot schedule interviews')).toBeInTheDocument()
     expect(be.calls.some((c) => c.path === '/interviews' || c.path === '/inbox')).toBe(false)
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('tab', { name: /Not paid yet/ }))
+    expect(screen.queryByText('Acme Talent')).not.toBeInTheDocument()
+    await user.click(within(screen.getByText('Globex Hiring').closest('tr')!).getByRole('button', { name: /Give credits/ }))
+    await user.click(await screen.findByRole('button', { name: '5' }))
+    await user.click(screen.getByRole('button', { name: 'Give 5 credits' }))
+    expect(await screen.findByText('5 free credits given to Globex Hiring')).toBeInTheDocument()
+    expect(be.calls.find((c) => c.method === 'POST' && c.path.endsWith('/credits'))?.body).toEqual({ credits: 5, note: 'Free trial' })
+    expect(await within(screen.getByText('Globex Hiring').closest('tr')!).findByText('5')).toBeInTheDocument()
   })
 
   it('creates a job description from pasted text so it can be picked when scheduling', async () => {

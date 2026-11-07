@@ -1,6 +1,7 @@
 import { env } from '@/config/env'
 import type {
   Billing,
+  CreditGrant,
   PlanId,
   Purchase,
   PurchaseForReview,
@@ -188,6 +189,9 @@ export class ApiClient {
   /** The Idempotency-Key must be stable across retries of the SAME payment, so a double submit is stored once. */
   recordPayment = (tenantId: string, idempotencyKey: string, body: { amount: number; reference: string; receivedAt?: string }) =>
     this.request<{ payment: Payment; replayed: boolean }>('POST', `/platform/companies/${encodeURIComponent(tenantId)}/payments`, { body, headers: { 'Idempotency-Key': idempotencyKey } })
+  /** Free interview credits for a company. Same key on a retry → credited once. */
+  grantCredits = (tenantId: string, idempotencyKey: string, body: { credits: number; note: string }) =>
+    this.request<{ grant: CreditGrant; credits: number; replayed: boolean }>('POST', `/platform/companies/${encodeURIComponent(tenantId)}/credits`, { body, headers: { 'Idempotency-Key': idempotencyKey } })
   events = (q: { interviewId?: string; type?: string; status?: string; limit?: number } = {}) => {
     const p = new URLSearchParams()
     for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v))

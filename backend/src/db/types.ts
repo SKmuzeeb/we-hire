@@ -418,6 +418,17 @@ export interface PurchaseDoc {
   updatedAt: Date
 }
 
+/** Free interview credits the product admin gave a company (e.g. to try the product). Adds to TenantDoc.credits. */
+export interface CreditGrantDoc {
+  /** grant:<tenantId>:<Idempotency-Key> — a retried grant is stored (and credited) once. */
+  grantId: string
+  tenantId: string
+  credits: number
+  note: string
+  grantedBy: string
+  createdAt: Date
+}
+
 /** Outbound email (candidate invite). The link with its token is built at send time and never stored. */
 export interface EmailDoc {
   emailId: string

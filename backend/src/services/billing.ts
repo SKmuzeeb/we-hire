@@ -83,9 +83,11 @@ const view = (ctx: AppContext, p: PurchaseDoc) => ({
 /** Credits, plans and this company's purchases. Every company user can see the balance; only admins buy. */
 export async function getBilling(ctx: AppContext, p: Principal) {
   requireUser(p, ['admin', 'recruiter', 'reviewer'])
-  const [tenant, purchases] = await Promise.all([
+  const [tenant, purchases, grants] = await Promise.all([
     ctx.cols.tenants.findOne({ tenantId: p.tenantId }, { projection: { _id: 0, credits: 1 } }),
     ctx.cols.purchases.find({ tenantId: p.tenantId }, hide).sort({ createdAt: -1 }).limit(50).toArray(),
+    // Free credits from the product admin (the note is the admin's own text; who granted it is not shown).
+    ctx.cols.creditGrants.find({ tenantId: p.tenantId }, { projection: { _id: 0, credits: 1, note: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(50).toArray(),
   ])
   return {
     credits: tenant?.credits ?? 0,
@@ -94,6 +96,7 @@ export async function getBilling(ctx: AppContext, p: Principal) {
     paymentMode: paymentMode(ctx),
     plans: PLANS.map((x) => ({ ...x, currency: 'INR' as const, perInterview: Math.round((x.amount / x.interviews) * 100) / 100 })),
     purchases: purchases.map((x) => view(ctx, x)),
+    grants,
   }
 }
 

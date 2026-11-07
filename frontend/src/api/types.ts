@@ -17,13 +17,58 @@ export interface PlatformCompany {
   outstanding: number
   lastPaymentAt: string | null
   lastActivityAt: string | null
+  /** Plans & credits (₹). revenue = sum of approved plan purchases. */
+  credits: number
+  revenue: number
+  purchasesPaid: number
+  plansBought: Partial<Record<PlanId, number>>
+  lastPurchaseAt: string | null
+  pendingPayments: number
+  freeCredits: number
+  resumesScreened: number
+  teamSize: number
+  /** The company's first admin (staff contact, not a candidate). */
+  owner: { name: string; email: string; role: string; verified: boolean } | null
+  lastLoginAt: string | null
+  registeredAt: string
+  lastSeenAt: string | null
+  health: CompanyHealth
+}
+export interface CompanyHealth {
+  level: 'good' | 'warning' | 'critical' | 'idle'
+  label: string
+  reasons: string[]
 }
 
 export interface PlatformOverview {
   currency: string
   unitPrice: number
-  totals: { companies: number; interviews: number; finished: number; interrupted: number; modelCostUsd: number; billed: number; paid: number; outstanding: number }
+  totals: {
+    companies: number
+    interviews: number
+    finished: number
+    interrupted: number
+    modelCostUsd: number
+    billed: number
+    paid: number
+    outstanding: number
+    payingCompanies: number
+    revenue: number
+    creditsLeft: number
+    freeCredits: number
+    pendingPayments: number
+    needsAttention: number
+  }
   companies: PlatformCompany[]
+}
+
+export interface CreditGrant {
+  grantId: string
+  tenantId: string
+  credits: number
+  note: string
+  grantedBy: string
+  createdAt: string
 }
 
 export interface Payment {
@@ -59,6 +104,9 @@ export interface PlatformCompanyInterviews {
     deadlineAt: string
   }[]
   payments: Payment[]
+  /** Plan purchases past "awaiting payment" (submitted, approved, rejected). */
+  purchases: Pick<Purchase, 'purchaseId' | 'planId' | 'interviews' | 'amount' | 'currency' | 'reference' | 'status' | 'method' | 'utr' | 'createdAt' | 'reviewedAt'>[]
+  grants: CreditGrant[]
 }
 export type Channel = 'voice' | 'avatar'
 export type Language = 'en' | 'hi' | 'te'
@@ -120,6 +168,8 @@ export interface Billing {
   paymentMode: 'cashfree' | 'razorpay' | 'upi_manual' | 'none'
   plans: Plan[]
   purchases: Purchase[]
+  /** Free credits given by VivaXAI. */
+  grants: Pick<CreditGrant, 'credits' | 'note' | 'createdAt'>[]
 }
 /** What the browser needs to open Razorpay Checkout (no secrets). */
 export interface RazorpayCheckout {

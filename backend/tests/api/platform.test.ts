@@ -78,6 +78,41 @@ describe('product admin (platform_admin)', () => {
     expect(acme).toMatchObject({ billed: 5, paid: 5, outstanding: 0 })
   })
 
+  it('shows each company contact, team, credits, revenue and a health verdict', async () => {
+    const body = (await t.app.inject({ method: 'GET', url: '/platform/overview', headers: product() })).json()
+    const acme = body.companies.find((c: { tenantId: string }) => c.tenantId === SEED.tenants.acme)
+    expect(acme).toMatchObject({ teamSize: expect.any(Number), credits: expect.any(Number), revenue: 0, purchasesPaid: 0, freeCredits: 0, pendingPayments: 0 })
+    expect(acme.owner.email).toMatch(/@/)
+    expect(acme.health).toMatchObject({ level: expect.stringMatching(/^(good|warning|critical|idle)$/), label: expect.any(String), reasons: expect.any(Array) })
+    expect(body.totals).toMatchObject({ payingCompanies: 0, revenue: 0, freeCredits: 0 })
+  })
+
+  it('grants free interview credits once per Idempotency-Key; the company sees them', async () => {
+    const before = (await t.app.inject({ method: 'GET', url: '/billing', headers: t.auth(SEED.users.globexAdmin) })).json().credits as number
+    const send = (headers = product()) => t.app.inject({ method: 'POST', url: `/platform/companies/${SEED.tenants.globex}/credits`, headers: { ...headers, 'idempotency-key': 'grant-trial-0001' }, payload: { credits: 3, note: 'Free trial' } })
+    const first = await send()
+    expect(first.statusCode, first.body).toBe(201)
+    expect(first.json()).toMatchObject({ credits: before + 3, replayed: false, grant: { credits: 3, note: 'Free trial' } })
+    const again = await send()
+    expect(again.statusCode).toBe(200)
+    expect(again.json()).toMatchObject({ credits: before + 3, replayed: true })
+
+    const billing = (await t.app.inject({ method: 'GET', url: '/billing', headers: t.auth(SEED.users.globexAdmin) })).json()
+    expect(billing.credits).toBe(before + 3)
+    expect(billing.grants).toEqual([expect.objectContaining({ credits: 3, note: 'Free trial' })])
+    const globex = (await t.app.inject({ method: 'GET', url: '/platform/overview', headers: product() })).json().companies.find((c: { tenantId: string }) => c.tenantId === SEED.tenants.globex)
+    expect(globex.freeCredits).toBe(3)
+    const detail = (await t.app.inject({ method: 'GET', url: `/platform/companies/${SEED.tenants.globex}/interviews`, headers: product() })).json()
+    expect(detail.grants).toHaveLength(1)
+
+    // Only the product admin can grant; bad amounts and the operator's own tenant are refused.
+    expect((await send(t.auth(SEED.users.globexAdmin))).statusCode).toBe(403)
+    const bad = await t.app.inject({ method: 'POST', url: `/platform/companies/${SEED.tenants.globex}/credits`, headers: { ...product(), 'idempotency-key': 'grant-bad-0001' }, payload: { credits: 0, note: 'x' } })
+    expect(bad.statusCode).toBe(400)
+    const own = await t.app.inject({ method: 'POST', url: `/platform/companies/${SEED.tenants.platform}/credits`, headers: { ...product(), 'idempotency-key': 'grant-own-0001' }, payload: { credits: 1, note: 'Not allowed' } })
+    expect(own.statusCode).toBe(404)
+  })
+
   it('company users cannot use platform views; the product admin cannot open company data', async () => {
     for (const user of [SEED.users.acmeAdmin, SEED.users.globexAdmin, SEED.users.acmeReviewer]) {
       expect((await t.app.inject({ method: 'GET', url: '/platform/overview', headers: t.auth(user) })).statusCode).toBe(403)

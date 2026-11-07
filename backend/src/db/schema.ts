@@ -292,6 +292,14 @@ export const collections: CollectionDef[] = [
     ],
   },
   {
+    name: 'credit_grants',
+    validator: schema(['grantId', 'tenantId', 'credits', 'note', 'grantedBy', 'createdAt'], { grantId: str, tenantId: id, credits: { bsonType: ['int', 'long'], minimum: 1 }, note: str, grantedBy: str, createdAt: date }),
+    indexes: [
+      { name: 'uniq_grantId', key: { grantId: 1 }, options: unique },
+      { name: 'tenant_createdAt', key: { tenantId: 1, createdAt: -1 } },
+    ],
+  },
+  {
     name: 'resumes',
     validator: schema(['resumeId', 'tenantId', 'fileName', 'fileHash', 'text', 'ats', 'createdBy', 'createdAt'], { resumeId: id, tenantId: id, fileName: str, fileHash: str, text: str, createdAt: date }),
     indexes: [

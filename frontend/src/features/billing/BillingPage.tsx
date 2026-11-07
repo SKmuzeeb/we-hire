@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { toast } from 'sonner'
-import { CheckCircle2, Clock3, PlayCircle, QrCode, ShieldCheck, Sparkles, XCircle } from 'lucide-react'
+import { CheckCircle2, Clock3, Gift, PlayCircle, QrCode, ShieldCheck, Sparkles, XCircle } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -185,6 +185,18 @@ export function BillingPage() {
                   <CardContent>
                     <p className="text-5xl font-semibold tracking-tight text-ink tabular-nums">{b.credits}</p>
                     <p className="mt-1 text-sm text-ink-muted">{b.credits === 1 ? 'interview left' : 'interviews left'}</p>
+                    {(b.grants?.length ?? 0) > 0 && (
+                      <ul className="mt-4 space-y-1.5" aria-label="Free credits from VivaXAI">
+                        {b.grants.map((g) => (
+                          <li key={g.createdAt} className="flex items-center gap-2 rounded-lg bg-primary-soft px-3 py-2 text-sm text-primary-ink">
+                            <Gift aria-hidden className="size-4 shrink-0" />
+                            <span>
+                              <b>{g.credits} free {g.credits === 1 ? 'credit' : 'credits'}</b> from VivaXAI · {g.note}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {b.purchases.some((p) => p.status === 'submitted') && (
                       <p className="mt-4 flex items-center gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
                         <Clock3 aria-hidden className="size-4" /> A payment is being verified. Credits appear once it is confirmed.

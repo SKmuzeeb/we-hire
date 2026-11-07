@@ -1,23 +1,22 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { toast } from 'sonner'
-import { CalendarClock, Wallet } from 'lucide-react'
+import { CalendarClock, Gift, Mail, Receipt } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { Badge, type BadgeTone } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input, Label, Select } from '@/components/ui/input'
-import { PAGE_SIZE, Paginated, Pagination } from '@/components/ui/pagination'
+import { Select } from '@/components/ui/input'
+import { PAGE_SIZE, Pagination } from '@/components/ui/pagination'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { QueryState } from '@/components/feedback/QueryState'
 import { InterviewStatusBadge } from '@/components/feedback/StatusBadge'
 import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
-import { ApiError } from '@/api/client'
-import type { InterviewStatus } from '@/api/types'
-import { formatDateTime, formatUsd } from '@/utils/format'
-import { money } from './PlatformOverviewPage'
+import type { InterviewStatus, PlatformCompany, PlatformCompanyInterviews } from '@/api/types'
+import { formatDateTime, formatRelative, formatUsd } from '@/utils/format'
+import { GrantCreditsDialog } from './GrantCreditsDialog'
+import { HealthBadge, inr, plansText } from './PlatformOverviewPage'
 
 const STATUS_FILTERS: { value: InterviewStatus | ''; label: string }[] = [
   { value: '', label: 'All' },
@@ -31,40 +30,36 @@ const STATUS_FILTERS: { value: InterviewStatus | ''; label: string }[] = [
   { value: 'platform_failed', label: 'Platform failed' },
 ]
 
-/** One company, as the product admin sees it: its interview schedule and its payments. No candidate identity or answers. */
+/** One company, as the product admin sees it: health, plans and payments, free credits, and its interview schedule. No candidate identity or answers. */
 export function PlatformCompanyPage() {
   const { tenantId = '' } = useParams()
   const { api } = useServices()
   const [status, setStatus] = useState<InterviewStatus | ''>('')
   const [page, setPage] = useState(1)
+  const [granting, setGranting] = useState(false)
   const view = useAsync(() => api.platformCompany(tenantId, { status: status || undefined, page, pageSize: PAGE_SIZE }), [tenantId, status, page])
   const overview = useAsync(() => api.platformOverview(), [tenantId])
   const summary = overview.data?.companies.find((c) => c.tenantId === tenantId)
+  const reload = () => {
+    void view.reload(true)
+    void overview.reload(true)
+  }
 
   return (
     <QueryState state={view} rows={8}>
       {(v) => (
         <>
-          <PageHeader title={v.company.name} description={v.company.tenantId} breadcrumbs={[{ label: 'Companies', to: '/platform' }, { label: v.company.name }]} />
-          {summary && overview.data && (
-            <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
-              {(
-                [
-                  ['Interviews', String(summary.interviews.total), `${summary.interviews.open} open`],
-                  ['Completed', String(summary.interviews.finished), `${summary.interviews.interrupted} interrupted · ${summary.interviews.withdrawn + summary.interviews.expired} withdrawn/expired`],
-                  ['Model cost', formatUsd(summary.modelCostUsd, 4), `${summary.modelCalls} model calls`],
-                  ['Billed', money(overview.data.currency, summary.billed), `${summary.charges} charges`],
-                  ['Paid / outstanding', money(overview.data.currency, summary.paid), `${money(overview.data.currency, summary.outstanding)} outstanding`],
-                ] as [string, string, string][]
-              ).map(([k, val, sub]) => (
-                <Card key={k} className="p-4">
-                  <p className="text-xs font-medium text-ink-secondary">{k}</p>
-                  <p className="mt-2 text-xl font-semibold text-ink tabular-nums">{val}</p>
-                  <p className="mt-0.5 text-xs text-ink-muted">{sub}</p>
-                </Card>
-              ))}
-            </div>
-          )}
+          <PageHeader
+            title={v.company.name}
+            description={summary?.owner ? `${summary.owner.name} · ${summary.owner.email}` : v.company.tenantId}
+            breadcrumbs={[{ label: 'Companies', to: '/platform' }, { label: v.company.name }]}
+            actions={
+              <Button onClick={() => setGranting(true)} disabled={!summary}>
+                <Gift aria-hidden /> Give free credits
+              </Button>
+            }
+          />
+          {summary && <Summary c={summary} />}
           <div className="grid gap-6 xl:grid-cols-3">
             <Card className="xl:col-span-2">
               <CardHeader>
@@ -101,7 +96,6 @@ export function PlatformCompanyPage() {
                           <TableHead className="text-right">Answered</TableHead>
                           <TableHead className="hidden text-right md:table-cell">Drops</TableHead>
                           <TableHead className="text-right">Model cost</TableHead>
-                          <TableHead className="text-right">Charge</TableHead>
                           <TableHead className="hidden lg:table-cell">Scheduled</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -120,7 +114,6 @@ export function PlatformCompanyPage() {
                             </TableCell>
                             <TableCell className="hidden text-right tabular-nums md:table-cell">{i.interruptionCount}</TableCell>
                             <TableCell className="text-right tabular-nums">{formatUsd(i.modelCostUsd, 5)}</TableCell>
-                            <TableCell className="text-right tabular-nums">{i.charged ? money(i.charged.currency, i.charged.amount) : <span className="text-ink-muted">{i.billable === false ? 'not billable' : '—'}</span>}</TableCell>
                             <TableCell className="hidden text-xs text-ink-muted lg:table-cell">{formatDateTime(i.createdAt)}</TableCell>
                           </TableRow>
                         ))}
@@ -131,104 +124,112 @@ export function PlatformCompanyPage() {
                 <Pagination page={page} pageSize={v.pageSize} total={v.total} noun="interviews" onPageChange={setPage} />
               </CardContent>
             </Card>
-            <PaymentsCard
-              tenantId={tenantId}
-              currency={overview.data?.currency ?? 'USD'}
-              outstanding={summary?.outstanding ?? 0}
-              payments={v.payments}
-              onRecorded={() => {
-                void view.reload()
-                void overview.reload()
-              }}
-            />
+            <PlansCard purchases={v.purchases} grants={v.grants} onGive={() => setGranting(true)} />
           </div>
+          <GrantCreditsDialog company={summary ? { tenantId, name: summary.name, credits: summary.credits } : null} open={granting} onOpenChange={setGranting} onGranted={reload} />
         </>
       )}
     </QueryState>
   )
 }
 
-function PaymentsCard({ tenantId, currency, outstanding, payments, onRecorded }: { tenantId: string; currency: string; outstanding: number; payments: import('@/api/types').Payment[]; onRecorded: () => void }) {
-  const { api } = useServices()
-  const [amount, setAmount] = useState('')
-  const [reference, setReference] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  // One key per form fill: a retried or double-clicked submit is recorded once.
-  const [nonce, setNonce] = useState(0)
-  const key = useMemo(() => `pay-${tenantId}-${Date.now()}-${nonce}`.replace(/[^A-Za-z0-9:_-]/g, '-'), [tenantId, nonce])
+function Summary({ c }: { c: PlatformCompany }) {
+  return (
+    <div className="mb-6 space-y-3">
+      <Card className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4">
+        <HealthBadge health={c.health} />
+        {c.health.reasons.length ? (
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-secondary">
+            {c.health.reasons.map((r) => (
+              <li key={r}>• {r}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-ink-secondary">Active, has credits and interviews are running fine.</p>
+        )}
+        <p className="flex items-center gap-1.5 text-xs text-ink-muted sm:ml-auto">
+          <Mail aria-hidden className="size-3.5" /> {c.owner?.email ?? 'no admin'} · joined {formatDateTime(c.registeredAt)} · last active {c.lastSeenAt ? formatRelative(c.lastSeenAt) : 'never'}
+        </p>
+      </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {(
+          [
+            ['Paid', c.purchasesPaid ? inr(c.revenue) : 'Not yet', c.purchasesPaid ? plansText(c.plansBought) : 'no plan bought'],
+            ['Credits left', String(c.credits), c.freeCredits ? `${c.freeCredits} given free` : 'none given free'],
+            ['Interviews', String(c.interviews.total), `${c.interviews.finished} done · ${c.interviews.open} open · ${c.interviews.interrupted} interrupted`],
+            ['Resumes screened', String(c.resumesScreened), 'ATS + job fit'],
+            ['Team', String(c.teamSize), c.lastLoginAt ? `last sign-in ${formatRelative(c.lastLoginAt)}` : 'never signed in'],
+          ] as [string, string, string][]
+        ).map(([k, val, sub]) => (
+          <Card key={k} className="p-4">
+            <p className="text-xs font-medium text-ink-secondary">{k}</p>
+            <p className="mt-2 text-xl font-semibold text-ink tabular-nums">{val}</p>
+            <p className="mt-0.5 text-xs text-ink-muted">{sub}</p>
+          </Card>
+        ))}
+      </div>
+    </div>
+  )
+}
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    const n = Number(amount)
-    if (!(n > 0) || !reference.trim()) {
-      setError('Enter a positive amount and a payment reference.')
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
-      const r = await api.recordPayment(tenantId, key, { amount: n, reference: reference.trim() })
-      toast.success(r.replayed ? 'Payment was already recorded' : 'Payment recorded', { description: `${money(currency, r.payment.amount)} · ${r.payment.reference}` })
-      setAmount('')
-      setReference('')
-      setNonce((x) => x + 1)
-      onRecorded()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not record the payment')
-    } finally {
-      setBusy(false)
-    }
-  }
+const PURCHASE: Record<string, { label: string; tone: BadgeTone }> = {
+  approved: { label: 'Paid', tone: 'success' },
+  submitted: { label: 'To approve', tone: 'warning' },
+  rejected: { label: 'Rejected', tone: 'danger' },
+}
+const METHOD: Record<string, string> = { cashfree: 'Cashfree', razorpay: 'Razorpay', upi_manual: 'UPI (manual)' }
 
+function PlansCard({ purchases, grants, onGive }: { purchases: PlatformCompanyInterviews['purchases']; grants: PlatformCompanyInterviews['grants']; onGive: () => void }) {
+  const rows = [
+    ...purchases.map((p) => ({ key: p.purchaseId, at: p.reviewedAt ?? p.createdAt, kind: 'purchase' as const, p })),
+    ...grants.map((g) => ({ key: g.grantId, at: g.createdAt, kind: 'grant' as const, g })),
+  ].sort((a, b) => b.at.localeCompare(a.at))
   return (
     <Card>
       <CardHeader>
         <div>
-          <CardTitle>Payments</CardTitle>
-          <CardDescription>{outstanding > 0 ? `${money(currency, outstanding)} outstanding` : 'Nothing outstanding'}</CardDescription>
+          <CardTitle className="flex items-center gap-2">
+            <Receipt aria-hidden className="size-4 text-primary" /> Plans & credits
+          </CardTitle>
+          <CardDescription>Plans bought and free credits given, newest first.</CardDescription>
         </div>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <form className="space-y-3" onSubmit={submit} noValidate>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="pay-amount">Amount ({currency})</Label>
-              <Input id="pay-amount" type="number" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={outstanding > 0 ? outstanding.toFixed(2) : '0.00'} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pay-ref">Reference</Label>
-              <Input id="pay-ref" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Invoice / UTR no." maxLength={200} />
-            </div>
+      <CardContent className="space-y-3">
+        {rows.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border p-4 text-center">
+            <p className="text-sm text-ink-secondary">No plan bought and no free credits yet.</p>
+            <Button size="sm" className="mt-3" onClick={onGive}>
+              <Gift aria-hidden /> Give free credits to try it
+            </Button>
           </div>
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
-          <Button type="submit" className="w-full" disabled={busy}>
-            <Wallet aria-hidden />
-            {busy ? 'Recording…' : 'Record payment received'}
-          </Button>
-        </form>
-        {payments.length === 0 ? (
-          <p className="text-sm text-ink-muted">No payments recorded yet.</p>
         ) : (
-          <Paginated items={payments} noun="payments" footerClassName="px-0">
-            {(rows) => (
-              <ul className="space-y-2 text-sm" aria-label="Payments received">
-                {rows.map((p) => (
-                  <li key={p.paymentId} className="flex items-center justify-between gap-2 rounded-md border border-border p-2">
-                    <span className="min-w-0">
-                      <span className="block truncate text-ink">{p.reference}</span>
-                      <span className="text-xs text-ink-muted">{formatDateTime(p.receivedAt)}</span>
+          <ul className="space-y-2 text-sm" aria-label="Plans and credits">
+            {rows.map((r) =>
+              r.kind === 'purchase' ? (
+                <li key={r.key} className="flex items-center justify-between gap-2 rounded-md border border-border p-2.5">
+                  <span className="min-w-0">
+                    <span className="block text-ink">
+                      {r.p.planId[0]!.toUpperCase() + r.p.planId.slice(1)} · {r.p.interviews} {r.p.interviews === 1 ? 'interview' : 'interviews'}
                     </span>
-                    <Badge tone="success">{money(p.currency, p.amount)}</Badge>
-                  </li>
-                ))}
-              </ul>
+                    <span className="text-xs text-ink-muted">
+                      {inr(r.p.amount)} · {METHOD[r.p.method] ?? r.p.method} · {r.p.reference} · {formatDateTime(r.at)}
+                    </span>
+                  </span>
+                  <Badge tone={PURCHASE[r.p.status]?.tone ?? 'neutral'}>{PURCHASE[r.p.status]?.label ?? r.p.status}</Badge>
+                </li>
+              ) : (
+                <li key={r.key} className="flex items-center justify-between gap-2 rounded-md border border-border p-2.5">
+                  <span className="min-w-0">
+                    <span className="block truncate text-ink">{r.g.note}</span>
+                    <span className="text-xs text-ink-muted">Free credits · {formatDateTime(r.at)}</span>
+                  </span>
+                  <Badge tone="primary">
+                    <Gift aria-hidden /> +{r.g.credits}
+                  </Badge>
+                </li>
+              ),
             )}
-          </Paginated>
+          </ul>
         )}
       </CardContent>
     </Card>
