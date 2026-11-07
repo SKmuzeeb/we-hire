@@ -153,7 +153,9 @@ function Discussion({ session, onChange, onDeleted }: { session: PitchSession; o
   const [busy, setBusy] = useState<'send' | 'score' | null>(null)
   const [speak, setSpeak] = useState(false)
   const end = useRef<HTMLDivElement>(null)
-  useEffect(() => end.current?.scrollIntoView({ block: 'nearest' }), [session.turns.length])
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'nearest' })
+  }, [session.turns.length])
   useEffect(() => () => speechOutput.cancel(), [speechOutput])
 
   const act = async (kind: 'send' | 'score', fn: () => Promise<PitchSession>) => {

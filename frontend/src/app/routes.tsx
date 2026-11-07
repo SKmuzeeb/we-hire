@@ -21,10 +21,12 @@ import { SettingsPage } from '@/features/settings/SettingsPage'
 import { TeamPage } from '@/features/team/TeamPage'
 import { BillingPage } from '@/features/billing/BillingPage'
 import { NotFoundPage } from './NotFoundPage'
+import { RouteError } from './RouteError'
 
 export const routes: RouteObject[] = [
   {
     element: <AppShell />,
+    errorElement: <RouteError />,
     children: [
       { index: true, element: <OverviewPage /> },
       { path: 'platform', element: <PlatformOverviewPage /> },
@@ -49,6 +51,7 @@ export const routes: RouteObject[] = [
   },
   {
     element: <CandidateLayout />,
+    errorElement: <RouteError />,
     children: [{ path: 'interview/:sessionId', element: <CandidateInterviewRoute /> }],
   },
 ]

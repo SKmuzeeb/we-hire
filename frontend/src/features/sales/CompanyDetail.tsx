@@ -190,7 +190,10 @@ function CallPanel({ call, onChange, onClose }: { call: SalesCall; onChange: (c:
   const [sending, setSending] = useState(false)
   const end = useRef<HTMLDivElement>(null)
   const done = FINAL.includes(call.status)
-  useEffect(() => end.current?.scrollIntoView({ block: 'nearest' }), [call.turns.length])
+  useEffect(() => {
+    // Braces matter: newer browsers return a Promise from scrollIntoView, and an effect must return nothing or a cleanup.
+    end.current?.scrollIntoView({ block: 'nearest' })
+  }, [call.turns.length])
 
   const send = async (e: FormEvent) => {
     e.preventDefault()

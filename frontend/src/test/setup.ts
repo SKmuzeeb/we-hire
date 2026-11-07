@@ -26,7 +26,10 @@ if (!window.matchMedia) {
     }) as MediaQueryList
 }
 
-Element.prototype.scrollIntoView ??= function () {}
+// Newer Chrome returns a Promise from scroll methods; mimic it so an effect that returns it is caught here.
+Element.prototype.scrollIntoView = function () {
+  return Promise.resolve() as unknown as void
+}
 
 // jsdom does not implement media playback.
 HTMLMediaElement.prototype.play = () => Promise.resolve()
