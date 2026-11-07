@@ -9,10 +9,16 @@ import { newId } from '../domain/ids.ts'
 import { escapeHtml, PRODUCT_NAME } from '../email/sender.ts'
 import { audit } from './audit.ts'
 import { PLATFORM_TENANT_ID } from './accounts.ts'
+import * as cashfree from './cashfree.ts'
 import { capturePayment, checkoutSignatureValid, createOrder, fetchPayment, webhookSignatureValid, type RazorpayKeys } from './razorpay.ts'
 
 /**
- * Prepaid interview plans. Two ways to pay:
+ * Prepaid interview plans. Ways to pay, in order of preference:
+ *
+ * Cashfree (when CASHFREE_APP_ID/SECRET_KEY are set): the Cashfree checkout popup shows a UPI QR,
+ * UPI apps, cards and net banking. The server looks the order up at Cashfree (paid, full amount)
+ * and adds the credits at once. A webhook (sent to the order's notify_url, signed with the secret
+ * key) covers buyers who close the tab before the page hears back.
  *
  * Razorpay (when RAZORPAY_KEY_ID/SECRET are set): Razorpay Checkout shows a UPI QR, cards and net
  * banking; the payment is verified on the server (signature + payment lookup) and the credits are
@@ -36,12 +42,18 @@ const hide = { projection: { _id: 0 } } as const
 const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const newReference = () => `VX${Array.from({ length: 6 }, () => REF_ALPHABET[randomInt(REF_ALPHABET.length)]).join('')}`
 
-export type PaymentMode = 'razorpay' | 'upi_manual' | 'none'
+export type PaymentMode = 'cashfree' | 'razorpay' | 'upi_manual' | 'none'
 export function paymentMode(ctx: AppContext): PaymentMode {
+  if (ctx.config.CASHFREE_APP_ID && ctx.config.CASHFREE_SECRET_KEY) return 'cashfree'
   if (ctx.config.RAZORPAY_KEY_ID && ctx.config.RAZORPAY_KEY_SECRET) return 'razorpay'
   return ctx.config.UPI_PAYEE_VPA ? 'upi_manual' : 'none'
 }
 const razorpayKeys = (ctx: AppContext): RazorpayKeys => ({ keyId: ctx.config.RAZORPAY_KEY_ID, keySecret: ctx.config.RAZORPAY_KEY_SECRET })
+const cashfreeKeys = (ctx: AppContext): cashfree.CashfreeKeys => ({ appId: ctx.config.CASHFREE_APP_ID, secretKey: ctx.config.CASHFREE_SECRET_KEY, env: ctx.config.CASHFREE_ENV })
+/** Cashfree orders expire after 30 days; an unpaid one older than this is not reused. */
+const CASHFREE_REUSE_MS = 20 * 24 * 3600_000
+/** Where Cashfree sends payment webhooks for an order (it only accepts https). */
+export const cashfreeWebhookUrl = (ctx: AppContext) => (/^https:\/\//.test(ctx.config.FRONTEND_URL) ? `${ctx.config.FRONTEND_URL.replace(/\/$/, '')}/api/billing/cashfree/webhook` : undefined)
 
 /** UPI deep link encoded in the QR. Amount and note are prefilled; the payee name is the brand, not a person. */
 export function upiLink(ctx: AppContext, purchase: Pick<PurchaseDoc, 'amount' | 'reference'>): string | null {
@@ -93,10 +105,19 @@ export async function createPurchase(ctx: AppContext, p: Principal, correlationI
   if (mode === 'none') throw new AppError(503, 'payments_unavailable', 'Payments are not set up on this deployment yet.')
   const plan = PLANS.find((x) => x.planId === planId)
   if (!plan) throw badRequest('Unknown plan')
-  const method = mode === 'razorpay' ? 'razorpay' : 'upi_manual'
-  const open = await ctx.cols.purchases.findOne({ tenantId: p.tenantId, planId, status: 'awaiting_payment', ...(method === 'razorpay' ? { method } : { method: { $ne: 'razorpay' as const } }) }, hide)
-  if (open) return withCheckout(ctx, open)
+  const method = mode
   const now = ctx.now()
+  const open = await ctx.cols.purchases.findOne(
+    {
+      tenantId: p.tenantId,
+      planId,
+      status: 'awaiting_payment',
+      ...(method === 'upi_manual' ? { method: { $nin: ['razorpay', 'cashfree'] as ('razorpay' | 'cashfree')[] } } : { method }),
+      ...(method === 'cashfree' ? { gatewaySessionId: { $type: 'string' as const }, createdAt: { $gt: new Date(now.getTime() - CASHFREE_REUSE_MS) } } : {}),
+    },
+    hide,
+  )
+  if (open) return withCheckout(ctx, open)
   for (let attempt = 0; ; attempt++) {
     const doc: PurchaseDoc = {
       purchaseId: newId('pur'),
@@ -123,6 +144,22 @@ export async function createPurchase(ctx: AppContext, p: Principal, correlationI
       const order = await createOrder(razorpayKeys(ctx), { amountPaise: plan.amount * 100, receipt: doc.reference, notes: { purchaseId: doc.purchaseId, tenantId: doc.tenantId, planId: plan.planId } })
       doc.gatewayOrderId = order.id
     }
+    if (method === 'cashfree') {
+      const user = await ctx.cols.users.findOne({ userId: p.userId }, { projection: { _id: 0, email: 1, displayName: 1 } })
+      const returnUrl = /^https:\/\//.test(ctx.config.FRONTEND_URL) ? `${ctx.config.FRONTEND_URL.replace(/\/$/, '')}/billing?cf_order={order_id}` : undefined
+      const order = await cashfree.createOrder(cashfreeKeys(ctx), {
+        orderId: doc.purchaseId,
+        amount: plan.amount,
+        // Cashfree requires a phone number; staff accounts have none, so a placeholder is sent (the payer enters their own in the popup).
+        customer: { id: p.userId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 50), email: user?.email, name: user?.displayName?.slice(0, 100), phone: '9999999999' },
+        note: `${PRODUCT_NAME} ${plan.name} ${doc.reference}`,
+        returnUrl,
+        notifyUrl: cashfreeWebhookUrl(ctx),
+        tags: { purchaseId: doc.purchaseId, tenantId: doc.tenantId, planId: plan.planId },
+      })
+      doc.gatewayOrderId = order.order_id
+      doc.gatewaySessionId = order.payment_session_id
+    }
     try {
       await ctx.cols.purchases.insertOne({ ...doc })
       await audit(ctx, p, correlationId, { action: 'billing.purchase_started', resourceType: 'purchase', resourceId: doc.purchaseId, metadata: { planId, amount: plan.amount, method } })
@@ -138,7 +175,7 @@ export async function submitPayment(ctx: AppContext, p: Principal, correlationId
   requireUser(p, ['admin'])
   const purchase = await ctx.cols.purchases.findOne({ tenantId: p.tenantId, purchaseId }, hide)
   if (!purchase) throw notFound('Purchase')
-  if (purchase.method === 'razorpay') throw conflict('This purchase is paid through the payment window and confirmed automatically.')
+  if (purchase.method === 'razorpay' || purchase.method === 'cashfree') throw conflict('This purchase is paid through the payment window and confirmed automatically.')
   if (purchase.status === 'submitted' && purchase.utr === utr) return view(ctx, purchase)
   if (purchase.status !== 'awaiting_payment' && purchase.status !== 'rejected') throw conflict(`This purchase is already ${purchase.status}.`)
   const now = ctx.now()
@@ -165,13 +202,32 @@ async function notifyProductAdmins(ctx: AppContext, x: PurchaseDoc) {
   for (const addr of to) await ctx.email.send({ to: addr, subject, text, html, messageId: `<${x.purchaseId}.${addr.replace(/[^A-Za-z0-9]/g, '')}@vivaxai.local>` })
 }
 
-/** What the browser needs to open Razorpay Checkout for this purchase (nothing secret). */
+/** What the browser needs to open the gateway's checkout for this purchase (nothing secret). */
 function withCheckout(ctx: AppContext, x: PurchaseDoc) {
+  const open = x.status === 'awaiting_payment' && !!x.gatewayOrderId
   const checkout =
-    x.method === 'razorpay' && x.gatewayOrderId && x.status === 'awaiting_payment'
-      ? { keyId: ctx.config.RAZORPAY_KEY_ID, orderId: x.gatewayOrderId, amountPaise: x.amount * 100, currency: 'INR' as const, name: PRODUCT_NAME }
-      : null
+    open && x.method === 'razorpay'
+      ? { provider: 'razorpay' as const, keyId: ctx.config.RAZORPAY_KEY_ID, orderId: x.gatewayOrderId!, amountPaise: x.amount * 100, currency: 'INR' as const, name: PRODUCT_NAME }
+      : open && x.method === 'cashfree' && x.gatewaySessionId
+        ? { provider: 'cashfree' as const, mode: ctx.config.CASHFREE_ENV, orderId: x.gatewayOrderId!, paymentSessionId: x.gatewaySessionId }
+        : null
   return { ...view(ctx, x), checkout }
+}
+
+/** Mark a gateway purchase approved and add its credits, exactly once (a second caller finds it already approved). */
+async function markPaid(ctx: AppContext, purchase: PurchaseDoc, paymentId: string, gateway: 'razorpay' | 'cashfree', paidWith: string, actor: Principal, correlationId: string) {
+  const now = ctx.now()
+  await withTransaction(ctx.database.client, async (session) => {
+    const r = await ctx.cols.purchases.findOneAndUpdate(
+      { purchaseId: purchase.purchaseId, status: 'awaiting_payment' },
+      { $set: { status: 'approved', gatewayPaymentId: paymentId, submittedAt: now, reviewedBy: gateway, reviewedAt: now, updatedAt: now } },
+      { session, projection: { _id: 0 } },
+    )
+    if (!r) return // already settled by the other path
+    await ctx.cols.tenants.updateOne({ tenantId: r.tenantId }, { $inc: { credits: r.interviews }, $set: { updatedAt: now } }, { session })
+    await audit(ctx, actor, correlationId, { action: 'billing.purchase_paid', resourceType: 'purchase', resourceId: r.purchaseId, metadata: { tenantId: r.tenantId, interviews: r.interviews, amount: r.amount, method: paidWith } }, session)
+  })
+  return (await ctx.cols.purchases.findOne({ purchaseId: purchase.purchaseId }, hide))!
 }
 
 /**
@@ -187,18 +243,57 @@ async function settleRazorpay(ctx: AppContext, purchase: PurchaseDoc, paymentId:
   if (payment.order_id !== purchase.gatewayOrderId || payment.amount !== amountPaise || payment.currency !== 'INR') throw new AppError(400, 'payment_mismatch', 'This payment does not match the purchase.')
   if (payment.status === 'authorized') payment = await capturePayment(keys, paymentId, amountPaise)
   if (payment.status !== 'captured') throw new AppError(402, 'payment_not_completed', 'The payment has not completed yet.')
-  const now = ctx.now()
-  await withTransaction(ctx.database.client, async (session) => {
-    const r = await ctx.cols.purchases.findOneAndUpdate(
-      { purchaseId: purchase.purchaseId, status: 'awaiting_payment' },
-      { $set: { status: 'approved', gatewayPaymentId: paymentId, submittedAt: now, reviewedBy: 'razorpay', reviewedAt: now, updatedAt: now } },
-      { session, projection: { _id: 0 } },
-    )
-    if (!r) return // already settled by the other path
-    await ctx.cols.tenants.updateOne({ tenantId: r.tenantId }, { $inc: { credits: r.interviews }, $set: { updatedAt: now } }, { session })
-    await audit(ctx, actor, correlationId, { action: 'billing.purchase_paid', resourceType: 'purchase', resourceId: r.purchaseId, metadata: { tenantId: r.tenantId, interviews: r.interviews, amount: r.amount, method: payment.method ?? 'razorpay' } }, session)
-  })
-  return (await ctx.cols.purchases.findOne({ purchaseId: purchase.purchaseId }, hide))!
+  return markPaid(ctx, purchase, paymentId, 'razorpay', payment.method ?? 'razorpay', actor, correlationId)
+}
+
+/**
+ * Settle a Cashfree purchase if Cashfree says its order is paid. Nothing from the browser or the
+ * webhook body is trusted: the order and its payments are fetched from Cashfree, and the order must
+ * be PAID with a successful payment for the full amount in INR. Returns null when not paid yet.
+ */
+async function settleCashfree(ctx: AppContext, purchase: PurchaseDoc, actor: Principal, correlationId: string) {
+  if (purchase.status === 'approved') return purchase
+  const keys = cashfreeKeys(ctx)
+  const orderId = purchase.gatewayOrderId!
+  const order = await cashfree.getOrder(keys, orderId)
+  if (order.order_id !== orderId || Number(order.order_amount) !== purchase.amount || order.order_currency !== 'INR') throw new AppError(400, 'payment_mismatch', 'This payment does not match the purchase.')
+  if (order.order_status !== 'PAID') return null
+  const paid = (await cashfree.getOrderPayments(keys, orderId)).find((x) => x.payment_status === 'SUCCESS' && Number(x.payment_amount) === purchase.amount && x.payment_currency === 'INR')
+  if (!paid) return null
+  return markPaid(ctx, purchase, `cf_${paid.cf_payment_id}`, 'cashfree', paid.payment_group ?? 'cashfree', actor, correlationId)
+}
+
+/** The Cashfree popup closed after a payment (or the buyer came back to /billing?cf_order=…): check at Cashfree and settle. */
+export async function confirmCashfreePayment(ctx: AppContext, p: Principal, correlationId: string, purchaseId: string) {
+  requireUser(p, ['admin'])
+  const purchase = await ctx.cols.purchases.findOne({ tenantId: p.tenantId, purchaseId }, hide)
+  if (!purchase || purchase.method !== 'cashfree' || !purchase.gatewayOrderId) throw notFound('Purchase')
+  const settled = await settleCashfree(ctx, purchase, p, correlationId)
+  if (!settled) throw new AppError(402, 'payment_not_completed', 'The payment has not completed yet.')
+  return view(ctx, settled)
+}
+
+/**
+ * Cashfree webhook (PAYMENT_SUCCESS_WEBHOOK). Public route; trusted only after the signature check
+ * (HMAC of timestamp + raw body with the secret key), and even then the order is re-checked at
+ * Cashfree before credits are added. Replays are harmless (settling is idempotent).
+ */
+export async function handleCashfreeWebhook(ctx: AppContext, rawBody: string, signature: string | undefined, timestamp: string | undefined) {
+  if (!ctx.config.CASHFREE_SECRET_KEY) throw new AppError(404, 'not_found', 'Not found')
+  if (!signature || !timestamp || !cashfree.webhookSignatureValid(ctx.config.CASHFREE_SECRET_KEY, timestamp, rawBody, signature)) throw new AppError(400, 'invalid_signature', 'Invalid webhook signature')
+  let event: { type?: string; data?: { order?: { order_id?: string } } }
+  try {
+    event = JSON.parse(rawBody)
+  } catch {
+    return { status: 'ignored' }
+  }
+  if (event.type !== 'PAYMENT_SUCCESS_WEBHOOK') return { status: 'ignored' }
+  const orderId = event.data?.order?.order_id
+  if (!orderId) return { status: 'ignored' }
+  const purchase = await ctx.cols.purchases.findOne({ gatewayOrderId: orderId, method: 'cashfree' }, hide)
+  if (!purchase) return { status: 'unknown_order' }
+  const settled = await settleCashfree(ctx, purchase, { kind: 'system', actorId: 'system:cashfree', tenantId: purchase.tenantId }, 'cashfree:' + orderId)
+  return { status: settled ? 'ok' : 'not_paid' }
 }
 
 /** Razorpay Checkout returned success: verify the signature against OUR stored order id, then settle. */

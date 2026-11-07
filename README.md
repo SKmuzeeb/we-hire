@@ -180,9 +180,11 @@ Companies buy interview credits in advance. One credit schedules one interview.
 
 After a new company's first sign-in, the admin sees a welcome screen with the demo video and the plans.
 
+**With Cashfree (automatic, preferred).** When `CASHFREE_APP_ID` and `CASHFREE_SECRET_KEY` are set (`CASHFREE_ENV=sandbox` for test keys, `production` for live), Buy opens the Cashfree popup: scan the UPI QR, use a UPI app, card or net banking. The server looks the order and its payments up at Cashfree (paid, full amount, INR) and adds the credits at once. Every order carries `notify_url` = `/api/billing/cashfree/webhook`, so credits are added even if the buyer closes the tab; the webhook is signed with the secret key and the order is re-checked at Cashfree before anything is credited.
+
 **With Razorpay (automatic).** When `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set, Buy opens the Razorpay window: scan the UPI QR, use a UPI app, card or net banking. The server checks the payment signature, looks the payment up at Razorpay (right order, full amount, captured) and adds the credits at once. A webhook (`order.paid` → `/api/billing/razorpay/webhook`) adds them even if the buyer closes the tab. Razorpay has no setup or monthly fee; it keeps a small percentage of each payment.
 
-**Without Razorpay (manual UPI QR).** The company scans your UPI QR, types the 12-digit transaction number, and the product admin approves it on the **Companies** page.
+**Without a gateway (manual UPI QR).** The company scans your UPI QR, types the 12-digit transaction number, and the product admin approves it on the **Companies** page.
 
 ## AI tracing (LangGraph + Langfuse)
 

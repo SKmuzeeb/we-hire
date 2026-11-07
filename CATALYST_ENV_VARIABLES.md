@@ -29,6 +29,9 @@ Set in the Catalyst console (AppSail → Configuration → Environment Variables
 | `RAZORPAY_KEY_ID` | Razorpay key id (automatic payments) | no | rzp_test_… or rzp_live_… |
 | `RAZORPAY_KEY_SECRET` | Razorpay key secret | **yes** | |
 | `RAZORPAY_WEBHOOK_SECRET` | Secret of the Razorpay webhook (order.paid) | **yes** | |
+| `CASHFREE_APP_ID` | Cashfree app id (automatic payments; takes priority over Razorpay) | no | TEST… or live id |
+| `CASHFREE_SECRET_KEY` | Cashfree secret key (also signs webhooks) | **yes** | |
+| `CASHFREE_ENV` | `sandbox` (test keys) or `production` (live keys) | no | sandbox |
 | `LANGFUSE_PUBLIC_KEY` | Langfuse tracing | no | |
 | `LANGFUSE_SECRET_KEY` | Langfuse tracing | **yes** | |
 | `LANGFUSE_BASE_URL` | Langfuse region | no | `https://us.cloud.langfuse.com` |

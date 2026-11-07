@@ -15,17 +15,17 @@ export const WEBSITE_PREFIX = '/__website'
 // Same policy as the Vercel build (scripts/vercel-build.mjs); keep the two in sync.
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' https://checkout.razorpay.com",
+  "script-src 'self' https://checkout.razorpay.com https://sdk.cashfree.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://*.razorpay.com",
+  "img-src 'self' data: blob: https://*.razorpay.com https://*.cashfree.com",
   "media-src 'self' blob:",
-  "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com",
-  'frame-src https://www.loom.com https://www.youtube-nocookie.com https://api.razorpay.com https://checkout.razorpay.com',
+  "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://*.cashfree.com",
+  'frame-src https://www.loom.com https://www.youtube-nocookie.com https://api.razorpay.com https://checkout.razorpay.com https://*.cashfree.com',
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "base-uri 'self'",
-  "form-action 'self'",
+  "form-action 'self' https://*.cashfree.com",
 ].join('; ')
 
 const PAGE_HEADERS: Record<string, string> = {
@@ -34,7 +34,7 @@ const PAGE_HEADERS: Record<string, string> = {
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   // Candidates need the microphone (and camera for video interviews) on this site only.
-  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(), payment=(self "https://api.razorpay.com")',
+  'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=(), payment=(self "https://api.razorpay.com" "https://sdk.cashfree.com" "https://sandbox.cashfree.com" "https://api.cashfree.com")',
   'Content-Security-Policy': CSP,
 }
 

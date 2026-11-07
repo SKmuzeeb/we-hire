@@ -103,8 +103,8 @@ export interface Purchase {
   /** Goes in the UPI payment note so the payment can be matched. */
   reference: string
   status: 'awaiting_payment' | 'submitted' | 'approved' | 'rejected'
-  /** razorpay = paid in the Razorpay window, confirmed automatically; upi_manual = QR + transaction number. */
-  method: 'razorpay' | 'upi_manual'
+  /** cashfree / razorpay = paid in the gateway's window, confirmed automatically; upi_manual = QR + transaction number. */
+  method: 'cashfree' | 'razorpay' | 'upi_manual'
   utr: string | null
   rejectReason: string | null
   createdAt: string
@@ -117,20 +117,28 @@ export interface Billing {
   credits: number
   creditsRequired: boolean
   paymentsEnabled: boolean
-  paymentMode: 'razorpay' | 'upi_manual' | 'none'
+  paymentMode: 'cashfree' | 'razorpay' | 'upi_manual' | 'none'
   plans: Plan[]
   purchases: Purchase[]
 }
 /** What the browser needs to open Razorpay Checkout (no secrets). */
 export interface RazorpayCheckout {
+  provider: 'razorpay'
   keyId: string
   orderId: string
   amountPaise: number
   currency: 'INR'
   name: string
 }
+/** What the browser needs to open the Cashfree checkout popup (no secrets). */
+export interface CashfreeCheckout {
+  provider: 'cashfree'
+  mode: 'sandbox' | 'production'
+  orderId: string
+  paymentSessionId: string
+}
 export interface StartedPurchase extends Purchase {
-  checkout: RazorpayCheckout | null
+  checkout: RazorpayCheckout | CashfreeCheckout | null
 }
 export interface PurchaseForReview extends Purchase {
   tenantId: string

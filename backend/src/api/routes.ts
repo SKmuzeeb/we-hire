@@ -20,7 +20,7 @@ import { listInvites, queueInvite } from '../services/invites.ts'
 import { isOutageOpen } from '../services/outage.ts'
 import { ingestEvents } from '../services/pipeline.ts'
 import { platformCompanyInterviews, platformOverview, recordPayment } from '../services/platform.ts'
-import { approvePurchase, confirmRazorpayPayment, createPurchase, getBilling, listPurchasesForReview, rejectPurchase, submitPayment } from '../services/billing.ts'
+import { approvePurchase, confirmCashfreePayment, confirmRazorpayPayment, createPurchase, getBilling, listPurchasesForReview, rejectPurchase, submitPayment } from '../services/billing.ts'
 import { heartbeat } from '../services/presence.ts'
 import { confirmVerification, startVerification } from '../services/verification.ts'
 import { loadScenarios } from '../simulator/catalog.ts'
@@ -101,6 +101,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const b = parse(razorpayConfirmBody, req.body)
     return confirmRazorpayPayment(ctx, principal(req), req.correlationId, param(req, 'id'), { paymentId: b.razorpay_payment_id, signature: b.razorpay_signature })
   })
+  app.post('/billing/purchases/:id/cashfree', async (req) => confirmCashfreePayment(ctx, principal(req), req.correlationId, param(req, 'id')))
   app.get('/platform/purchases', async (req) => listPurchasesForReview(ctx, principal(req)))
   app.post('/platform/purchases/:id/approve', async (req) => approvePurchase(ctx, principal(req), req.correlationId, param(req, 'id')))
   app.post('/platform/purchases/:id/reject', async (req) => rejectPurchase(ctx, principal(req), req.correlationId, param(req, 'id'), parse(rejectPurchaseBody, req.body).reason))

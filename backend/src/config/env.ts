@@ -48,6 +48,14 @@ const schema = z.object({
   RAZORPAY_KEY_SECRET: z.string().default(''),
   /** Secret of the Razorpay webhook (order.paid) — confirms payments even if the buyer closes the tab. */
   RAZORPAY_WEBHOOK_SECRET: z.string().default(''),
+  /**
+   * Cashfree Payments (UPI QR, UPI apps, cards, net banking). Takes priority over Razorpay when the
+   * app id and secret key are set; credits are added automatically. The secret key also signs webhooks.
+   * CASHFREE_ENV=sandbox for test keys (TEST…, cfsk_ma_test_…), production for live keys.
+   */
+  CASHFREE_APP_ID: z.string().default(''),
+  CASHFREE_SECRET_KEY: z.string().default(''),
+  CASHFREE_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
   /** Companies must hold interview credits (bought on the Plans page) to schedule an interview. */
   CREDITS_REQUIRED: z
     .enum(['true', 'false', '1', '0'])

@@ -13,7 +13,7 @@ import { isOutageOpen } from '../services/outage.ts'
 import { registerRoutes } from './routes.ts'
 import { assertNoOperators, emailOnlyBody, loginBody, parse, registerBody, resetPasswordBody, verifyEmailBody } from './validation.ts'
 import { registerWebsite, splitUrl } from './website.ts'
-import { handleRazorpayWebhook } from '../services/billing.ts'
+import { handleCashfreeWebhook, handleRazorpayWebhook } from '../services/billing.ts'
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -170,13 +170,19 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
     })
   }
 
-  // ---------- Razorpay webhook (no token: trusted only after the signature check over the raw body)
+  // ---------- Payment webhooks (no token: trusted only after the signature check over the raw body)
   await app.register(async (scope) => {
     scope.removeContentTypeParser('application/json')
     scope.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => done(null, body))
     scope.post('/billing/razorpay/webhook', async (req) => {
       const sig = req.headers['x-razorpay-signature']
       return handleRazorpayWebhook(ctx, typeof req.body === 'string' ? req.body : '', typeof sig === 'string' ? sig : undefined)
+    })
+    // Cashfree: x-webhook-signature = base64 HMAC of (x-webhook-timestamp + raw body) with the secret key.
+    scope.post('/billing/cashfree/webhook', async (req) => {
+      const sig = req.headers['x-webhook-signature']
+      const ts = req.headers['x-webhook-timestamp']
+      return handleCashfreeWebhook(ctx, typeof req.body === 'string' ? req.body : '', typeof sig === 'string' ? sig : undefined, typeof ts === 'string' ? ts : undefined)
     })
   })
 

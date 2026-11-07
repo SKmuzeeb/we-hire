@@ -6,7 +6,7 @@ import type { LLMProvider } from '../llm/types.ts'
 
 /** Everything a service needs. Nothing authoritative lives in process memory. */
 export interface AppContext {
-  config: Pick<AppConfig, 'BILLING_UNIT_AMOUNT' | 'BILLING_CURRENCY' | 'JOB_LEASE_MS' | 'AUTH_SECRET' | 'FRONTEND_URL' | 'PLATFORM_ADMIN_EMAILS' | 'CANDIDATE_EMAIL_OTP' | 'SIMULATION_LAB_ENABLED' | 'CREDITS_REQUIRED' | 'UPI_PAYEE_VPA' | 'UPI_PAYEE_NAME' | 'RAZORPAY_KEY_ID' | 'RAZORPAY_KEY_SECRET' | 'RAZORPAY_WEBHOOK_SECRET'>
+  config: Pick<AppConfig, 'BILLING_UNIT_AMOUNT' | 'BILLING_CURRENCY' | 'JOB_LEASE_MS' | 'AUTH_SECRET' | 'FRONTEND_URL' | 'PLATFORM_ADMIN_EMAILS' | 'CANDIDATE_EMAIL_OTP' | 'SIMULATION_LAB_ENABLED' | 'CREDITS_REQUIRED' | 'UPI_PAYEE_VPA' | 'UPI_PAYEE_NAME' | 'RAZORPAY_KEY_ID' | 'RAZORPAY_KEY_SECRET' | 'RAZORPAY_WEBHOOK_SECRET' | 'CASHFREE_APP_ID' | 'CASHFREE_SECRET_KEY' | 'CASHFREE_ENV'>
   database: Database
   cols: Collections
   llm: LLMProvider

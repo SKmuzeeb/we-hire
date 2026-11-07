@@ -18,6 +18,7 @@ import type { Billing, Plan, PlanId, Purchase } from '@/api/types'
 import { env } from '@/config/env'
 import { formatDateTime } from '@/utils/format'
 import { cn } from '@/utils/cn'
+import { payWithCashfree } from './cashfreeCheckout'
 import { payWithRazorpay } from './razorpayCheckout'
 
 const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`
@@ -55,10 +56,23 @@ export function BillingPage() {
   const [confirming, setConfirming] = useState(false)
   const isAdmin = me?.role === 'admin'
 
-  // Re-open an unpaid purchase after a reload, so the QR is still there.
+  // Re-open an unpaid manual-QR purchase after a reload, so the QR is still there (only while that is the way to pay).
   useEffect(() => {
-    if (!active && billing.data) setActive(billing.data.purchases.find((p) => p.status === 'awaiting_payment' && p.method === 'upi_manual') ?? null)
+    if (!active && billing.data?.paymentMode === 'upi_manual') setActive(billing.data.purchases.find((p) => p.status === 'awaiting_payment' && p.method === 'upi_manual') ?? null)
   }, [billing.data, active])
+
+  // Back from a Cashfree bank/UPI page (/billing?cf_order=<purchase id>): confirm that order.
+  const returnedOrder = params.get('cf_order')
+  useEffect(() => {
+    if (!returnedOrder) return
+    setParams((p) => {
+      p.delete('cf_order')
+      return p
+    })
+    setConfirming(true)
+    void waitForPayment(returnedOrder, () => api.confirmCashfree(returnedOrder), true).finally(() => setConfirming(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnedOrder])
 
   const choose = async (plan: Plan) => {
     setStarting(plan.planId)
@@ -77,28 +91,47 @@ export function BillingPage() {
     }
   }
 
-  /** Razorpay window → verify on the server → credits. If the page loses contact, wait up to 2 minutes for the webhook. */
+  /**
+   * Ask the server to confirm a gateway payment. If it can't yet (slow bank, lost connection), the
+   * webhook settles it: watch the purchase for up to 2 minutes.
+   */
+  const waitForPayment = async (purchaseId: string, confirm: () => Promise<unknown>, expectPaid: boolean) => {
+    const done = (n?: number) => toast.success('Payment received', { description: n ? `${n} interview credits added.` : 'Your interview credits were added.' })
+    try {
+      const r = (await confirm()) as { interviews?: number }
+      done(r.interviews)
+    } catch (err) {
+      // Closed the popup without paying: nothing to wait for.
+      if (!expectPaid && err instanceof ApiError && err.status === 402) {
+        toast('Payment not completed', { description: 'No money was taken. You can try again any time.' })
+        return
+      }
+      const until = Date.now() + 120_000
+      let settled: Purchase | undefined
+      while (!settled && Date.now() < until) {
+        await new Promise((r) => setTimeout(r, 5000))
+        settled = (await api.billing().catch(() => null))?.purchases.find((x) => x.purchaseId === purchaseId && x.status === 'approved')
+        if (!settled) settled = (await confirm().catch(() => null)) as Purchase | undefined
+      }
+      if (settled) done(settled.interviews)
+      else toast.error('We could not confirm the payment yet', { description: 'If money was taken, the credits are added automatically as soon as the payment service confirms it. Otherwise it is refunded to you.' })
+    } finally {
+      await Promise.all([billing.reload(), refresh()])
+    }
+  }
+
+  /** Gateway window (Cashfree or Razorpay) → verify on the server → credits. */
   const payOnline = async (plan: Plan, purchaseId: string, checkout: NonNullable<Awaited<ReturnType<typeof api.startPurchase>>['checkout']>) => {
+    if (checkout.provider === 'cashfree') {
+      const outcome = await payWithCashfree(checkout)
+      setConfirming(true)
+      await waitForPayment(purchaseId, () => api.confirmCashfree(purchaseId), outcome === 'completed').finally(() => setConfirming(false))
+      return
+    }
     const paid = await payWithRazorpay(checkout, { description: `${plan.name}: ${plan.interviews} ${plan.interviews === 1 ? 'interview' : 'interviews'}`, prefill: { name: me?.displayName, email: me?.email } })
     if (!paid) return
     setConfirming(true)
-    try {
-      await api.confirmRazorpay(purchaseId, paid)
-      toast.success('Payment received', { description: `${plan.interviews} interview credits added.` })
-    } catch {
-      // The money may still have been taken: the webhook settles it. Watch for up to 2 minutes.
-      const until = Date.now() + 120_000
-      let settled = false
-      while (!settled && Date.now() < until) {
-        await new Promise((r) => setTimeout(r, 5000))
-        settled = (await api.billing().catch(() => null))?.purchases.some((x) => x.purchaseId === purchaseId && x.status === 'approved') ?? false
-      }
-      if (settled) toast.success('Payment received', { description: `${plan.interviews} interview credits added.` })
-      else toast.error('We could not confirm the payment yet', { description: 'If money was taken, the credits are added automatically as soon as Razorpay confirms it. Otherwise it is refunded by Razorpay.' })
-    } finally {
-      setConfirming(false)
-      await Promise.all([billing.reload(), refresh()])
-    }
+    await waitForPayment(purchaseId, () => api.confirmRazorpay(purchaseId, paid), true).finally(() => setConfirming(false))
   }
 
   const onSubmitted = async () => {
@@ -177,7 +210,7 @@ export function BillingPage() {
 
             <section id="plans" className="scroll-mt-6">
               <h2 className="text-lg font-semibold text-ink">Choose a plan</h2>
-              <p className="mt-1 text-sm text-ink-secondary">{b.paymentMode === 'razorpay' ? 'Pay by UPI (scan the QR), card or net banking. Credits are added the moment the payment goes through and never expire.' : 'Pay once by UPI. Credits never expire.'}</p>
+              <p className="mt-1 text-sm text-ink-secondary">{b.paymentMode === 'razorpay' || b.paymentMode === 'cashfree' ? 'Pay by UPI (scan the QR), card or net banking. Credits are added the moment the payment goes through and never expire.' : 'Pay once by UPI. Credits never expire.'}</p>
               {confirming && (
                 <p role="status" className="mt-4 flex items-center gap-2 rounded-lg bg-primary-soft px-3 py-2 text-sm text-primary-ink">
                   <Clock3 aria-hidden className="size-4 animate-spin" /> Confirming your payment… this can take up to 2 minutes.

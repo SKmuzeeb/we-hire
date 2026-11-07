@@ -41,6 +41,9 @@ export const testConfig = {
   RAZORPAY_KEY_ID: '',
   RAZORPAY_KEY_SECRET: '',
   RAZORPAY_WEBHOOK_SECRET: '',
+  CASHFREE_APP_ID: '',
+  CASHFREE_SECRET_KEY: '',
+  CASHFREE_ENV: 'sandbox',
   // Off for the general suites; tests/api/billing.test.ts turns it on.
   CREDITS_REQUIRED: false,
   BILLING_UNIT_AMOUNT: 5,
