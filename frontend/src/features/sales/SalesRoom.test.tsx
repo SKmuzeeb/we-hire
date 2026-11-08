@@ -50,7 +50,7 @@ describe('B2B sales room', () => {
     })
     renderRoute('/sales', testServices(be.fetchImpl))
     expect(await screen.findByRole('heading', { level: 1, name: 'B2B Sales Room' })).toBeInTheDocument()
-    expect(screen.getByText('Real phone calls are not switched on yet')).toBeInTheDocument()
+    expect(await screen.findByText('Real phone calls are not switched on yet')).toBeInTheDocument()
 
     const user = userEvent.setup()
     await user.click(screen.getAllByRole('button', { name: /Add company/ })[0]!)

@@ -1,0 +1,76 @@
+# VivaXAI CI on Bitbucket Pipelines. Every command below shows up as its own section (with its
+# own log and duration) on the pipeline page; test results appear in the step's "Tests" tab.
+#
+# No secrets are needed: backend tests start their own in-memory MongoDB and use the stub AI,
+# frontend tests use a mocked API. Nothing here deploys (Vercel and Catalyst deploy as before).
+#
+# Free plan = 50 build minutes a month. A push to main runs the quick checks (~3-4 min each step);
+# the slow scenario, crash-recovery and load tests (~5 min) only run on demand:
+# Pipelines -> Run pipeline -> branch main -> "full-check".
+
+image: node:22-bookworm
+
+definitions:
+  caches:
+    backend-deps:
+      key:
+        files:
+          - backend/package-lock.json
+      path: backend/node_modules
+    frontend-deps:
+      key:
+        files:
+          - frontend/package-lock.json
+      path: frontend/node_modules
+    mongodb-binaries: ~/.cache/mongodb-binaries
+
+  steps:
+    - step: &backend
+        name: Backend - typecheck, unit and API tests
+        max-time: 15
+        caches:
+          - backend-deps
+          - mongodb-binaries
+        script:
+          - cd backend
+          - node --version && npm --version
+          - npm ci --no-audit --no-fund
+          - npm run typecheck
+          - npx vitest run tests/unit tests/api --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml
+    - step: &backend-heavy
+        name: Backend - scenarios, crash recovery, load
+        max-time: 20
+        caches:
+          - backend-deps
+          - mongodb-binaries
+        script:
+          - cd backend
+          - npm ci --no-audit --no-fund
+          - npx vitest run tests/scenarios tests/acceptance --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml
+    - step: &frontend
+        name: Frontend - typecheck, tests, build
+        max-time: 15
+        caches:
+          - frontend-deps
+        script:
+          - cd frontend
+          - node --version && npm --version
+          - npm ci --no-audit --no-fund
+          - npm run typecheck
+          - npx vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml
+          - npm run build
+        artifacts:
+          - frontend/dist/**
+
+pipelines:
+  branches:
+    main:
+      - parallel:
+          - step: *backend
+          - step: *frontend
+  custom:
+    full-check:
+      - parallel:
+          - step: *backend
+          - step: *frontend
+          - step: *backend-heavy

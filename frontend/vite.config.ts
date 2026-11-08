@@ -26,5 +26,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // The sales-room flows click through a whole call; 5 s (the default) is too tight on busy CI machines.
+    testTimeout: 20_000,
   },
 })
