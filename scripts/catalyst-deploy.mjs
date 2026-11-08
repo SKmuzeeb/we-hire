@@ -62,10 +62,14 @@ console.log(`Wrote ${configPath} with ${Object.keys(env).length} environment var
 execSync('node scripts/catalyst-build.mjs', { stdio: 'inherit' })
 
 const cli = process.platform === 'win32' ? 'catalyst.cmd' : 'catalyst'
-// In CI there is no logged-in CLI: CATALYST_TOKEN comes from `catalyst token:generate`, and the org and
-// data center (stored by `catalyst login` on a PC) must be given too. The project comes from .catalystrc.
+// In CI there is no logged-in CLI: CATALYST_TOKEN comes from `catalyst token:generate`. On CI the CLI also
+// ignores .catalystrc and needs --project and --org, where "org" is really the environment ID (see
+// zcatalyst-cli lib/command_needs/rc.js), so both are taken from .catalystrc's default project.
+const rc = JSON.parse(readFileSync('.catalystrc', 'utf8'))
+const project = rc.projects.find((p) => p.idx === rc.defaults.project)
+const target = project?.env.find((e) => e.idx === rc.defaults.env)
 const auth = process.env.CATALYST_TOKEN
-  ? ['--token', process.env.CATALYST_TOKEN, '--org', process.env.CATALYST_ORG_ID ?? '60094972413', '--dc', process.env.CATALYST_DC ?? 'in']
+  ? ['--token', process.env.CATALYST_TOKEN, '--project', project.id, '--org', target.id, '--dc', process.env.CATALYST_DC ?? 'in']
   : []
 const r = spawnSync(cli, ['deploy', '--only', 'appsail:vivaxai', ...auth], { stdio: 'inherit', shell: process.platform === 'win32' })
 process.exit(r.status ?? 1)
