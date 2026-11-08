@@ -62,7 +62,21 @@ console.log(`Wrote ${configPath} with ${Object.keys(env).length} environment var
 execSync('node scripts/catalyst-build.mjs', { stdio: 'inherit' })
 
 const cli = process.platform === 'win32' ? 'catalyst.cmd' : 'catalyst'
-// In CI there is no logged-in CLI: CATALYST_TOKEN comes from `catalyst token:generate`.
-const auth = process.env.CATALYST_TOKEN ? ['--token', process.env.CATALYST_TOKEN] : []
-const r = spawnSync(cli, ['deploy', '--only', 'appsail:vivaxai', ...auth], { stdio: 'inherit', shell: process.platform === 'win32' })
+// In CI there is no logged-in CLI: CATALYST_TOKEN comes from `catalyst token:generate`. On CI the CLI also
+// ignores .catalystrc and needs --project and --org, where "org" is really the environment ID (see
+// zcatalyst-cli lib/command_needs/rc.js), so both are taken from .catalystrc's default project.
+const rc = JSON.parse(readFileSync('.catalystrc', 'utf8'))
+const project = rc.projects.find((p) => p.idx === rc.defaults.project)
+const target = project?.env.find((e) => e.idx === rc.defaults.env)
+const auth = process.env.CATALYST_TOKEN
+  ? ['--token', process.env.CATALYST_TOKEN, '--project', project.id, '--org', target.id, '--dc', process.env.CATALYST_DC ?? 'in']
+  : []
+const r = spawnSync(cli, ['deploy', '--only', 'appsail:vivaxai', ...auth], { stdio: ['inherit', 'pipe', 'pipe'], encoding: 'utf8', shell: process.platform === 'win32' })
+process.stdout.write(r.stdout ?? '')
+process.stderr.write(r.stderr ?? '')
+// The CLI exits 0 even when it skipped the AppSail ("No components deployed!"): treat that as a failure.
+if (r.status === 0 && /No components deployed|deploy skipped/i.test(`${r.stdout}${r.stderr}`)) {
+  console.error('Catalyst deployed nothing (see above).')
+  process.exit(1)
+}
 process.exit(r.status ?? 1)
