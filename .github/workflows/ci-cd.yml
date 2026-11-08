@@ -1,0 +1,149 @@
+# VivaXAI CI/CD on GitHub Actions: the only place Catalyst is deployed from (Bitbucket runs tests only).
+#
+#   push to dev    -> tests -> deploy to Catalyst Development    (environment "development")
+#   PR dev -> main -> tests only, shown as checks on the pull request
+#   merge the PR   -> tests -> deploy main's build to Catalyst, then promote it to Production in the
+#                     Catalyst console (Catalyst only allows AppSail production from there)
+#                     (environment "production"; Vercel keeps deploying main on its own)
+#   Run workflow   -> tests, plus the slow scenario, crash-recovery and load tests
+#
+# Tests need no secrets. Deploys use the secrets BACKEND_ENV_B64 (backend/.env, base64) and
+# CATALYST_TOKEN (catalyst token:generate), and the variable CATALYST_APP_URL.
+
+name: CI/CD
+
+on:
+  push:
+    branches: [dev, main]
+  # A pull request dev -> main runs the tests (no deploy); merging it deploys the release.
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Also run the slow scenario, crash-recovery and load tests
+        type: boolean
+        default: true
+
+# One deploy at a time; a newer push waits instead of racing the previous deploy.
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    name: Backend - typecheck, unit and API tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Cache MongoDB test binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit and API tests
+        run: npx vitest run tests/unit tests/api --reporter=default --reporter=github-actions
+
+  backend-heavy:
+    name: Backend - scenarios, crash recovery, load
+    if: github.event_name == 'workflow_dispatch' && inputs.full
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Cache MongoDB test binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/mongodb-binaries
+          key: mongodb-${{ runner.os }}-${{ hashFiles('backend/package-lock.json') }}
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Scenario, crash-recovery and load tests
+        run: npx vitest run tests/scenarios tests/acceptance --reporter=default --reporter=github-actions
+
+  frontend:
+    name: Frontend - typecheck, tests, build
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Tests
+        run: npx vitest run --reporter=default --reporter=github-actions
+      - name: Production build
+        run: npm run build
+
+  deploy:
+    name: Deploy to Catalyst (${{ github.ref_name == 'dev' && 'Development' || 'release for Production' }})
+    if: github.event_name == 'push'
+    needs: [backend, frontend]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    # dev and main deploy to the same Catalyst app: one deploy at a time across branches.
+    concurrency:
+      group: catalyst-deploy
+      cancel-in-progress: false
+    environment:
+      name: ${{ github.ref_name == 'dev' && 'development' || 'production' }}
+      url: ${{ vars.CATALYST_APP_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Install
+        run: |
+          npm ci --prefix backend --no-audit --no-fund
+          npm ci --prefix frontend --no-audit --no-fund
+          npm install -g zcatalyst-cli@1.29.1 --no-audit --no-fund
+      - name: Build and deploy to Catalyst
+        env:
+          BACKEND_ENV_B64: ${{ secrets.BACKEND_ENV_B64 }}
+          CATALYST_TOKEN: ${{ secrets.CATALYST_TOKEN }}
+        run: |
+          echo "$BACKEND_ENV_B64" | base64 -d > backend/.env
+          node scripts/catalyst-deploy.mjs --url "${{ vars.CATALYST_APP_URL }}"
+      - name: Remove secrets from the runner
+        if: always()
+        run: rm -f backend/.env catalyst/appsail/app-config.json
+      - name: Check the site is up
+        run: curl -fsS --retry 6 --retry-delay 10 --retry-all-errors "${{ vars.CATALYST_APP_URL }}/api/health"
+      - name: Next step for Production
+        if: github.ref_name == 'main'
+        run: echo "### Deployed to Catalyst. To put it live, open the Catalyst console → VIVAXAI → **Deploy to Production**." >> "$GITHUB_STEP_SUMMARY"
