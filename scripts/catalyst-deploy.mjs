@@ -2,6 +2,7 @@
 //
 //   node scripts/catalyst-deploy.mjs                 build + deploy
 //   node scripts/catalyst-deploy.mjs --url <https>   also set FRONTEND_URL/CORS_ORIGIN to the AppSail URL
+//   CATALYST_TOKEN=<token> node scripts/...          deploy without a logged-in CLI (Bitbucket Pipelines)
 //
 // Environment values come from backend/.env with the production overrides below and are written
 // into catalyst/appsail/app-config.json, which is git-ignored (it holds secrets, like .env).
@@ -61,5 +62,7 @@ console.log(`Wrote ${configPath} with ${Object.keys(env).length} environment var
 execSync('node scripts/catalyst-build.mjs', { stdio: 'inherit' })
 
 const cli = process.platform === 'win32' ? 'catalyst.cmd' : 'catalyst'
-const r = spawnSync(cli, ['deploy', '--only', 'appsail:vivaxai'], { stdio: 'inherit', shell: process.platform === 'win32' })
+// In CI there is no logged-in CLI: CATALYST_TOKEN comes from `catalyst token:generate`.
+const auth = process.env.CATALYST_TOKEN ? ['--token', process.env.CATALYST_TOKEN] : []
+const r = spawnSync(cli, ['deploy', '--only', 'appsail:vivaxai', ...auth], { stdio: 'inherit', shell: process.platform === 'win32' })
 process.exit(r.status ?? 1)

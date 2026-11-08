@@ -1,12 +1,16 @@
-# VivaXAI CI on Bitbucket Pipelines. Every command below shows up as its own section (with its
+# VivaXAI CI/CD on Bitbucket Pipelines. Every command below shows up as its own section (with its
 # own log and duration) on the pipeline page; test results appear in the step's "Tests" tab.
 #
-# No secrets are needed: backend tests start their own in-memory MongoDB and use the stub AI,
-# frontend tests use a mocked API. Nothing here deploys (Vercel and Catalyst deploy as before).
+#   push to dev     -> tests -> deploy to Catalyst Development (automatic)
+#   merge to master -> tests -> deploy master's build to Catalyst, then promote it to Production
+#                      in the Catalyst console (Catalyst only allows AppSail production from there)
+#   "full-check"    -> also the slow scenario, crash-recovery and load tests (Run pipeline, on demand)
 #
-# Free plan = 50 build minutes a month. A push to main runs the quick checks (~3-4 min each step);
-# the slow scenario, crash-recovery and load tests (~5 min) only run on demand:
-# Pipelines -> Run pipeline -> branch main -> "full-check".
+# Tests need no secrets (in-memory MongoDB, stub AI, mocked API). Deploys use these repository
+# variables (secured): BACKEND_ENV_B64 (backend/.env, base64), CATALYST_TOKEN (catalyst token:generate),
+# and CATALYST_APP_URL (the AppSail https URL, not secret).
+#
+# Free plan = 50 build minutes a month: a dev push costs about 8, a master merge about 8.
 
 image: node:22-bookworm
 
@@ -59,15 +63,41 @@ definitions:
           - npm run typecheck
           - npx vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml
           - npm run build
-        artifacts:
-          - frontend/dist/**
+    - step: &deploy-catalyst
+        name: Deploy to Catalyst
+        max-time: 15
+        caches:
+          - backend-deps
+          - frontend-deps
+        script:
+          - npm ci --prefix backend --no-audit --no-fund
+          - npm ci --prefix frontend --no-audit --no-fund
+          - npm install -g zcatalyst-cli@1.29.1 --no-audit --no-fund
+          - echo "$BACKEND_ENV_B64" | base64 -d > backend/.env
+          - node scripts/catalyst-deploy.mjs --url "$CATALYST_APP_URL"
+          - rm -f backend/.env catalyst/appsail/app-config.json
+          - curl -fsS --retry 6 --retry-delay 10 --retry-all-errors "$CATALYST_APP_URL/api/health" > /dev/null && echo "Catalyst is up - $CATALYST_APP_URL"
 
 pipelines:
   branches:
-    main:
+    dev:
       - parallel:
           - step: *backend
           - step: *frontend
+      - step:
+          <<: *deploy-catalyst
+          name: Deploy to Catalyst Development
+          deployment: test
+    master:
+      - parallel:
+          - step: *backend
+          - step: *frontend
+      - step:
+          <<: *deploy-catalyst
+          name: Release to Catalyst (then promote to Production)
+          deployment: production
+          after-script:
+            - echo "Next - Catalyst console -> VIVAXAI -> Deploy to Production, to put this build live."
   custom:
     full-check:
       - parallel:
