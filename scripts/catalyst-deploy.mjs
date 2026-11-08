@@ -62,7 +62,10 @@ console.log(`Wrote ${configPath} with ${Object.keys(env).length} environment var
 execSync('node scripts/catalyst-build.mjs', { stdio: 'inherit' })
 
 const cli = process.platform === 'win32' ? 'catalyst.cmd' : 'catalyst'
-// In CI there is no logged-in CLI: CATALYST_TOKEN comes from `catalyst token:generate`.
-const auth = process.env.CATALYST_TOKEN ? ['--token', process.env.CATALYST_TOKEN] : []
+// In CI there is no logged-in CLI: CATALYST_TOKEN comes from `catalyst token:generate`, and the org and
+// data center (stored by `catalyst login` on a PC) must be given too. The project comes from .catalystrc.
+const auth = process.env.CATALYST_TOKEN
+  ? ['--token', process.env.CATALYST_TOKEN, '--org', process.env.CATALYST_ORG_ID ?? '60094972413', '--dc', process.env.CATALYST_DC ?? 'in']
+  : []
 const r = spawnSync(cli, ['deploy', '--only', 'appsail:vivaxai', ...auth], { stdio: 'inherit', shell: process.platform === 'win32' })
 process.exit(r.status ?? 1)
