@@ -1,5 +1,7 @@
 import { env } from '@/config/env'
 import type {
+  FollowUpDecision,
+  IntegrityInput,
   Billing,
   CreditGrant,
   PitchSession,
@@ -238,4 +240,18 @@ export class ApiClient {
   /** G5: "I'm still here" from the open interview room. */
   heartbeat = () => this.request<{ ok: boolean; live: boolean }>('POST', '/candidate/heartbeat')
   transcribe = (audio: Blob, language: 'en' | 'hi' | 'te') => this.request<{ text: string; confidence: number | null; audioSeconds: number }>('POST', `/candidate/transcribe?language=${language}`, { raw: audio })
+  /** After an answer is saved, before it is completed: should the interviewer ask one follow-up question? */
+  followUp = (body: { questionId: string; language: 'en' | 'hi' | 'te' }) => this.request<FollowUpDecision>('POST', '/candidate/followup', { body })
+  integrity = (body: IntegrityInput) => this.request<{ integrityId: string; snapshot: boolean }>('POST', '/candidate/integrity', { body })
+  uploadSnapshot = (integrityId: string, image: Blob) => this.request<{ snapshotId: string }>('PUT', `/candidate/integrity/${encodeURIComponent(integrityId)}/snapshot`, { raw: image })
+
+  /** A report's camera snapshot, as a Blob for an object URL (images need the Authorization header). */
+  async snapshot(reportId: string, snapshotId: string): Promise<Blob> {
+    const token = this.token()
+    const res = await this.fetchImpl(`${this.baseUrl}/reports/${encodeURIComponent(reportId)}/snapshots/${encodeURIComponent(snapshotId)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch(() => {
+      throw new ApiError(0, 'Cannot reach VivaXAI right now. Check your connection and try again.')
+    })
+    if (!res.ok) throw new ApiError(res.status, `Snapshot not available (${res.status})`)
+    return res.blob()
+  }
 }

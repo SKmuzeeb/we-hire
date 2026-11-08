@@ -490,6 +490,73 @@ export interface CreditGrantDoc {
   createdAt: Date
 }
 
+/**
+ * Something in the interview room that may mean the candidate is getting outside help. Logged for a
+ * human reviewer with a camera snapshot where useful; it never fails or scores the interview by itself.
+ */
+export type IntegrityKind = 'tab_hidden' | 'window_blur' | 'fullscreen_exited' | 'answer_pasted' | 'device_lost' | 'permission_revoked'
+
+/** Where a snapshot's bytes live: a Catalyst Stratus object, or (when Stratus is not set up) integrity_snapshots. */
+export interface SnapshotRef {
+  snapshotId: string
+  storage: 'stratus' | 'mongo'
+  /** Stratus object key (or the snapshotId for mongo). */
+  objectKey: string
+  /** The Stratus object URL (private bucket: read through the API, never linked directly). null for mongo. */
+  url: string | null
+  contentType: string
+  bytes: number
+  takenAt: Date
+}
+
+export interface IntegrityEventDoc {
+  integrityId: string
+  tenantId: string
+  interviewId: string
+  kind: IntegrityKind
+  /** The question on screen at the time, if any. */
+  questionId: string | null
+  /** How long the candidate was away (tab hidden / window not focused), when known. */
+  awayMs: number | null
+  /** Characters pasted into the answer box. */
+  chars: number | null
+  detail: string | null
+  occurredAt: Date
+  receivedAt: Date
+  snapshot: SnapshotRef | null
+}
+
+/** Snapshot bytes kept in MongoDB when Catalyst Stratus is not configured (tests, local runs). */
+export interface IntegritySnapshotDoc {
+  snapshotId: string
+  tenantId: string
+  interviewId: string
+  contentType: string
+  data: Buffer
+  createdAt: Date
+}
+
+/**
+ * The live follow-up decision for one answered question (LangGraph `follow-up`). At most one per question:
+ * a partial, wrong or off-topic answer gets one probing question; a complete answer or a non-answer does not.
+ */
+export interface FollowUpDoc {
+  /** fu:<interviewId>:<questionId> — asking twice returns the same decision. */
+  followUpId: string
+  tenantId: string
+  interviewId: string
+  questionId: string
+  assessment: 'complete' | 'partial' | 'wrong' | 'off_topic' | 'non_answer'
+  /** What the answer left out or got wrong, in a few words each (for the reviewer). */
+  gaps: string[]
+  /** The follow-up question asked, or null when none was needed. */
+  question: string | null
+  reason: string
+  modelId: string
+  promptVersion: string
+  createdAt: Date
+}
+
 /** Outbound email (candidate invite). The link with its token is built at send time and never stored. */
 export interface EmailDoc {
   emailId: string
@@ -562,7 +629,7 @@ export interface LlmCallDoc {
   callId: string
   tenantId: string
   interviewId: string | null
-  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription' | 'jd_draft' | 'resume_screening' | 'sales'
+  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription' | 'jd_draft' | 'resume_screening' | 'sales' | 'follow_up'
   provider: 'stub' | 'groq'
   model: string
   inputTokens: number

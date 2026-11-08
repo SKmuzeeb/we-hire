@@ -139,6 +139,20 @@ Run these from the main folder.
 8. **Decision:** a person picks advance, reject or hold in the **Review Inbox**. Each decision is saved exactly once, even if two reviewers click at the same moment.
 9. **Billing:** a company pays once per **completed** interview. Interrupted, expired or withdrawn interviews are never charged.
 
+### Follow-up questions (LangGraph)
+
+- After each answer, a LangGraph graph (`follow-up`, traced in Langfuse) checks it **before** the answer is marked complete. A **partial**, **wrong** or **off-topic** answer gets **one** short follow-up question. A complete answer or a non-answer ("I don't know", silence) gets none.
+- The candidate only hears the question, never the verdict. The follow-up answer is scored together with the main answer.
+- The report shows, for each question: the answer, the verdict (complete / partial / contains a mistake / off topic / no answer), what was missing, the follow-up asked, and the answer to it.
+- Try it with real Groq and synthetic answers: `cd backend && npx tsx --env-file=.env scripts/followup-live-check.ts`.
+
+### Integrity (possible cheating)
+
+- The room reports: switching to another tab or app (with how long), leaving full screen, pasting text into an answer, and the camera or microphone stopping.
+- For tab/app switches, full-screen exits and pastes, one **camera photo** from that moment is saved (at most 15 per interview). Candidates are told about this on the consent checkbox before they start.
+- Photos go to **Catalyst Stratus** when `STRATUS_BUCKET_URL` and the `ZOHO_*` settings are filled in. Otherwise they are kept in MongoDB. Either way the object path/URL is stored on the event in `integrity_events`. The bucket stays private: reviewers see photos through the API.
+- The report shows a verdict (**No concerns / Some concerns / Possible cheating**) with the reasons, the photos and a full timeline. It never changes the score or decides anything: a person reviews it.
+
 ## Avatar interviews (free 3D interviewer)
 
 - With **Channel: Avatar**, a 3D person asks the questions and moves their lips with the voice.

@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Quote, RefreshCw, Repeat, ShieldAlert } from 'lucide-react'
+import { CornerDownRight, MessageSquareQuote, Quote, RefreshCw, Repeat, ShieldAlert } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { Badge, type BadgeTone } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { HumanDecisionStatement, Notice } from '@/components/feedback/Notices'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -11,9 +11,18 @@ import { BandBadge, LabelBadge } from '@/components/feedback/StatusBadge'
 import { useAuth } from '@/app/providers/AuthContext'
 import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
-import type { RescoreResult } from '@/api/types'
+import type { FollowUpAssessment, RescoreResult } from '@/api/types'
 import { NON_ANSWERS } from '@/config/labels'
 import { formatDateTime } from '@/utils/format'
+import { IntegrityCard } from './IntegrityCard'
+
+const ASSESSMENT: Record<FollowUpAssessment, { label: string; tone: BadgeTone }> = {
+  complete: { label: 'Complete answer', tone: 'success' },
+  partial: { label: 'Partial answer', tone: 'warning' },
+  wrong: { label: 'Contains a mistake', tone: 'danger' },
+  off_topic: { label: 'Off topic', tone: 'warning' },
+  non_answer: { label: 'No answer', tone: 'neutral' },
+}
 
 export function ReportDetailPage() {
   const { reportId = '' } = useParams()
@@ -38,6 +47,7 @@ export function ReportDetailPage() {
       {(v) => {
         // Reports keep the scale they were scored on (older ones are 0–4).
         const maxScore = v.evaluations[0]?.maxScore ?? 5
+        const ordinal = (questionId: string | null) => v.questions.find((q) => q.questionId === questionId)?.ordinal ?? null
         return (
         <>
           <PageHeader
@@ -67,14 +77,24 @@ export function ReportDetailPage() {
               {rescore.result.diffs.length > 0 && ` · ${rescore.result.diffs.length} question(s) differ — the stored result remains authoritative.`}
             </Notice>
           )}
+          {v.integrity.verdict === 'likely_cheating' && (
+            <Notice tone="warning" icon={ShieldAlert} title="Possible cheating — please review the Integrity section" className="mb-4">
+              {v.integrity.reasons[0]} Camera snapshots and the full timeline are below. A person decides what this means.
+            </Notice>
+          )}
           {!v.report ? (
-            <Notice tone="info" title="Evaluation in progress">The worker has not produced a report for this interview yet.</Notice>
+            <div className="space-y-4">
+              <Notice tone="info" title="Evaluation in progress">The worker has not produced a report for this interview yet.</Notice>
+              <IntegrityCard api={api} reportId={reportId} integrity={v.integrity} questionOrdinal={ordinal} />
+            </div>
           ) : (
             <div className="grid gap-6 lg:grid-cols-3">
               <div className="space-y-4 lg:col-span-2">
                 {v.questions.map((q) => {
                   const e = v.evaluations.find((x) => x.questionId === q.questionId)
                   if (!e) return null
+                  const said = v.answers.find((x) => x.questionId === q.questionId)
+                  const fu = v.followUps.find((x) => x.questionId === q.questionId)
                   return (
                     <Card key={q.questionId}>
                       <CardContent className="space-y-3 pt-5">
@@ -110,6 +130,35 @@ export function ReportDetailPage() {
                             )}
                           </div>
                         </div>
+                        {said?.answer && (
+                          <div className="rounded-md border border-border p-3 text-sm">
+                            <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                              <MessageSquareQuote aria-hidden className="size-3.5" />
+                              Candidate&apos;s answer
+                            </p>
+                            <p className="whitespace-pre-wrap text-ink-secondary">{said.answer}</p>
+                          </div>
+                        )}
+                        {fu && (
+                          <div className="space-y-2 rounded-md border border-border bg-surface-muted p-3 text-sm" aria-label={`Follow-up for question ${q.ordinal}`}>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-xs font-medium text-ink-muted">Live check (LangGraph):</span>
+                              <Badge tone={ASSESSMENT[fu.assessment].tone}>{ASSESSMENT[fu.assessment].label}</Badge>
+                            </div>
+                            <p className="text-ink-secondary">{fu.reason}</p>
+                            {fu.gaps.length > 0 && <p className="text-xs text-ink-muted">Missing or mistaken: {fu.gaps.join(' · ')}</p>}
+                            {fu.question && (
+                              <div className="border-l-2 border-primary pl-3">
+                                <p className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                                  <CornerDownRight aria-hidden className="size-3.5" />
+                                  Follow-up asked
+                                </p>
+                                <p className="font-medium text-ink">{fu.question}</p>
+                                <p className="mt-1 whitespace-pre-wrap text-ink-secondary">{said?.followUpAnswer || <span className="text-ink-muted italic">No answer to the follow-up.</span>}</p>
+                              </div>
+                            )}
+                          </div>
+                        )}
                         <ul className="space-y-1.5">
                           {e.evidence.map((x, i) => (
                             <li key={i} className={`flex gap-2 rounded-md px-3 py-2 text-sm ${x.type === 'integrity' ? 'bg-danger-soft text-danger' : 'bg-surface-muted text-ink-secondary'}`}>
@@ -137,6 +186,7 @@ export function ReportDetailPage() {
                 })}
               </div>
               <div className="space-y-4">
+                <IntegrityCard api={api} reportId={reportId} integrity={v.integrity} questionOrdinal={ordinal} />
                 <Card>
                   <CardHeader>
                     <div>

@@ -35,6 +35,11 @@ Set in the Catalyst console (AppSail → Configuration → Environment Variables
 | `TWILIO_ACCOUNT_SID` | Twilio account SID (AI sales calls) | no | AC… |
 | `TWILIO_AUTH_TOKEN` | Twilio auth token | **yes** | |
 | `TWILIO_FROM_NUMBER` | Your Twilio phone number, E.164 | no | +1… |
+| `STRATUS_BUCKET_URL` | Catalyst Stratus bucket URL for integrity snapshots (empty = keep them in MongoDB) | no | https://<bucket>-development.zohostratus.in |
+| `ZOHO_CLIENT_ID` | Zoho self-client id (Stratus access) | no | 1000.… |
+| `ZOHO_CLIENT_SECRET` | Zoho self-client secret | **yes** | |
+| `ZOHO_REFRESH_TOKEN` | Refresh token with Stratus.fileop.CREATE + READ | **yes** | |
+| `ZOHO_ACCOUNTS_URL` | Zoho accounts server for your data center | no | `https://accounts.zoho.in` |
 | `LANGFUSE_PUBLIC_KEY` | Langfuse tracing | no | |
 | `LANGFUSE_SECRET_KEY` | Langfuse tracing | **yes** | |
 | `LANGFUSE_BASE_URL` | Langfuse region | no | `https://us.cloud.langfuse.com` |

@@ -22,8 +22,9 @@ const session = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-function backend(opts: { session?: Record<string, unknown>; failFirstEvents?: number } = {}) {
+function backend(opts: { session?: Record<string, unknown>; failFirstEvents?: number; followUp?: string } = {}) {
   const received: { eventId: string; type: string; seq: number; payload: Record<string, unknown> }[] = []
+  const integrity: Record<string, unknown>[] = []
   let failures = opts.failFirstEvents ?? 0
   const be = mockBackend({
     'GET /candidate/session': () => session(opts.session),
@@ -32,6 +33,15 @@ function backend(opts: { session?: Record<string, unknown>; failFirstEvents?: nu
     'POST /candidate/turn': ({ body }) => {
       const b = body as { kind: string; questionId?: string }
       return { say: b.questionId ? `Phrased ${b.questionId}` : 'Welcome', questionId: b.questionId ?? null, source: 'stub-deterministic@2' }
+    },
+    // One follow-up for question 1 when the test asks for it (the server decides; here it is fixed).
+    'POST /candidate/followup': ({ body }) => {
+      const q = (body as { questionId: string }).questionId
+      return opts.followUp && q === `${ID}_q1` ? { ask: true, say: opts.followUp } : { ask: false, say: null }
+    },
+    'POST /candidate/integrity': ({ body }) => {
+      integrity.push(body as Record<string, unknown>)
+      return { status: 201, body: { integrityId: `int_${integrity.length}`, snapshot: false } }
     },
     'POST /events': ({ body }) => {
       if (failures > 0) {
@@ -47,7 +57,7 @@ function backend(opts: { session?: Record<string, unknown>; failFirstEvents?: nu
       return { status: 202, body: { results } }
     },
   })
-  return { ...be, received }
+  return { ...be, received, integrity }
 }
 
 beforeEach(() => {
@@ -149,6 +159,41 @@ describe('candidate interview room (server-backed)', () => {
     expect([...seqs].sort((a, b) => a - b)).toEqual(seqs)
     expect(be.received.every((e) => e.eventId === `${ID}-c${e.seq}`)).toBe(true)
     expect(be.calls.find((c) => c.path === '/events')?.headers.authorization).toBe('Bearer cand-token')
+  })
+
+  it('asks the follow-up before completing the answer, and saves the follow-up answer as part of the same question', async () => {
+    const be = backend({ followUp: 'Could you give a specific example from your own work?' })
+    const user = userEvent.setup()
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    await start(user)
+    await screen.findByText('Configured question 1?')
+    await user.type(screen.getByRole('textbox', { name: /your answer/i }), 'I would retry it.')
+    await user.click(screen.getByRole('button', { name: /submit answer/i }))
+    expect(await screen.findByText('Could you give a specific example from your own work?')).toBeInTheDocument()
+    // Still on question 1: the main answer is saved but not completed until the follow-up is answered.
+    expect(screen.getByRole('textbox', { name: /your answer to the follow-up/i })).toHaveValue('')
+    expect(be.received.some((e) => e.type === 'answer.completed')).toBe(false)
+    expect(be.received.some((e) => e.type === 'followup.asked' && e.payload.questionId === `${ID}_q1`)).toBe(true)
+
+    await user.type(screen.getByRole('textbox', { name: /your answer to the follow-up/i }), 'Our payment emails failed, so I added a retry queue.')
+    await user.click(screen.getByRole('button', { name: /submit answer/i }))
+    expect(await screen.findByText('Configured question 2?')).toBeInTheDocument()
+    const segs = be.received.filter((e) => e.type === 'answer.segment' && e.payload.questionId === `${ID}_q1`)
+    expect(segs.map((e) => e.payload.kind)).toEqual(['answer', 'follow_up'])
+    expect(segs[1]!.payload.transcript).toBe('Our payment emails failed, so I added a retry queue.')
+    const types = be.received.map((e) => e.type)
+    expect(types.indexOf('answer.completed')).toBeGreaterThan(types.indexOf('followup.asked'))
+  })
+
+  it('reports text pasted into the answer box as an integrity signal', async () => {
+    const be = backend()
+    const user = userEvent.setup()
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    await start(user)
+    await screen.findByText('Configured question 1?')
+    screen.getByRole('textbox', { name: /your answer/i }).focus()
+    await user.paste('An idempotency key is stored with a unique index so a retried request returns the first response.')
+    await waitFor(() => expect(be.integrity).toEqual([expect.objectContaining({ kind: 'answer_pasted', chars: 97, questionId: `${ID}_q1` })]))
   })
 
   it('rejects an empty answer without sending anything', async () => {

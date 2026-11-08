@@ -1,6 +1,6 @@
-import { evaluationPrompt, jdDraftPrompt, planPrompt, screenPrompt, turnPrompt } from './prompts.ts'
+import { evaluationPrompt, followUpPrompt, jdDraftPrompt, planPrompt, screenPrompt, turnPrompt } from './prompts.ts'
 import { salesPrompt } from './salesPrompts.ts'
-import { estimateTokens, LLMError, MAX_SCORE, type EvaluationContext, type JdDraftContext, type LLMProvider, type LLMResult, type PlanContext, type PlanQuestion, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
+import { estimateTokens, LLMError, MAX_SCORE, type EvaluationContext, type FollowUpContext, type JdDraftContext, type LLMProvider, type LLMResult, type PlanContext, type PlanQuestion, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
 
 const usageFor = (messages: { content: string }[], output: unknown): Usage => ({
   inputTokens: estimateTokens(messages.map((m) => m.content).join('\n')),
@@ -87,6 +87,17 @@ export class StubProvider implements LLMProvider {
             : 'Thank you. The interview is complete. A human reviewer will make the decision.'
     const value = { ...(ctx.previous && ctx.kind === 'present_question' ? { reaction: ctx.previous.nonAnswer ? (ctx.previous.lead ?? "Let's move on to the next one.") : 'Thanks for walking me through that.' } : {}), say, questionId: ctx.kind === 'present_question' ? ctx.question!.questionId : null }
     return { value, modelId: this.modelId, usage: usageFor(turnPrompt(ctx), value), latencyMs: 0 }
+  }
+
+  /** Deterministic: under 25 words is "partial" (asks for an example); "wrong answer" in the text is "wrong"; otherwise "complete". */
+  async followUp(ctx: FollowUpContext): Promise<LLMResult<unknown>> {
+    const words = ctx.answer.split(/\s+/).filter(Boolean).length
+    const value = /\bwrong answer\b/i.test(ctx.answer)
+      ? { assessment: 'wrong', gaps: ['states something incorrect'], followUp: 'Could you walk me through how you would check that, step by step?', reason: 'The answer contains a statement that does not hold.' }
+      : words < 25
+        ? { assessment: 'partial', gaps: ['no concrete example'], followUp: 'Could you give a specific example from your own work?', reason: 'The answer is short and stays general.' }
+        : { assessment: 'complete', gaps: [], followUp: null, reason: 'The answer addresses the question with detail.' }
+    return { value, modelId: this.modelId, usage: usageFor(followUpPrompt(ctx), value), latencyMs: 0 }
   }
 
   async draftJobDescription(ctx: JdDraftContext): Promise<LLMResult<unknown>> {

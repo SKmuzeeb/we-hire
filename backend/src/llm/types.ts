@@ -88,6 +88,25 @@ export interface TurnContext {
 export const turnOutputSchema = z.object({ reaction: z.string().max(400).optional(), say: z.string().min(1).max(800), questionId: z.string().nullable() })
 export type TurnOutput = z.infer<typeof turnOutputSchema>
 
+// ---- live follow-up (one probing question after a partial, wrong or off-topic answer) ----
+export const FOLLOWUP_PROMPT_VERSION = 'follow-up@1.0.0'
+export interface FollowUpContext {
+  title: string
+  question: { text: string; competency: string }
+  /** Injection-stripped answer. Untrusted. */
+  answer: string
+  language: 'en' | 'hi' | 'te'
+  jobSkills: string[]
+}
+export const followUpSchema = z.object({
+  assessment: z.enum(['complete', 'partial', 'wrong', 'off_topic']),
+  // Models sometimes list more than asked for; keep the first four rather than dropping the follow-up.
+  gaps: z.array(z.string().min(1).max(200)).max(12).transform((g) => g.slice(0, 4)),
+  followUp: z.string().max(400).nullable(),
+  reason: z.string().min(1).max(400),
+})
+export type FollowUpOutput = z.infer<typeof followUpSchema>
+
 // ---- job description draft (recruiter presses "Generate"; every press must read differently) ----
 export const JD_DRAFT_PROMPT_VERSION = 'jd-draft@1.0.0'
 export interface JdDraftContext {
@@ -182,6 +201,8 @@ export interface LLMProvider {
   /** Raw model output; the caller validates it (schema + verbatim evidence) before persisting. */
   evaluateAnswer(ctx: EvaluationContext): Promise<LLMResult<unknown>>
   interviewerTurn(ctx: TurnContext): Promise<LLMResult<unknown>>
+  /** Judges one answer as complete / partial / wrong / off-topic and proposes one follow-up question. Raw JSON. */
+  followUp(ctx: FollowUpContext): Promise<LLMResult<unknown>>
   /** `confidence` (0–1, null if unknown) feeds the "unintelligible" rule (G6). */
   transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te'): Promise<LLMResult<{ text: string; confidence: number | null }>>
   draftJobDescription(ctx: JdDraftContext): Promise<LLMResult<unknown>>

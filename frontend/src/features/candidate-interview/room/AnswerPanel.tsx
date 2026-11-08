@@ -20,6 +20,10 @@ export function AnswerPanel(props: {
   onSkip: () => void
   error: string | null
   disabled: boolean
+  /** Called with the number of characters pasted into the answer box (an integrity signal). */
+  onPaste?: (chars: number) => void
+  /** Set while the candidate is answering the interviewer's follow-up question. */
+  followUp?: { say: string } | null
 }) {
   const id = useId()
   const status = props.typing
@@ -33,7 +37,7 @@ export function AnswerPanel(props: {
     <section aria-labelledby={`${id}-label`} className="flex min-h-0 flex-col gap-3 border-t border-room-border bg-room-surface p-4 lg:w-[420px] lg:border-t-0 lg:border-l">
       <div className="flex items-center justify-between gap-2">
         <label id={`${id}-label`} htmlFor={`${id}-answer`} className="text-sm font-medium text-room-ink">
-          Your answer
+          {props.followUp ? 'Your answer to the follow-up' : 'Your answer'}
         </label>
         <span className="flex items-center gap-1.5 text-xs text-room-muted">
           <StatusIcon aria-hidden className="size-3.5" />
@@ -55,6 +59,7 @@ export function AnswerPanel(props: {
         maxLength={MAX_ANSWER_LENGTH}
         disabled={props.disabled}
         onChange={(e) => props.onDraftChange(e.target.value)}
+        onPaste={(e) => props.onPaste?.(e.clipboardData.getData('text').length)}
         placeholder={props.typing ? 'Type your answer…' : props.captured ? 'Add anything else (optional)…' : 'Speak — your words are captured and saved as you go. You can also type here.'}
         aria-invalid={props.error ? true : undefined}
         aria-describedby={`${id}-help${props.error ? ` ${id}-error` : ''}`}

@@ -47,6 +47,11 @@ export const testConfig = {
   TWILIO_ACCOUNT_SID: '',
   TWILIO_AUTH_TOKEN: '',
   TWILIO_FROM_NUMBER: '',
+  STRATUS_BUCKET_URL: '',
+  ZOHO_CLIENT_ID: '',
+  ZOHO_CLIENT_SECRET: '',
+  ZOHO_REFRESH_TOKEN: '',
+  ZOHO_ACCOUNTS_URL: 'https://accounts.zoho.in',
   // Off for the general suites; tests/api/billing.test.ts turns it on.
   CREDITS_REQUIRED: false,
   BILLING_UNIT_AMOUNT: 5,

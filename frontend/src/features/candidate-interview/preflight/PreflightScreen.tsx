@@ -149,7 +149,7 @@ export function PreflightScreen({ api, session, media, language, onLanguageChang
           </div>
           <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border bg-surface p-3 text-sm text-ink has-[:checked]:border-primary">
             <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            <span>I agree to camera and microphone use for this interview. Video is not recorded or used for scoring in this prototype.</span>
+            <span>I agree to camera and microphone use for this interview. Video is not recorded. If I leave the interview window, exit full screen or paste text into an answer, a still photo from my camera may be saved for the hiring team to review. Photos are never used for scoring.</span>
           </label>
           <Notice tone="info" icon={ShieldCheck} title="How this interview works">
             AI conducts the interview; a person makes every hiring decision. Saying “I don’t know” is fine and is never marked as a wrong answer.

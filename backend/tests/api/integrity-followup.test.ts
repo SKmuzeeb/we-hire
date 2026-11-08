@@ -1,0 +1,165 @@
+import { randomUUID } from 'node:crypto'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { SEED } from '../../src/db/seed.ts'
+import { drainAll } from '../../src/services/worker.ts'
+import { createTestApp, type TestApp } from '../helpers/testApp.ts'
+
+/** A tiny valid-looking JPEG (magic bytes + padding): enough for the server's image check. */
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7), Buffer.from([0xff, 0xd9])])
+
+let t: TestApp
+beforeAll(async () => {
+  t = await createTestApp()
+})
+afterAll(async () => t.close())
+
+const recruiter = () => t.auth(SEED.users.acmeRecruiter)
+async function schedule(app: TestApp) {
+  const r = await app.app.inject({ method: 'POST', url: '/interviews', headers: app.auth(SEED.users.acmeRecruiter), payload: { candidate: { name: 'Integrity Synthetic', email: `int-${randomUUID().slice(0, 8)}@candidate.example.test` }, jobDescriptionId: SEED.jd.acme, sendInvite: false } })
+  expect(r.statusCode, r.body).toBe(201)
+  const body = r.json()
+  return { id: body.interview.interviewId as string, questions: body.interview.questions as { questionId: string }[], cand: { authorization: `Bearer ${body.candidateLink.split('#token=')[1]}` } }
+}
+function events(id: string) {
+  let seq = 0
+  return (type: string, payload: Record<string, unknown> = {}) => ({ eventId: `${id}-f${++seq}`, interviewId: id, seq, type, occurredAt: new Date(Date.now() + seq).toISOString(), source: 'client', payload })
+}
+const send = (app: TestApp, cand: Record<string, string>, evs: unknown[]) => app.app.inject({ method: 'POST', url: '/events', headers: cand, payload: { events: evs } })
+const followUp = (cand: Record<string, string>, questionId: string) => t.app.inject({ method: 'POST', url: '/candidate/followup', headers: cand, payload: { questionId } })
+
+describe('live follow-up questions (LangGraph)', () => {
+  it('asks one follow-up after a partial answer, none after a complete answer or a non-answer, and the report shows them', async () => {
+    const { id, questions, cand } = await schedule(t)
+    const ev = events(id)
+    const [q1, q2, q3, ...rest] = questions
+    expect(q3).toBeDefined()
+    await send(t, cand, [ev('interview.started'), ev('question.asked', { questionId: q1!.questionId }), ev('answer.segment', { questionId: q1!.questionId, transcript: 'I would use a queue and retry the failed jobs later on.', final: true, language: 'en' })])
+
+    const a = await followUp(cand, q1!.questionId)
+    expect(a.statusCode, a.body).toBe(200)
+    expect(a.json()).toEqual({ ask: true, say: 'Could you give a specific example from your own work?' })
+    // The candidate never sees the assessment; asking again returns the same single decision.
+    expect(a.body).not.toContain('partial')
+    expect((await followUp(cand, q1!.questionId)).json()).toEqual(a.json())
+    expect(await t.ctx.cols.followUps.countDocuments({ interviewId: id })).toBe(1)
+
+    await send(t, cand, [
+      ev('followup.asked', { questionId: q1!.questionId }),
+      ev('answer.segment', { questionId: q1!.questionId, transcript: 'At my last job our payment emails failed during an outage, so I added a retry queue with backoff.', final: true, kind: 'follow_up', language: 'en' }),
+      ev('answer.completed', { questionId: q1!.questionId }),
+    ])
+    // Completed answers are never re-opened.
+    expect((await followUp(cand, q1!.questionId)).json()).toEqual({ ask: false, say: null })
+
+    const long = 'I would first reproduce the issue with logs and metrics, then isolate the failing service, add a failing test, fix the root cause, and finally add monitoring so the same problem is caught early next time.'
+    await send(t, cand, [ev('question.asked', { questionId: q2!.questionId }), ev('answer.segment', { questionId: q2!.questionId, transcript: long, final: true, language: 'en' })])
+    expect((await followUp(cand, q2!.questionId)).json()).toEqual({ ask: false, say: null })
+    await send(t, cand, [ev('answer.completed', { questionId: q2!.questionId })])
+
+    await send(t, cand, [ev('question.asked', { questionId: q3!.questionId }), ev('answer.segment', { questionId: q3!.questionId, transcript: "I don't know", final: true, language: 'en' })])
+    expect((await followUp(cand, q3!.questionId)).json()).toEqual({ ask: false, say: null })
+    await send(t, cand, [ev('answer.completed', { questionId: q3!.questionId })])
+    for (const q of rest) await send(t, cand, [ev('question.asked', { questionId: q.questionId }), ev('answer.segment', { questionId: q.questionId, transcript: long, final: true, language: 'en' }), ev('answer.completed', { questionId: q.questionId })])
+    await drainAll(t.ctx)
+
+    const iv = await t.ctx.cols.interviews.findOne({ interviewId: id })
+    expect(iv!.progress.find((p) => p.questionId === q1!.questionId)!.followUps).toBe(1)
+    const report = (await t.app.inject({ method: 'GET', url: `/reports/${id}`, headers: recruiter() })).json()
+    const byQ = (qid: string) => report.followUps.find((f: { questionId: string }) => f.questionId === qid)
+    expect(byQ(q1!.questionId)).toMatchObject({ assessment: 'partial', question: 'Could you give a specific example from your own work?', gaps: ['no concrete example'] })
+    expect(byQ(q2!.questionId)).toMatchObject({ assessment: 'complete', question: null })
+    expect(byQ(q3!.questionId)).toMatchObject({ assessment: 'non_answer', question: null })
+    expect(report.answers.find((x: { questionId: string }) => x.questionId === q1!.questionId)).toMatchObject({ answer: expect.stringContaining('queue'), followUpAnswer: expect.stringContaining('backoff') })
+    // The follow-up answer is scored together with the main answer.
+    const e1 = report.evaluations.find((e: { questionId: string }) => e.questionId === q1!.questionId)
+    expect(e1.segmentIds).toHaveLength(2)
+  })
+
+  it('only the candidate of the interview can ask, and only for its configured questions', async () => {
+    const { questions, cand } = await schedule(t)
+    expect((await t.app.inject({ method: 'POST', url: '/candidate/followup', headers: recruiter(), payload: { questionId: questions[0]!.questionId } })).statusCode).toBe(403)
+    expect((await followUp(cand, 'not_a_question')).statusCode).toBe(400)
+  })
+})
+
+describe('integrity signals and snapshots', () => {
+  it('records leaving the interview with a camera snapshot, flags likely cheating, and serves the image to reviewers only', async () => {
+    const { id, questions, cand } = await schedule(t)
+    const away = await t.app.inject({ method: 'POST', url: '/candidate/integrity', headers: cand, payload: { kind: 'tab_hidden', questionId: questions[0]!.questionId, awayMs: 75_000 } })
+    expect(away.statusCode, away.body).toBe(201)
+    expect(away.json().snapshot).toBe(true)
+    const put = await t.app.inject({ method: 'PUT', url: `/candidate/integrity/${away.json().integrityId}/snapshot`, headers: { ...cand, 'content-type': 'image/jpeg' }, payload: JPEG })
+    expect(put.statusCode, put.body).toBe(201)
+    expect(put.json()).toMatchObject({ storage: 'mongo' })
+
+    const paste = (await t.app.inject({ method: 'POST', url: '/candidate/integrity', headers: cand, payload: { kind: 'answer_pasted', chars: 640 } })).json()
+    expect(paste.snapshot).toBe(true)
+    // Camera loss is logged, but there is nothing to photograph.
+    expect((await t.app.inject({ method: 'POST', url: '/candidate/integrity', headers: cand, payload: { kind: 'device_lost', detail: 'Camera track ended' } })).json().snapshot).toBe(false)
+    // Only real images are accepted.
+    expect((await t.app.inject({ method: 'PUT', url: `/candidate/integrity/${paste.integrityId}/snapshot`, headers: { ...cand, 'content-type': 'image/jpeg' }, payload: Buffer.from('not an image at all') })).statusCode).toBe(400)
+
+    const report = (await t.app.inject({ method: 'GET', url: `/reports/${id}`, headers: recruiter() })).json()
+    expect(report.integrity.verdict).toBe('likely_cheating')
+    expect(report.integrity.reasons.join(' ')).toMatch(/Pasted 640 characters.*Left the interview 1 time for 75 s/)
+    const withSnap = report.integrity.events.find((e: { snapshot: unknown }) => e.snapshot)
+    expect(withSnap).toMatchObject({ kind: 'tab_hidden', awayMs: 75_000, snapshot: { storage: 'mongo' } })
+    expect(JSON.stringify(report.integrity)).not.toContain('"url"')
+
+    const url = `/reports/${id}/snapshots/${withSnap.snapshot.snapshotId}`
+    const img = await t.app.inject({ method: 'GET', url, headers: recruiter() })
+    expect(img.statusCode).toBe(200)
+    expect(img.headers['content-type']).toBe('image/jpeg')
+    expect(img.rawPayload.equals(JPEG)).toBe(true)
+    expect((await t.app.inject({ method: 'GET', url, headers: cand })).statusCode).toBe(403)
+    expect((await t.app.inject({ method: 'GET', url, headers: t.auth(SEED.users.globexAdmin) })).statusCode).toBe(404)
+  })
+
+  it('reports no concerns when nothing happened', async () => {
+    const { id } = await schedule(t)
+    const report = (await t.app.inject({ method: 'GET', url: `/reports/${id}`, headers: recruiter() })).json()
+    expect(report.integrity).toMatchObject({ verdict: 'no_concerns', reasons: [], events: [] })
+  })
+})
+
+describe('snapshots in Catalyst Stratus', () => {
+  const stored = new Map<string, Buffer>()
+  const realFetch = globalThis.fetch
+  const fakeFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input)
+    if (url.startsWith('https://accounts.zoho.in/oauth/v2/token')) return new Response(JSON.stringify({ access_token: 'stratus-access', expires_in: 3600 }), { status: 200 })
+    if (url.startsWith('https://snaps-development.zohostratus.in/')) {
+      expect(new Headers(init?.headers).get('authorization')).toBe('Zoho-oauthtoken stratus-access')
+      if (init?.method === 'PUT') {
+        stored.set(url, Buffer.from(init.body as Uint8Array))
+        return new Response(null, { status: 200 })
+      }
+      const b = stored.get(url)
+      return b ? new Response(new Uint8Array(b), { status: 200, headers: { 'content-type': 'image/jpeg' } }) : new Response(null, { status: 404 })
+    }
+    return realFetch(input, init)
+  })
+  let s: TestApp
+  beforeAll(async () => {
+    vi.stubGlobal('fetch', fakeFetch)
+    s = await createTestApp({ config: { STRATUS_BUCKET_URL: 'https://snaps-development.zohostratus.in', ZOHO_CLIENT_ID: '1000.TEST', ZOHO_CLIENT_SECRET: 'secret', ZOHO_REFRESH_TOKEN: '1000.refresh' } })
+  })
+  afterAll(async () => {
+    vi.unstubAllGlobals()
+    await s.close()
+  })
+
+  it('uploads to the bucket, stores the object URL in MongoDB, and reads it back through the API', async () => {
+    const { id, cand } = await schedule(s)
+    const ev = (await s.app.inject({ method: 'POST', url: '/candidate/integrity', headers: cand, payload: { kind: 'fullscreen_exited' } })).json()
+    const put = await s.app.inject({ method: 'PUT', url: `/candidate/integrity/${ev.integrityId}/snapshot`, headers: { ...cand, 'content-type': 'image/jpeg' }, payload: JPEG })
+    expect(put.statusCode, put.body).toBe(201)
+    expect(put.json()).toMatchObject({ storage: 'stratus' })
+    const doc = await s.ctx.cols.integrityEvents.findOne({ integrityId: ev.integrityId })
+    expect(doc!.snapshot).toMatchObject({ storage: 'stratus', url: `https://snaps-development.zohostratus.in/integrity/${SEED.tenants.acme}/${id}/snap_${ev.integrityId}.jpg` })
+    expect(await s.ctx.cols.integritySnapshots.countDocuments({})).toBe(0)
+    const img = await s.app.inject({ method: 'GET', url: `/reports/${id}/snapshots/snap_${ev.integrityId}`, headers: s.auth(SEED.users.acmeRecruiter) })
+    expect(img.statusCode, img.body).toBe(200)
+    expect(img.rawPayload.equals(JPEG)).toBe(true)
+  })
+})

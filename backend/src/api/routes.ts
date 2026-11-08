@@ -19,6 +19,8 @@ import { checkInvariants } from '../services/invariants.ts'
 import { listInvites, queueInvite } from '../services/invites.ts'
 import { isOutageOpen } from '../services/outage.ts'
 import { ingestEvents } from '../services/pipeline.ts'
+import { decideFollowUp } from '../services/followUpGraph.ts'
+import { readSnapshot, recordIntegrity, storeSnapshot } from '../services/integrity.ts'
 import { grantCredits, platformCompanyInterviews, platformOverview, recordPayment } from '../services/platform.ts'
 import { approvePurchase, confirmCashfreePayment, confirmRazorpayPayment, createPurchase, getBilling, listPurchasesForReview, rejectPurchase, submitPayment } from '../services/billing.ts'
 import { heartbeat } from '../services/presence.ts'
@@ -248,6 +250,34 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const p = candidateOnly(principal(req))
     return interviewerTurn(ctx, p, p.interviewId, parse(turnBody, req.body))
   })
+  // Live follow-up (LangGraph): called after an answer is saved and before it is completed.
+  app.post('/candidate/followup', async (req) => {
+    const p = candidateOnly(principal(req))
+    return decideFollowUp(ctx, p, p.interviewId, parse(z.object({ questionId: z.string().min(1).max(128), language: z.enum(['en', 'hi', 'te']).default('en') }).strict(), req.body))
+  })
+  // Integrity signals from the room; `snapshot: true` asks the room to upload one camera frame.
+  app.post('/candidate/integrity', async (req, reply) => {
+    const p = candidateOnly(principal(req))
+    const body = parse(
+      z
+        .object({
+          kind: z.enum(['tab_hidden', 'window_blur', 'fullscreen_exited', 'answer_pasted', 'device_lost', 'permission_revoked']),
+          questionId: z.string().min(1).max(128).nullable().optional(),
+          awayMs: z.number().int().min(0).max(24 * 3600 * 1000).nullable().optional(),
+          chars: z.number().int().min(0).max(1_000_000).nullable().optional(),
+          detail: z.string().max(300).nullable().optional(),
+          occurredAt: z.string().datetime().optional(),
+        })
+        .strict(),
+      req.body,
+    )
+    return reply.status(201).send(await recordIntegrity(ctx, p, p.interviewId, body))
+  })
+  app.put('/candidate/integrity/:id/snapshot', { bodyLimit: 512 * 1024 }, async (req, reply) => {
+    const p = candidateOnly(principal(req))
+    if (!Buffer.isBuffer(req.body)) throw new AppError(400, 'bad_request', 'Expected an image/jpeg, image/png or image/webp body')
+    return reply.status(201).send(await storeSnapshot(ctx, p, p.interviewId, param(req, 'id'), req.body, String(req.headers['content-type']).split(';')[0]!))
+  })
   app.post('/candidate/transcribe', { bodyLimit: 10 * 1024 * 1024 }, async (req) => {
     const p = candidateOnly(principal(req))
     const { language } = parse(z.object({ language: z.enum(['en', 'hi', 'te']).default('en') }).strict(), req.query, 'query')
@@ -258,6 +288,10 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   // ---- Reports
   app.get('/reports', async (req) => listReports(ctx, principal(req)))
   app.get('/reports/:id', async (req) => getReport(ctx, principal(req), param(req, 'id')))
+  app.get('/reports/:id/snapshots/:snapshotId', async (req, reply) => {
+    const snap = await readSnapshot(ctx, principal(req), param(req, 'id'), param(req, 'snapshotId'))
+    return reply.type(snap.contentType).header('cache-control', 'private, max-age=300').send(snap.data)
+  })
   app.post('/reports/:id/rescore', async (req) => {
     const { mode } = parse(z.object({ mode: z.enum(['cached', 'replay']).default('cached') }).strict(), req.query, 'query')
     return rescoreInterview(ctx, principal(req), param(req, 'id'), { bypassCache: mode === 'replay' })

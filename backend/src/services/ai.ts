@@ -51,7 +51,7 @@ export async function interviewerTurn(ctx: AppContext, p: Principal, interviewId
   }
 }
 
-const JUDGING = /\b(great|good|excellent|correct|incorrect|right|wrong|impressive|perfect|nice|well done|interesting|awesome|strong|weak)\b/i
+export const JUDGING = /\b(great|good|excellent|correct|incorrect|right|wrong|impressive|perfect|nice|well done|interesting|awesome|strong|weak)\b/i
 
 const contentWords = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9.+#]+/).filter((w) => w.length > 3))
 /** True when `said` contains at least 40% of the configured question's content words. */

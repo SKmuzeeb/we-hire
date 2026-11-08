@@ -15,6 +15,7 @@ import { InterviewerPanel } from './InterviewerPanel'
 import { RoomBanners, type BannerSpec } from './RoomBanners'
 import { SelfViewTile } from './SelfViewTile'
 import { useEnvironmentMonitor } from './useEnvironmentMonitor'
+import { useIntegrityReporter } from './useIntegrityReporter'
 import { useInterviewSession, type Finish } from './useInterviewSession'
 import { useSilenceTimer } from './useSilenceTimer'
 import { useSpeechInput } from './useSpeechInput'
@@ -43,7 +44,8 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
   const avatarDriver = useRef<AvatarDriver | null>(null)
   const [tts] = useState(() => (session.channel === 'avatar' ? withAvatarLips(services.speechOutput, () => avatarDriver.current) : services.speechOutput))
   const s = useInterviewSession({ api, session, language, tts, onFinished })
-  const monitor = useEnvironmentMonitor({ stream: media.stream, log: () => {} })
+  const integrity = useIntegrityReporter({ api, stream: media.stream, questionId: s.current?.questionId ?? null })
+  const monitor = useEnvironmentMonitor({ stream: media.stream, log: integrity.log })
   const [micOn, setMicOn] = useState(true)
   const [cameraOn, setCameraOn] = useState(true)
   const [typing, setTyping] = useState(speechInputs.length === 0)
@@ -179,6 +181,8 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
           onSkip={() => void submit(true)}
           error={answerError}
           disabled={submitting}
+          onPaste={integrity.reportPaste}
+          followUp={s.followUp}
         />
       </div>
       <BottomBar

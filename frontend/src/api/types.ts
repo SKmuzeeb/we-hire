@@ -450,6 +450,55 @@ export interface ReportView {
   report: Report | null
   evaluations: Evaluation[]
   questions: ConfiguredQuestion[]
+  /** What the candidate said: the main answer and the answer to the follow-up, kept apart. */
+  answers: { questionId: string; answer: string; followUpAnswer: string }[]
+  followUps: FollowUp[]
+  integrity: IntegrityReport
+}
+
+export type FollowUpAssessment = 'complete' | 'partial' | 'wrong' | 'off_topic' | 'non_answer'
+/** The live follow-up decision for one question (LangGraph). */
+export interface FollowUp {
+  followUpId: string
+  questionId: string
+  assessment: FollowUpAssessment
+  gaps: string[]
+  question: string | null
+  reason: string
+  modelId: string
+  createdAt: string
+}
+/** What the candidate room is told: never the assessment. */
+export interface FollowUpDecision {
+  ask: boolean
+  say: string | null
+}
+
+export type IntegrityKind = 'tab_hidden' | 'window_blur' | 'fullscreen_exited' | 'answer_pasted' | 'device_lost' | 'permission_revoked'
+export interface IntegrityInput {
+  kind: IntegrityKind
+  questionId?: string | null
+  awayMs?: number | null
+  chars?: number | null
+  detail?: string | null
+  occurredAt?: string
+}
+export interface IntegrityEvent {
+  integrityId: string
+  kind: IntegrityKind
+  questionId: string | null
+  awayMs: number | null
+  chars: number | null
+  detail: string | null
+  occurredAt: string
+  snapshot: { snapshotId: string; storage: 'stratus' | 'mongo'; takenAt: string } | null
+}
+export type IntegrityVerdict = 'no_concerns' | 'some_concerns' | 'likely_cheating'
+export interface IntegrityReport {
+  verdict: IntegrityVerdict
+  reasons: string[]
+  counts: { leaves: number; awayMs: number; pastes: number; pastedChars: number; fullscreenExits: number; deviceIssues: number }
+  events: IntegrityEvent[]
 }
 
 export interface RescoreResult {

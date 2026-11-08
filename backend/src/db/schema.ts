@@ -334,6 +334,41 @@ export const collections: CollectionDef[] = [
     ],
   },
   {
+    name: 'integrity_events',
+    validator: schema(['integrityId', 'tenantId', 'interviewId', 'kind', 'occurredAt', 'receivedAt'], {
+      integrityId: id,
+      tenantId: id,
+      interviewId: id,
+      kind: { enum: ['tab_hidden', 'window_blur', 'fullscreen_exited', 'answer_pasted', 'device_lost', 'permission_revoked'] },
+      occurredAt: date,
+      receivedAt: date,
+    }),
+    indexes: [
+      { name: 'uniq_tenant_integrity', key: { tenantId: 1, integrityId: 1 }, options: unique },
+      { name: 'tenant_interview_occurredAt', key: { tenantId: 1, interviewId: 1, occurredAt: 1 } },
+    ],
+  },
+  {
+    name: 'integrity_snapshots',
+    validator: schema(['snapshotId', 'tenantId', 'interviewId', 'contentType', 'data', 'createdAt'], { snapshotId: id, tenantId: id, interviewId: id, contentType: str, data: { bsonType: 'binData' }, createdAt: date }),
+    indexes: [{ name: 'uniq_tenant_snapshot', key: { tenantId: 1, snapshotId: 1 }, options: unique }],
+  },
+  {
+    name: 'follow_ups',
+    validator: schema(['followUpId', 'tenantId', 'interviewId', 'questionId', 'assessment', 'createdAt'], {
+      followUpId: str,
+      tenantId: id,
+      interviewId: id,
+      questionId: id,
+      assessment: { enum: ['complete', 'partial', 'wrong', 'off_topic', 'non_answer'] },
+      createdAt: date,
+    }),
+    indexes: [
+      { name: 'uniq_tenant_followUp', key: { tenantId: 1, followUpId: 1 }, options: unique },
+      { name: 'tenant_interview', key: { tenantId: 1, interviewId: 1 } },
+    ],
+  },
+  {
     name: 'credit_grants',
     validator: schema(['grantId', 'tenantId', 'credits', 'note', 'grantedBy', 'createdAt'], { grantId: str, tenantId: id, credits: { bsonType: ['int', 'long'], minimum: 1 }, note: str, grantedBy: str, createdAt: date }),
     indexes: [
@@ -387,7 +422,7 @@ export const collections: CollectionDef[] = [
   {
     name: 'llm_calls',
     validator: schema(['callId', 'tenantId', 'purpose', 'provider', 'model', 'costUsd', 'createdAt'], {
-      purpose: { enum: ['question_plan', 'interviewer_turn', 'evaluation', 'transcription', 'jd_draft', 'resume_screening', 'sales'] },
+      purpose: { enum: ['question_plan', 'interviewer_turn', 'evaluation', 'transcription', 'jd_draft', 'resume_screening', 'sales', 'follow_up'] },
       costUsd: num,
     }),
     indexes: [
