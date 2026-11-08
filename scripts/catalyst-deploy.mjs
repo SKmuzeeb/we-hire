@@ -71,5 +71,12 @@ const target = project?.env.find((e) => e.idx === rc.defaults.env)
 const auth = process.env.CATALYST_TOKEN
   ? ['--token', process.env.CATALYST_TOKEN, '--project', project.id, '--org', target.id, '--dc', process.env.CATALYST_DC ?? 'in']
   : []
-const r = spawnSync(cli, ['deploy', '--only', 'appsail:vivaxai', ...auth], { stdio: 'inherit', shell: process.platform === 'win32' })
+const r = spawnSync(cli, ['deploy', '--only', 'appsail:vivaxai', ...auth], { stdio: ['inherit', 'pipe', 'pipe'], encoding: 'utf8', shell: process.platform === 'win32' })
+process.stdout.write(r.stdout ?? '')
+process.stderr.write(r.stderr ?? '')
+// The CLI exits 0 even when it skipped the AppSail ("No components deployed!"): treat that as a failure.
+if (r.status === 0 && /No components deployed|deploy skipped/i.test(`${r.stdout}${r.stderr}`)) {
+  console.error('Catalyst deployed nothing (see above).')
+  process.exit(1)
+}
 process.exit(r.status ?? 1)
