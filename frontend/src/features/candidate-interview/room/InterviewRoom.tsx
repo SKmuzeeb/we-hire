@@ -156,7 +156,13 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
 
   return (
     <div className="fixed inset-0 z-40 flex h-dvh w-screen flex-col overflow-hidden bg-room text-room-ink" data-testid="interview-room">
-      <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
+      {/* Soft brand-colour orbs drifting behind everything, as on the sign-in screen */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -top-48 -left-40 size-[34rem] rounded-full bg-primary/15 blur-3xl" style={{ animation: 'wh-drift 22s ease-in-out infinite' }} />
+        <div className="absolute -right-48 -bottom-48 size-[32rem] rounded-full bg-accent/15 blur-3xl" style={{ animation: 'wh-drift 28s ease-in-out -8s infinite' }} />
+        <div className="absolute top-1/3 left-1/2 size-[22rem] -translate-x-1/2 rounded-full bg-cyan-300/15 blur-3xl" style={{ animation: 'wh-drift 34s ease-in-out -14s infinite' }} />
+      </div>
+      <div className="relative z-[1] flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="relative flex min-h-0 flex-1 flex-col">
           <RoomBanners banners={banners} />
           <SelfViewTile stream={media.stream} cameraOn={cameraOn} micOn={micOn} level={level} />

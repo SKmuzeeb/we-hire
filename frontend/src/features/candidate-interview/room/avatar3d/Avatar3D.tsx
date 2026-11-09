@@ -51,7 +51,7 @@ export function Avatar3D({ state, onDriver, fallback, name = 'Aria' }: { state: 
   return (
     <figure className="flex w-full flex-col items-center gap-2" aria-label={`${name}, AI interviewer — ${state}`} data-testid="avatar-interviewer" data-state={state} data-render="3d">
       {/* Height-capped so the question below always fits on short (laptop) screens. */}
-      <div className={cn('relative aspect-[4/3] h-[min(36vh,320px)] max-w-full overflow-hidden rounded-2xl border bg-gradient-to-b from-[#2a3550] to-room-surface transition-shadow duration-300', state === 'speaking' && phase === 'ready' ? 'border-primary/70 shadow-[0_0_40px_rgba(79,70,229,0.35)]' : 'border-room-border')}>
+      <div className={cn('relative aspect-[4/3] h-[min(36vh,320px)] max-w-full overflow-hidden rounded-2xl border bg-gradient-to-b from-primary-soft to-white transition-shadow duration-300', state === 'speaking' && phase === 'ready' ? 'border-primary/70 shadow-[0_10px_40px_-8px_rgba(79,70,229,0.45)]' : 'border-room-border')}>
         <div ref={host} aria-hidden className={cn('absolute inset-0 transition-opacity duration-700', phase === 'ready' ? 'opacity-100' : 'opacity-0')} />
         {phase === 'loading' && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-room-muted" role="status">
