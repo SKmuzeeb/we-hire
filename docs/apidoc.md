@@ -1,4 +1,4 @@
-# API documentation — VivaXAI
+# API documentation — HIRENZO
 
 This page lists every API call, module by module.
 

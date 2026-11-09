@@ -422,7 +422,7 @@ export interface PurchaseDoc {
 
 /**
  * B2B sales room (product admin only; tenantId is always the product admin tenant). A prospect is a
- * business the product admin wants to sell VivaXAI to — business contact details, not candidates.
+ * business the product admin wants to sell HIRENZO to — business contact details, not candidates.
  */
 export interface SalesProspectDoc {
   prospectId: string

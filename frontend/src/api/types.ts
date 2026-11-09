@@ -1,4 +1,4 @@
-/** Response contracts of the VivaXAI backend (see backend/src/db/types.ts). Dates arrive as ISO strings. */
+/** Response contracts of the HIRENZO backend (see backend/src/db/types.ts). Dates arrive as ISO strings. */
 
 /** platform_admin = the product operator: sees aggregate usage and billing across companies, never a company's interviews. */
 export type Role = 'admin' | 'recruiter' | 'reviewer' | 'platform_admin'
@@ -168,7 +168,7 @@ export interface Billing {
   paymentMode: 'cashfree' | 'razorpay' | 'upi_manual' | 'none'
   plans: Plan[]
   purchases: Purchase[]
-  /** Free credits given by VivaXAI. */
+  /** Free credits given by HIRENZO. */
   grants: Pick<CreditGrant, 'credits' | 'note' | 'createdAt'>[]
 }
 /** What the browser needs to open Razorpay Checkout (no secrets). */

@@ -14,7 +14,7 @@ function num(value: string | undefined, fallback: number, min: number, max: numb
 }
 
 export const env = {
-  /** The VivaXAI backend (Node.js + MongoDB). */
+  /** The HIRENZO backend (Node.js + MongoDB). */
   apiBaseUrl: (import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8080').replace(/\/$/, ''),
   /** Speech input: server Whisper (via the backend), the browser recogniser, or typing only. */
   speechInput: pick<SpeechInputId>(import.meta.env.VITE_SPEECH_INPUT, ['whisper', 'browser', 'none'], 'browser'),

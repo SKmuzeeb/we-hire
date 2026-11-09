@@ -38,7 +38,7 @@ const schema = z.object({
   /** UPI ID that receives plan payments. It is only placed inside the QR code shown to signed-in admins. */
   UPI_PAYEE_VPA: z.string().default(''),
   /** Name sent in the UPI QR (pn=). The payer's app may still show the bank-verified account name. */
-  UPI_PAYEE_NAME: z.string().default('VivaXAI'),
+  UPI_PAYEE_NAME: z.string().default('HIRENZO'),
   /**
    * Razorpay payment gateway (UPI QR, cards, net banking). When the key id and secret are set,
    * plans are paid through Razorpay Checkout and credits are added automatically; otherwise the

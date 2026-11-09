@@ -37,7 +37,7 @@ export const testConfig = {
   LANGFUSE_SECRET_KEY: '',
   LANGFUSE_BASE_URL: 'https://cloud.langfuse.com',
   UPI_PAYEE_VPA: 'payee@upi.example',
-  UPI_PAYEE_NAME: 'VivaXAI',
+  UPI_PAYEE_NAME: 'HIRENZO',
   RAZORPAY_KEY_ID: '',
   RAZORPAY_KEY_SECRET: '',
   RAZORPAY_WEBHOOK_SECRET: '',

@@ -5,7 +5,7 @@ import { ME, mockBackend, testServices } from '@/test/mockBackend'
 import { renderRoute } from '@/test/renderRoute'
 import type { PitchSession, SalesCall, SalesProspect } from '@/api/types'
 
-const PLATFORM_ME = { ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'VivaXAI (product admin)', displayName: 'Product Admin' }
+const PLATFORM_ME = { ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'HIRENZO (product admin)', displayName: 'Product Admin' }
 const now = () => new Date().toISOString()
 
 describe('B2B sales room', () => {
@@ -25,7 +25,7 @@ describe('B2B sales room', () => {
       },
       'GET /sales/prospects/:id': () => ({ prospect: prospects[0], calls: call ? [call] : [] }),
       'POST /sales/prospects/:id/rehearse': () => {
-        call = { callId: 'call_1', prospectId: 'prs_1', mode: 'rehearsal', status: 'in_progress', turns: [{ role: 'agent', text: 'Hello, this is Viva, an AI assistant calling from VivaXAI.', at: now() }], feedback: null, durationS: null, error: null, createdAt: now(), endedAt: null }
+        call = { callId: 'call_1', prospectId: 'prs_1', mode: 'rehearsal', status: 'in_progress', turns: [{ role: 'agent', text: 'Hello, this is Viva, an AI assistant calling from HIRENZO.', at: now() }], feedback: null, durationS: null, error: null, createdAt: now(), endedAt: null }
         return { status: 201, body: call }
       },
       'POST /sales/calls/:id/reply': ({ body }) => {
@@ -40,7 +40,7 @@ describe('B2B sales room', () => {
         return call
       },
       // The mock treats a top-level "body" as the response wrapper, so wrap the draft explicitly.
-      'POST /sales/prospects/:id/proposal/draft': () => ({ status: 200, body: { subject: 'AI interviews for Example Logistics', body: 'Hello Asha,\n\nVivaXAI runs your first-round interviews. Plans: Growth ₹1000 for 30 interviews.\n\nThe VivaXAI team' } }),
+      'POST /sales/prospects/:id/proposal/draft': () => ({ status: 200, body: { subject: 'AI interviews for Example Logistics', body: 'Hello Asha,\n\nHIRENZO runs your first-round interviews. Plans: Growth ₹1000 for 30 interviews.\n\nThe HIRENZO team' } }),
       'POST /sales/prospects/:id/proposal/send': ({ body }) => {
         sent.push(body)
         prospects[0] = { ...prospects[0]!, stage: 'proposal_sent', emails: [{ subject: 'AI interviews for Example Logistics', to: 'hr@logistics.example.test', sentAt: now() }] }
@@ -65,7 +65,7 @@ describe('B2B sales room', () => {
     expect(await screen.findByRole('button', { name: /Call now/ })).toBeDisabled()
     expect(screen.getByText('Add Twilio keys to switch on real calls.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Rehearse/ }))
-    expect(await screen.findByText(/AI assistant calling from VivaXAI/)).toBeInTheDocument()
+    expect(await screen.findByText(/AI assistant calling from HIRENZO/)).toBeInTheDocument()
     await user.type(screen.getByLabelText('Your reply as the company'), 'Yes, send me the details')
     await user.click(screen.getByRole('button', { name: /Send/ }))
     expect(await screen.findByText('They want a trial.')).toBeInTheDocument()

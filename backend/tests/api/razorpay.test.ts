@@ -55,7 +55,7 @@ describe('Razorpay checkout (UPI QR, cards) with automatic credits', () => {
     expect(b).toMatchObject({ paymentMode: 'razorpay', paymentsEnabled: true })
     const r = await req('POST', '/billing/purchases', admin(), { planId: 'growth' })
     expect(r.statusCode, r.body).toBe(201)
-    expect(r.json()).toMatchObject({ method: 'razorpay', upiLink: null, checkout: { keyId: 'rzp_test_abc123', amountPaise: 100000, currency: 'INR', name: 'VivaXAI' } })
+    expect(r.json()).toMatchObject({ method: 'razorpay', upiLink: null, checkout: { keyId: 'rzp_test_abc123', amountPaise: 100000, currency: 'INR', name: 'HIRENZO' } })
     expect(r.json().checkout.orderId).toMatch(/^order_/)
     expect(JSON.stringify(r.json())).not.toContain(KEY_SECRET)
   })

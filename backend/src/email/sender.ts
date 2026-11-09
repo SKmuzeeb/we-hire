@@ -2,7 +2,7 @@ import nodemailer, { type Transporter } from 'nodemailer'
 import type { AppConfig } from '../config/env.ts'
 
 /** The product name shown in every email the platform sends. */
-export const PRODUCT_NAME = 'VivaXAI'
+export const PRODUCT_NAME = 'HIRENZO'
 
 /** Escape text placed inside an HTML email. */
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)

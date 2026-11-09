@@ -176,10 +176,10 @@ export class StubProvider implements LLMProvider {
     switch (task.kind) {
       case 'call_turn': {
         const them = said(task.transcript, 'prospect')
-        if (!task.transcript.length) value = { say: `Hello, this is Viva, an AI assistant calling from VivaXAI about AI interviews for ${task.prospect.company}. Is this a good time for two minutes?`, end: false }
+        if (!task.transcript.length) value = { say: `Hello, this is Hira, an AI assistant calling from HIRENZO about AI interviews for ${task.prospect.company}. Is this a good time for two minutes?`, end: false }
         else if (declined(them)) value = { say: 'I understand, sorry to disturb you. We will not call again. Have a good day.', end: true }
         else if (keen(them) || task.turnsLeft <= 1) value = { say: 'Thank you! I will email you a proposal and a free trial today. Have a great day.', end: true }
-        else value = { say: 'VivaXAI runs the first-round interview for you from your job description and scores every answer with evidence. How do you screen candidates today?', end: false }
+        else value = { say: 'HIRENZO runs the first-round interview for you from your job description and scores every answer with evidence. How do you screen candidates today?', end: false }
         break
       }
       case 'call_feedback': {
@@ -198,7 +198,7 @@ export class StubProvider implements LLMProvider {
       case 'proposal':
         value = {
           subject: `${['AI interviews', 'Faster first-round hiring', 'Screen candidates in minutes'][task.avoid.length % 3]} for ${task.prospect.company}`,
-          body: `Hello${task.prospect.contactName ? ` ${task.prospect.contactName}` : ''},\n\nThank you for your time. VivaXAI runs the first interview round for you: it writes questions from your job description, interviews candidates by voice in the browser and scores every answer with quoted evidence, so your team only meets the best people.\n\nIt also screens PDF resumes against a job and ranks them as best, moderate or not a fit, with reasons.\n\nPlans: Basic ₹50 for 1 interview, Growth ₹1000 for 30, Scale ₹3500 for 100. Credits never expire.\n\nStart a free trial at https://vivaxai.vercel.app or reply to book a 15-minute demo.\n\nThe VivaXAI team`,
+          body: `Hello${task.prospect.contactName ? ` ${task.prospect.contactName}` : ''},\n\nThank you for your time. HIRENZO runs the first interview round for you: it writes questions from your job description, interviews candidates by voice in the browser and scores every answer with quoted evidence, so your team only meets the best people.\n\nIt also screens PDF resumes against a job and ranks them as best, moderate or not a fit, with reasons.\n\nPlans: Basic ₹50 for 1 interview, Growth ₹1000 for 30, Scale ₹3500 for 100. Credits never expire.\n\nStart a free trial at https://vivaxai.vercel.app or reply to book a 15-minute demo.\n\nThe HIRENZO team`,
         }
         break
       case 'practice_turn': {

@@ -34,7 +34,7 @@ export const INTEREST: Record<SalesInterest, { label: string; tone: BadgeTone }>
 }
 
 /**
- * B2B sales room (product admin): companies to sell VivaXAI to, AI phone calls with feedback,
+ * B2B sales room (product admin): companies to sell HIRENZO to, AI phone calls with feedback,
  * proposal emails, and "Global business discussions" — pitch practice against an AI buyer.
  */
 export function SalesRoomPage() {

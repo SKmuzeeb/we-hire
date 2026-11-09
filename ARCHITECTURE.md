@@ -1,4 +1,4 @@
-# Architecture — how VivaXAI is built
+# Architecture — how HIRENZO is built
 
 ## The parts
 

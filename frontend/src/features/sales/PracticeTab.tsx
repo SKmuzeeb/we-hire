@@ -235,7 +235,7 @@ function Discussion({ session, onChange, onDeleted }: { session: PitchSession; o
           </div>
         </CardContent>
       </Card>
-      {session.score ? <ScoreCard score={session.score} /> : session.turns.length <= 1 && <EmptyState icon={Trophy} title="Open with a question" description="Good pitches start by asking about the buyer's hiring today, then tie VivaXAI to their numbers." />}
+      {session.score ? <ScoreCard score={session.score} /> : session.turns.length <= 1 && <EmptyState icon={Trophy} title="Open with a question" description="Good pitches start by asking about the buyer's hiring today, then tie HIRENZO to their numbers." />}
     </div>
   )
 }

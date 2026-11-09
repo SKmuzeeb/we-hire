@@ -13,7 +13,7 @@ const FEATURES = [
 
 /**
  * Left half of the sign-in and sign-up screens: brand, one calm animated card
- * of a live viva (voice + transcript) and a single rotating product point.
+ * of a live interview (voice + transcript) and a single rotating product point.
  * Decorative only — hidden from screen readers except the text.
  */
 export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }) {
@@ -32,7 +32,7 @@ export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }
         <div className="absolute -right-40 -bottom-40 size-[28rem] rounded-full bg-accent/35 blur-3xl" style={{ animation: 'wh-drift 26s ease-in-out -8s infinite' }} />
       </div>
 
-      <Logo tone="inverse" subtitle="AI viva interviews" className="relative" />
+      <Logo tone="inverse" subtitle="Intelligent hiring" className="relative" />
 
       <div className="relative mx-auto w-full max-w-md">
         <h2 className="text-3xl leading-tight font-semibold tracking-tight xl:text-[2.5rem]" style={{ animation: 'wh-fade-up .7s both' }}>
@@ -42,7 +42,7 @@ export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }
             </>
           ) : (
             <>
-              Welcome back to <span className="bg-gradient-to-r from-indigo-300 to-violet-300 bg-clip-text text-transparent">VivaXAI.</span>
+              Welcome back to <span className="bg-gradient-to-r from-indigo-300 to-violet-300 bg-clip-text text-transparent">HIRENZO.</span>
             </>
           )}
         </h2>
@@ -55,7 +55,7 @@ export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }
           <div className="flex items-center gap-3">
             <div className="relative">
               <span className="absolute inset-0 rounded-xl bg-primary" style={{ animation: 'wh-ring 2.4s ease-out infinite' }} />
-              <LogoMark animated className="relative size-10" />
+              <LogoMark animated tone="inverse" className="relative size-10" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">AI Interviewer</p>

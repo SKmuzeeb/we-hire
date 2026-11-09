@@ -20,12 +20,12 @@ Set in the Catalyst console (AppSail → Configuration → Environment Variables
 | `EMAIL_PROVIDER` | `smtp` in production | no | `smtp` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` | Gmail SMTP | no | `smtp.gmail.com` / `587` / `false` / the Gmail address |
 | `SMTP_PASS` | Gmail app password | **yes** | |
-| `EMAIL_FROM` | Sender, e.g. `VivaXAI <you@gmail.com>` | no | |
+| `EMAIL_FROM` | Sender, e.g. `HIRENZO <you@gmail.com>` | no | |
 | `CANDIDATE_EMAIL_OTP` | Candidates enter an emailed code before the interview | no | `true` |
 | `SIMULATION_LAB_ENABLED` | Synthetic test scenarios | no | `false` |
 | `CREDITS_REQUIRED` | Interviews need prepaid credits | no | `true` |
 | `UPI_PAYEE_VPA` | UPI ID inside the payment QR | no (not shown in the UI) | |
-| `UPI_PAYEE_NAME` | Name in the QR | no | `VivaXAI` |
+| `UPI_PAYEE_NAME` | Name in the QR | no | `HIRENZO` |
 | `RAZORPAY_KEY_ID` | Razorpay key id (automatic payments) | no | rzp_test_… or rzp_live_… |
 | `RAZORPAY_KEY_SECRET` | Razorpay key secret | **yes** | |
 | `RAZORPAY_WEBHOOK_SECRET` | Secret of the Razorpay webhook (order.paid) | **yes** | |

@@ -126,7 +126,7 @@ describe('recruiter workspace (live API, no demo data)', () => {
     })
     let globexCredits = 0
     const be = mockBackend({
-      'GET /me': () => ({ ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'VivaXAI (product admin)', displayName: 'Product Admin' }),
+      'GET /me': () => ({ ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'HIRENZO (product admin)', displayName: 'Product Admin' }),
       'GET /platform/overview': () => ({
         currency: 'USD',
         unitPrice: 5,
@@ -414,7 +414,7 @@ describe('plans & billing', () => {
     { planId: 'growth', name: 'Growth', interviews: 30, amount: 1000, currency: 'INR', perInterview: 33.33 },
     { planId: 'scale', name: 'Scale', interviews: 100, amount: 3500, currency: 'INR', perInterview: 35 },
   ]
-  const purchase = { purchaseId: 'pur_1', planId: 'growth', interviews: 30, amount: 1000, currency: 'INR', reference: 'VXAB23CD', status: 'awaiting_payment', utr: null, rejectReason: null, createdAt: new Date().toISOString(), submittedAt: null, reviewedAt: null, upiLink: 'upi://pay?pa=payee@upi.example&pn=VivaXAI&am=1000.00&cu=INR&tn=VivaXAI%20VXAB23CD' }
+  const purchase = { purchaseId: 'pur_1', planId: 'growth', interviews: 30, amount: 1000, currency: 'INR', reference: 'VXAB23CD', status: 'awaiting_payment', utr: null, rejectReason: null, createdAt: new Date().toISOString(), submittedAt: null, reviewedAt: null, upiLink: 'upi://pay?pa=payee@upi.example&pn=HIRENZO&am=1000.00&cu=INR&tn=HIRENZO%20VXAB23CD' }
 
   it('shows the three plans, a UPI QR without account details, and submits the transaction number', async () => {
     const be = mockBackend({

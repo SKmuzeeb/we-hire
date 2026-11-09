@@ -1,4 +1,4 @@
-# VivaXAI — AI Interview Platform
+# HIRENZO — Intelligent Recruitment & Hiring Technology
 
 **Live:** https://vivaxai.vercel.app
 
@@ -8,7 +8,7 @@
 
 ## What is this?
 
-VivaXAI (viva = a spoken interview, plus AI) runs first-round job interviews with an AI interviewer.
+HIRENZO is intelligent recruitment and hiring technology: it runs first-round job interviews with an AI interviewer.
 
 1. A company adds a job description.
 2. The AI makes 8–10 questions from it.
@@ -175,7 +175,7 @@ Register with an email listed in `PLATFORM_ADMIN_EMAILS` to become the product a
 
 ### B2B Sales Room (product admin)
 
-Sell VivaXAI to companies from **B2B Sales Room** in the product admin sidebar.
+Sell HIRENZO to companies from **B2B Sales Room** in the product admin sidebar.
 
 - **Companies & calls.** Add a company with its mobile number and a brief on how to open the call. **Call now** places a real phone call: Twilio dials and handles the audio, and on every turn our AI (Groq) decides what the agent says. The agent says it is an AI on its first line, never claims to be human, sticks to real product facts and prices, and stops when asked. "Do not call" is remembered and blocks later calls, and a call needs the box "this company agreed to be contacted". When the call ends you get feedback: what they said, objections, where to improve, interest (hot / warm / cold) and the next step. **Rehearse** runs the same agent in the browser with you playing the company — no phone call, no cost.
 - **Email proposal.** The AI drafts a proposal from your brief and the last call (**Try another** for a different version). Edit it and send it from the app's email account. **Proposals sent** lists every email.

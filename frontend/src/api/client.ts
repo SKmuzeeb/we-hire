@@ -101,7 +101,7 @@ export class ApiClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}${path}`, { method, headers, body })
     } catch {
-      throw new ApiError(0, 'Cannot reach VivaXAI right now. Check your connection and try again.')
+      throw new ApiError(0, 'Cannot reach HIRENZO right now. Check your connection and try again.')
     }
     const text = await res.text()
     let data: unknown
@@ -252,7 +252,7 @@ export class ApiClient {
   async snapshot(reportId: string, snapshotId: string): Promise<Blob> {
     const token = this.token()
     const res = await this.fetchImpl(`${this.baseUrl}/reports/${encodeURIComponent(reportId)}/snapshots/${encodeURIComponent(snapshotId)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch(() => {
-      throw new ApiError(0, 'Cannot reach VivaXAI right now. Check your connection and try again.')
+      throw new ApiError(0, 'Cannot reach HIRENZO right now. Check your connection and try again.')
     })
     if (!res.ok) throw new ApiError(res.status, `Snapshot not available (${res.status})`)
     return res.blob()
