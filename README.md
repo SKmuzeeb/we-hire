@@ -206,6 +206,10 @@ After a new company's first sign-in, the admin sees a welcome screen with the de
 
 **With Cashfree (automatic, preferred).** When `CASHFREE_APP_ID` and `CASHFREE_SECRET_KEY` are set (`CASHFREE_ENV=sandbox` for test keys, `production` for live), Buy opens the Cashfree popup: scan the UPI QR, use a UPI app, card or net banking. The server looks the order and its payments up at Cashfree (paid, full amount, INR) and adds the credits at once. Every order carries `notify_url` = `/api/billing/cashfree/webhook`, so credits are added even if the buyer closes the tab; the webhook is signed with the secret key and the order is re-checked at Cashfree before anything is credited.
 
+- **Test vs live.** Sandbox (test keys) shows Cashfree's simulator page where you pick "success" by hand; no money moves. Live keys (`cfsk_ma_prod_…`) with `CASHFREE_ENV=production` take real payments and settle to your bank account.
+- **Switching to live.** Each order remembers the mode it was made in; an unpaid test order is never reopened with live keys (the company just picks the plan again).
+- **Live account setup.** In the Cashfree dashboard (production): add the webhook `https://<site>/api/billing/cashfree/webhook` (event: payment success), and add each site that opens the checkout under Developers → Whitelisting (e.g. `vivaxai.vercel.app` and the Catalyst site).
+
 **With Razorpay (automatic).** When `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set, Buy opens the Razorpay window: scan the UPI QR, use a UPI app, card or net banking. The server checks the payment signature, looks the payment up at Razorpay (right order, full amount, captured) and adds the credits at once. A webhook (`order.paid` → `/api/billing/razorpay/webhook`) adds them even if the buyer closes the tab. Razorpay has no setup or monthly fee; it keeps a small percentage of each payment.
 
 **Without a gateway (manual UPI QR).** The company scans your UPI QR, types the 12-digit transaction number, and the product admin approves it on the **Companies** page.

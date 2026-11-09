@@ -405,6 +405,8 @@ export interface PurchaseDoc {
   gatewayOrderId?: string | null
   /** Cashfree payment session that opens its checkout for this order (not a secret; expires with the order). */
   gatewaySessionId?: string | null
+  /** Cashfree environment the order was created in. Missing on older orders, which were all sandbox. */
+  gatewayEnv?: 'sandbox' | 'production'
   /** Gateway payment that paid the order. Unique: one payment buys once. */
   gatewayPaymentId?: string | null
   /** 12-digit UPI transaction number entered by the company. Unique: one payment buys once. */

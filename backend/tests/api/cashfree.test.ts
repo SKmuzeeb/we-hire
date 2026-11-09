@@ -5,6 +5,7 @@ import { createTestApp, type TestApp } from '../helpers/testApp.ts'
 
 const SECRET = 'cfsk_ma_test_'.padEnd(40, 's')
 const API = 'https://sandbox.cashfree.com/pg'
+const LIVE_API = 'https://api.cashfree.com/pg'
 
 /** A fake Cashfree API: orders are stored as created; the test marks them paid (or underpaid). */
 const orders = new Map<string, { order_id: string; order_amount: number; order_currency: string; order_status: string; payment_session_id: string }>()
@@ -13,14 +14,15 @@ const sentBodies: Record<string, unknown>[] = []
 const realFetch = globalThis.fetch
 const fakeFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
   const url = String(input)
-  if (!url.startsWith(API)) return realFetch(input, init)
-  const path = url.slice(API.length)
+  const base = [API, LIVE_API].find((b) => url.startsWith(b))
+  if (!base) return realFetch(input, init)
+  const path = url.slice(base.length)
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
   const headers = init?.headers as Record<string, string>
   if (headers['x-client-secret'] !== SECRET) return json(401, { message: 'authentication Failed' })
   if (path === '/orders' && init?.method === 'POST') {
     const body = JSON.parse(String(init.body)) as { order_id: string; order_amount: number }
-    sentBodies.push(body)
+    sentBodies.push({ ...body, base })
     const order = { order_id: body.order_id, order_amount: body.order_amount, order_currency: 'INR', order_status: 'ACTIVE', payment_session_id: `session_${body.order_id}` }
     orders.set(order.order_id, order)
     return json(200, { cf_order_id: 1, ...order })
@@ -110,5 +112,30 @@ describe('Cashfree checkout (UPI QR, cards) with automatic credits', () => {
     const other = JSON.stringify({ type: 'PAYMENT_SUCCESS_WEBHOOK', data: { order: { order_id: 'order_from_dashboard_test' } } })
     const r2 = await req('POST', '/billing/cashfree/webhook', { 'content-type': 'application/json', 'x-webhook-signature': createHmac('sha256', SECRET).update(ts + other).digest('base64'), 'x-webhook-timestamp': ts }, other)
     expect(r2.json()).toEqual({ status: 'unknown_order' })
+  })
+
+  it('after switching to live keys, opens a new live order instead of reusing an unpaid test order, and settles it from the live API', async () => {
+    const test = (await req('POST', '/billing/purchases', admin(), { planId: 'basic' })).json()
+    expect(test.checkout.mode).toBe('sandbox')
+    const config = t.ctx.config as { CASHFREE_ENV: 'sandbox' | 'production' }
+    config.CASHFREE_ENV = 'production'
+    try {
+      const live = (await req('POST', '/billing/purchases', admin(), { planId: 'basic' })).json()
+      expect(live.purchaseId).not.toBe(test.purchaseId)
+      expect(live.checkout).toMatchObject({ provider: 'cashfree', mode: 'production' })
+      expect(sentBodies.at(-1)).toMatchObject({ base: LIVE_API, order_id: live.purchaseId, order_amount: 50 })
+      // The unpaid test order cannot be paid any more, and confirming it says why.
+      const stale = await req('POST', `/billing/purchases/${test.purchaseId}/cashfree`, admin())
+      expect(stale.statusCode).toBe(409)
+      expect(stale.json().code).toBe('order_from_other_environment')
+
+      const before = await credits()
+      pay(live.purchaseId, 50, 9100)
+      const ok = await req('POST', `/billing/purchases/${live.purchaseId}/cashfree`, admin())
+      expect(ok.statusCode, ok.body).toBe(200)
+      expect(await credits()).toBe(before + 1)
+    } finally {
+      config.CASHFREE_ENV = 'sandbox'
+    }
   })
 })
