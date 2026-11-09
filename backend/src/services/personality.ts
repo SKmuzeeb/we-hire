@@ -70,10 +70,15 @@ export async function generatePersonality(ctx: AppContext, tenantId: string, int
       createdAt: now,
     }
   } else {
-    const r = await ctx.llm.personality({ title: iv.title, answers })
-    await recordLlmCall(ctx, { tenantId, interviewId, purpose: 'personality', pricedModel: ctx.llm.evalModel }, r)
-    const parsed = personalitySchema.safeParse(r.value)
-    if (!parsed.success) throw new AppError(502, 'personality_unavailable', 'The AI returned an unusable personality report. Try again.')
+    // Like answer scoring: one retry when the model returns something unusable.
+    let r: Awaited<ReturnType<typeof ctx.llm.personality>> | null = null
+    let parsed: ReturnType<typeof personalitySchema.safeParse> | null = null
+    for (let attempt = 0; attempt < 2 && !parsed?.success; attempt++) {
+      r = await ctx.llm.personality({ title: iv.title, answers })
+      await recordLlmCall(ctx, { tenantId, interviewId, purpose: 'personality', pricedModel: ctx.llm.evalModel }, r)
+      parsed = personalitySchema.safeParse(r.value)
+    }
+    if (!r || !parsed?.success) throw new AppError(502, 'personality_unavailable', 'The AI returned an unusable personality report. Try again.')
     const out = parsed.data
     const keep = verbatim(said)
     // One entry per trait, in a fixed order; a trait the model skipped is "not enough evidence".
