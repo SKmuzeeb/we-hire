@@ -53,6 +53,10 @@ export function InterviewerPanel({
             {state}
             {thinking && <Loader2 aria-hidden className="size-3.5 motion-safe:animate-spin" />}
           </p>
+          <button type="button" onClick={onReplay} className="mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary-soft">
+            <RotateCcw aria-hidden className="size-3.5" />
+            Repeat
+          </button>
         </div>
 
         {/* The AI's voice: flows while it speaks, settles to a calm line while it listens. */}
@@ -64,23 +68,7 @@ export function InterviewerPanel({
           {turn ? <TypedCaption key={turn.say} text={turn.say} speaking={speaking} question={question.text} /> : <p className="text-2xl font-medium text-ink-muted">…</p>}
         </div>
 
-        <div className="w-full rounded-2xl border border-room-border bg-white/60 px-5 py-4 text-left backdrop-blur">
-          <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded-full bg-gradient-to-r from-primary to-accent px-2.5 py-0.5 font-semibold text-white">
-              Question {question.ordinal} of {total}
-            </span>
-            <span className="rounded-full bg-primary-soft px-2.5 py-0.5 font-medium text-primary-ink">{question.competency}</span>
-            <span className="text-ink-muted">{question.answerType === 'open' ? 'Open answer' : 'Short answer'}</span>
-            <button type="button" onClick={onReplay} className="ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-medium text-primary hover:bg-primary-soft">
-              <RotateCcw aria-hidden className="size-3.5" />
-              Repeat question
-            </button>
-          </div>
-          <p className="text-[15px] leading-relaxed text-ink-secondary" data-question-id={question.questionId}>
-            {question.text}
-          </p>
-        </div>
-        <p className="sr-only" aria-live="polite">
+        <p className="sr-only" data-question-id={question.questionId}>
           Question {question.ordinal} of {total}: {question.text}
         </p>
       </div>

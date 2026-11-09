@@ -13,6 +13,8 @@ const session = (over: Record<string, unknown> = {}) => ({
   status: 'scheduled',
   deadlineAt: new Date(Date.now() + 86_400_000).toISOString(),
   remainingS: 600,
+  timeUsedS: 0,
+  plannedDurationS: 1800,
   lastSeq: 0,
   questions: [1, 2].map((n) => ({ questionId: `${ID}_q${n}`, ordinal: n, competency: 'API design', answerType: 'open', text: `Configured question ${n}?`, expectedSeconds: 60 })),
   progress: [1, 2].map((n) => ({ questionId: `${ID}_q${n}`, status: 'not_asked' })),
@@ -145,11 +147,11 @@ describe('candidate interview room (server-backed)', () => {
     window.history.replaceState(null, '', path)
     renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
     await start(user)
-    expect(await screen.findByText('Configured question 1?')).toBeInTheDocument()
+    expect(await screen.findByText(`Phrased ${ID}_q1`)).toBeInTheDocument()
     await waitFor(() => expect(be.received.map((e) => e.type)).toEqual(expect.arrayContaining(['interview.started', 'question.asked', 'question.audio_completed'])))
     await user.type(screen.getByRole('textbox', { name: /your answer/i }), 'Use an idempotency key under a unique index.')
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
-    expect(await screen.findByText('Configured question 2?')).toBeInTheDocument()
+    expect(await screen.findByText(`Phrased ${ID}_q2`)).toBeInTheDocument()
     expect(screen.getByText('Saved to server')).toBeInTheDocument()
     const seg = be.received.find((e) => e.type === 'answer.segment')!
     expect(seg.payload).toMatchObject({ questionId: `${ID}_q1`, transcript: 'Use an idempotency key under a unique index.' })
@@ -166,7 +168,7 @@ describe('candidate interview room (server-backed)', () => {
     const user = userEvent.setup()
     renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
     await start(user)
-    await screen.findByText('Configured question 1?')
+    await screen.findByText(`Phrased ${ID}_q1`)
     await user.type(screen.getByRole('textbox', { name: /your answer/i }), 'I would retry it.')
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
     expect(await screen.findByText('Could you give a specific example from your own work?')).toBeInTheDocument()
@@ -177,7 +179,7 @@ describe('candidate interview room (server-backed)', () => {
 
     await user.type(screen.getByRole('textbox', { name: /your answer to the follow-up/i }), 'Our payment emails failed, so I added a retry queue.')
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
-    expect(await screen.findByText('Configured question 2?')).toBeInTheDocument()
+    expect(await screen.findByText(`Phrased ${ID}_q2`)).toBeInTheDocument()
     const segs = be.received.filter((e) => e.type === 'answer.segment' && e.payload.questionId === `${ID}_q1`)
     expect(segs.map((e) => e.payload.kind)).toEqual(['answer', 'follow_up'])
     expect(segs[1]!.payload.transcript).toBe('Our payment emails failed, so I added a retry queue.')
@@ -190,10 +192,20 @@ describe('candidate interview room (server-backed)', () => {
     const user = userEvent.setup()
     renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
     await start(user)
-    await screen.findByText('Configured question 1?')
+    await screen.findByText(`Phrased ${ID}_q1`)
     screen.getByRole('textbox', { name: /your answer/i }).focus()
     await user.paste('An idempotency key is stored with a unique index so a retried request returns the first response.')
     await waitFor(() => expect(be.integrity).toEqual([expect.objectContaining({ kind: 'answer_pasted', chars: 97, questionId: `${ID}_q1` })]))
+  })
+
+  it('the interview timer continues from the time already used when the candidate resumes', async () => {
+    const be = backend({ session: { status: 'interrupted', timeUsedS: 754, plannedDurationS: 1800 } })
+    const user = userEvent.setup()
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    await start(user)
+    const timer = await screen.findByRole('timer')
+    expect(timer).toHaveTextContent(/12:3\d/)
+    expect(timer).toHaveTextContent('30 min')
   })
 
   it('rejects an empty answer without sending anything', async () => {
@@ -201,7 +213,7 @@ describe('candidate interview room (server-backed)', () => {
     const user = userEvent.setup()
     renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
     await start(user)
-    await screen.findByText('Configured question 1?')
+    await screen.findByText(`Phrased ${ID}_q1`)
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
     expect(screen.getByRole('alert')).toHaveTextContent(/your answer is empty/i)
     expect(be.received.some((e) => e.type === 'answer.completed')).toBe(false)
@@ -212,7 +224,7 @@ describe('candidate interview room (server-backed)', () => {
     const user = userEvent.setup()
     renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
     await start(user)
-    await screen.findByText('Configured question 1?')
+    await screen.findByText(`Phrased ${ID}_q1`)
     await waitFor(() => expect(be.received.length).toBeGreaterThanOrEqual(3))
     let fail = 1
     const attempts: string[] = []
@@ -229,7 +241,7 @@ describe('candidate interview room (server-backed)', () => {
     expect((await screen.findAllByText(/Not saved yet/)).length).toBeGreaterThan(0)
     // The typed answer stays on screen while it is not saved.
     expect(screen.getByRole('textbox', { name: /your answer/i })).toHaveValue('Answer during an outage.')
-    await waitFor(() => expect(screen.getByText('Configured question 2?')).toBeInTheDocument(), { timeout: 4000 })
+    await waitFor(() => expect(screen.getByText(`Phrased ${ID}_q2`)).toBeInTheDocument(), { timeout: 4000 })
     expect(attempts[0]).toBe(attempts[1]) // the retry resent exactly the same events (same ids)
     expect(be.received.filter((e) => e.type === 'answer.segment')).toHaveLength(1)
   })
@@ -240,8 +252,8 @@ describe('candidate interview room (server-backed)', () => {
     renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
     expect(await screen.findByText(/1 of 2 answers are saved/)).toBeInTheDocument()
     await start(user)
-    expect(await screen.findByText('Configured question 2?')).toBeInTheDocument()
-    expect(screen.queryByText('Configured question 1?')).not.toBeInTheDocument()
+    expect(await screen.findByText(`Phrased ${ID}_q2`)).toBeInTheDocument()
+    expect(screen.queryByText(`Phrased ${ID}_q1`)).not.toBeInTheDocument()
     expect(screen.getByText('half of my answer')).toBeInTheDocument()
     await waitFor(() => expect(be.received[0]?.seq).toBe(10))
   })
@@ -251,7 +263,7 @@ describe('candidate interview room (server-backed)', () => {
     const user = userEvent.setup()
     renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
     await start(user)
-    await screen.findByText('Configured question 1?')
+    await screen.findByText(`Phrased ${ID}_q1`)
     await user.click(screen.getByRole('button', { name: /exit interview/i }))
     await user.click(screen.getByRole('button', { name: /^exit interview$/i }))
     expect(await screen.findByRole('heading', { name: 'Interview paused' })).toBeInTheDocument()
@@ -263,7 +275,7 @@ describe('candidate interview room (server-backed)', () => {
     const user = userEvent.setup()
     renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
     await start(user)
-    await screen.findByText('Configured question 1?')
+    await screen.findByText(`Phrased ${ID}_q1`)
     await user.click(screen.getByRole('button', { name: /i want to stop/i }))
     await user.click(screen.getAllByRole('button', { name: /i want to stop/i }).at(-1)!)
     expect(await screen.findByText(/not an automatic rejection/i)).toBeInTheDocument()
@@ -275,7 +287,7 @@ describe('candidate interview room (server-backed)', () => {
     const user = userEvent.setup()
     renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
     await start(user)
-    await screen.findByText('Configured question 2?')
+    await screen.findByText(`Phrased ${ID}_q2`)
     await user.click(screen.getByRole('button', { name: /skip question/i }))
     expect(await screen.findByText('Interview complete. A human reviewer will make the decision.')).toBeInTheDocument()
     expect(be.received.find((e) => e.type === 'answer.segment')?.payload.transcript).toBe('')

@@ -11,6 +11,7 @@ import type { MediaSession } from '../media/useMediaSession'
 import { AnswerPanel } from './AnswerPanel'
 import { BottomBar } from './BottomBar'
 import { withAvatarLips, type AvatarDriver } from './avatar3d/talkingAvatar'
+import { InterviewClock, useInterviewClock } from './InterviewClock'
 import { InterviewerPanel } from './InterviewerPanel'
 import { RoomBanners, type BannerSpec } from './RoomBanners'
 import { SelfViewTile } from './SelfViewTile'
@@ -56,7 +57,8 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
   const [submitting, setSubmitting] = useState(false)
   const level = useAudioLevel(media.stream, micOn)
   const questionId = s.current?.questionId ?? ''
-  const elapsed = useSecondsSince('session')
+  // Counts from the time used in earlier sittings, so a resumed interview carries on instead of restarting at 0.
+  const elapsed = useInterviewClock(session.timeUsedS, monitor.online && !exitOpen)
   const questionSeconds = useSecondsSince(questionId)
 
   // Offline periods are reported after reconnecting, with real timestamps; the server decides pause vs interruption.
@@ -165,6 +167,7 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
       <div className="relative z-[1] flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="relative flex min-h-0 flex-1 flex-col">
           <RoomBanners banners={banners} />
+          <InterviewClock seconds={elapsed} plannedS={session.plannedDurationS} running={monitor.online && !exitOpen} />
           <SelfViewTile stream={media.stream} cameraOn={cameraOn} micOn={micOn} level={level} />
           <InterviewerPanel turn={s.turn} question={s.current} total={s.total} thinking={s.thinking} speaking={s.speaking} onReplay={s.replay} channel={session.channel} onAvatarDriver={(d) => (avatarDriver.current = d)} />
         </div>

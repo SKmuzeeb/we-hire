@@ -624,6 +624,9 @@ export interface CandidateSession {
   status: InterviewStatus
   deadlineAt: string
   remainingS: number
+  /** Interview time already used (earlier sittings included): the room's clock continues from here on resume. */
+  timeUsedS: number
+  plannedDurationS: number
   lastSeq: number
   questions: Pick<ConfiguredQuestion, 'questionId' | 'ordinal' | 'competency' | 'answerType' | 'text' | 'expectedSeconds'>[]
   progress: { questionId: string; status: QuestionStatus }[]

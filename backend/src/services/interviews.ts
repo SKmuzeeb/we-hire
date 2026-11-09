@@ -285,6 +285,9 @@ export async function candidateSession(ctx: AppContext, p: Principal, interviewI
     status: iv.status,
     deadlineAt: iv.deadlineAt,
     remainingS: Math.max(0, iv.plannedDurationS - iv.timeUsedS),
+    // Interview time so far (including the stretch still running), so the room's clock continues on resume.
+    timeUsedS: iv.timeUsedS + (iv.status === 'in_progress' && iv.lastActiveAt ? Math.max(0, Math.round((ctx.now().getTime() - iv.lastActiveAt.getTime()) / 1000)) : 0),
+    plannedDurationS: iv.plannedDurationS,
     lastSeq: last[0]?.seq ?? 0,
     questions: iv.questions.map((q) => ({ questionId: q.questionId, ordinal: q.ordinal, competency: q.competency, answerType: q.answerType, text: q.text, expectedSeconds: q.expectedSeconds })),
     progress: iv.progress.map((x) => ({ questionId: x.questionId, status: x.status })),
