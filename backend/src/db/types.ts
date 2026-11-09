@@ -559,6 +559,34 @@ export interface FollowUpDoc {
   createdAt: Date
 }
 
+export type PersonalityTrait = 'communication' | 'structured_thinking' | 'ownership' | 'collaboration' | 'adaptability' | 'confidence'
+export type TraitLevel = 'high' | 'moderate' | 'low' | 'not_enough_evidence'
+export type HonestyLevel = 'high' | 'moderate' | 'low' | 'unclear'
+
+/**
+ * Personality and work-style observations from one interview's answers, with honesty. AI observations
+ * backed by verbatim quotes, for a human reviewer: not a psychometric test, never part of the score.
+ */
+export interface PersonalityReportDoc {
+  tenantId: string
+  interviewId: string
+  traits: { trait: PersonalityTrait; level: TraitLevel; summary: string; evidence: string[] }[]
+  workStyle: string
+  strengths: string[]
+  watchouts: string[]
+  honesty: {
+    level: HonestyLevel
+    /** What the model saw in the answers (admitting gaps, consistency with follow-ups, over-claiming). */
+    candor: HonestyLevel
+    /** The room's integrity verdict at generation time; it caps the level (possible cheating → at most low). */
+    integrityVerdict: 'no_concerns' | 'some_concerns' | 'likely_cheating'
+    reasons: string[]
+  }
+  modelId: string
+  promptVersion: string
+  createdAt: Date
+}
+
 /** Outbound email (candidate invite). The link with its token is built at send time and never stored. */
 export interface EmailDoc {
   emailId: string
@@ -631,7 +659,7 @@ export interface LlmCallDoc {
   callId: string
   tenantId: string
   interviewId: string | null
-  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription' | 'jd_draft' | 'resume_screening' | 'sales' | 'follow_up'
+  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription' | 'jd_draft' | 'resume_screening' | 'sales' | 'follow_up' | 'personality'
   provider: 'stub' | 'groq'
   model: string
   inputTokens: number

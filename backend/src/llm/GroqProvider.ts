@@ -1,6 +1,6 @@
-import { evaluationPrompt, followUpPrompt, jdDraftPrompt, planPrompt, screenPrompt, turnPrompt, type ChatMessage } from './prompts.ts'
+import { evaluationPrompt, followUpPrompt, jdDraftPrompt, personalityPrompt, planPrompt, screenPrompt, turnPrompt, type ChatMessage } from './prompts.ts'
 import { salesPrompt } from './salesPrompts.ts'
-import { LLMError, type EvaluationContext, type FollowUpContext, type JdDraftContext, type LLMProvider, type LLMResult, type PlanContext, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
+import { LLMError, type EvaluationContext, type FollowUpContext, type JdDraftContext, type LLMProvider, type LLMResult, type PersonalityContext, type PlanContext, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
 
 export interface GroqConfig {
   apiKey: string
@@ -142,6 +142,11 @@ export class GroqProvider implements LLMProvider {
   followUp(ctx: FollowUpContext) {
     // Live, between two questions: the fast chat model, near-deterministic.
     return this.chat(this.cfg.chatModel, followUpPrompt(ctx), 0.2, 1500)
+  }
+
+  personality(ctx: PersonalityContext) {
+    // Like scoring: the eval model, temperature 0, so the same answers give the same report.
+    return this.chat(this.cfg.evalModel, personalityPrompt(ctx), 0, 4000)
   }
 
   draftJobDescription(ctx: JdDraftContext) {

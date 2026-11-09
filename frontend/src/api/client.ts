@@ -2,6 +2,7 @@ import { env } from '@/config/env'
 import type {
   FollowUpDecision,
   IntegrityInput,
+  PersonalityReport,
   Billing,
   CreditGrant,
   PitchSession,
@@ -175,6 +176,8 @@ export class ApiClient {
 
   reports = () => this.request<Report[]>('GET', '/reports')
   report = (id: string) => this.request<ReportView>('GET', `/reports/${encodeURIComponent(id)}`)
+  /** Make (or remake) the personality and honesty report for a finished interview. */
+  generatePersonality = (id: string) => this.request<PersonalityReport>('POST', `/reports/${encodeURIComponent(id)}/personality`)
   rescore = (id: string, mode: 'cached' | 'replay') => this.request<RescoreResult>('POST', `/reports/${encodeURIComponent(id)}/rescore?mode=${mode}`)
 
   inbox = (q: { status?: 'pending' | 'resolved' } = {}) => this.request<InboxItem[]>('GET', `/inbox${q.status ? `?status=${q.status}` : ''}`)

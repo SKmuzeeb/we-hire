@@ -1,5 +1,5 @@
 import { traceGeneration } from '../observability/langfuse.ts'
-import type { EvaluationContext, FollowUpContext, JdDraftContext, LLMProvider, PlanContext, SalesTask, ScreenContext, TurnContext } from './types.ts'
+import type { EvaluationContext, FollowUpContext, JdDraftContext, LLMProvider, PersonalityContext, PlanContext, SalesTask, ScreenContext, TurnContext } from './types.ts'
 
 /**
  * Wraps any provider so each call is recorded in Langfuse as a generation.
@@ -32,6 +32,11 @@ export class TracedProvider implements LLMProvider {
   followUp(ctx: FollowUpContext) {
     // The answer is candidate data: only the question and the answer length go to Langfuse.
     return traceGeneration('follow-up-decision', this.chatModel, { question: ctx.question.text, chars: ctx.answer.length, language: ctx.language }, () => this.inner.followUp(ctx))
+  }
+
+  personality(ctx: PersonalityContext) {
+    // Candidate answers stay out of Langfuse: only how many answers and follow-ups were assessed.
+    return traceGeneration('personality-report', this.evalModel, { title: ctx.title, answers: ctx.answers.length, followUps: ctx.answers.filter((a) => a.followUp).length }, () => this.inner.personality(ctx))
   }
 
   draftJobDescription(ctx: JdDraftContext) {

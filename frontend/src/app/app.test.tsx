@@ -247,6 +247,24 @@ describe('evaluation report', () => {
         { integrityId: 'int_b', kind: 'answer_pasted', questionId: 'q1', awayMs: null, chars: 640, detail: null, occurredAt: new Date().toISOString(), snapshot: null },
       ],
     },
+    personality: {
+      interviewId: 'int_r',
+      traits: [
+        { trait: 'communication', level: 'high', summary: 'Clear and concise.', evidence: ['I would store the key with the response.'] },
+        { trait: 'structured_thinking', level: 'moderate', summary: 'Breaks the problem into steps.', evidence: [] },
+        { trait: 'ownership', level: 'not_enough_evidence', summary: 'Not shown.', evidence: [] },
+        { trait: 'collaboration', level: 'not_enough_evidence', summary: 'Not shown.', evidence: [] },
+        { trait: 'adaptability', level: 'low', summary: 'Little evidence of learning.', evidence: [] },
+        { trait: 'confidence', level: 'moderate', summary: 'States views with reasons.', evidence: [] },
+      ],
+      workStyle: 'Methodical and direct.',
+      strengths: ['Clear explanations'],
+      watchouts: ['Short answers'],
+      honesty: { level: 'low', candor: 'high', integrityVerdict: 'likely_cheating', reasons: ['The interview room recorded signs of possible cheating (see Integrity).', 'Admits what they do not know.'] },
+      modelId: 'stub',
+      promptVersion: 'personality@1.0.0',
+      createdAt: new Date().toISOString(),
+    },
   }
 
   it('shows labels, non-answers as "Not scored", injection flags, language and the human-decision statement', async () => {
@@ -280,6 +298,29 @@ describe('evaluation report', () => {
     expect(be.calls.some((c) => c.path === '/reports/int_r/snapshots/snap_int_a')).toBe(true)
     expect(within(screen.getByLabelText('Integrity timeline')).getByText(/640 characters/)).toBeInTheDocument()
     vi.unstubAllGlobals()
+  })
+
+  it('shows the personality and honesty report, lowered by integrity signals, with the candidate’s words as evidence', async () => {
+    const be = mockBackend({ ...base, 'GET /reports/int_r': () => report })
+    renderRoute('/reports/int_r', testServices(be.fetchImpl))
+    const honesty = await screen.findByLabelText('Honesty')
+    expect(within(honesty).getByText('Low')).toBeInTheDocument()
+    expect(within(honesty).getByText(/answers alone: high; lowered by integrity signals/)).toBeInTheDocument()
+    const traits = screen.getByLabelText('Traits')
+    expect(within(traits).getByText('Communication')).toBeInTheDocument()
+    expect(within(traits).getByText('“I would store the key with the response.”')).toBeInTheDocument()
+    expect(within(traits).getAllByText('Not enough evidence')).toHaveLength(2)
+    expect(screen.getByText('Methodical and direct.')).toBeInTheDocument()
+  })
+
+  it('generates the personality report when it is missing', async () => {
+    const be = mockBackend({ ...base, 'GET /reports/int_r': () => ({ ...report, personality: null }), 'POST /reports/int_r/personality': () => report.personality })
+    const user = userEvent.setup()
+    renderRoute('/reports/int_r', testServices(be.fetchImpl))
+    expect(await screen.findByText(/Not generated yet/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^generate$/i }))
+    expect(await screen.findByLabelText('Honesty')).toBeInTheDocument()
+    expect(be.calls.some((c) => c.method === 'POST' && c.path === '/reports/int_r/personality')).toBe(true)
   })
 })
 

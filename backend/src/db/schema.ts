@@ -369,6 +369,11 @@ export const collections: CollectionDef[] = [
     ],
   },
   {
+    name: 'personality_reports',
+    validator: schema(['tenantId', 'interviewId', 'traits', 'honesty', 'createdAt'], { tenantId: id, interviewId: id, traits: { bsonType: 'array' }, honesty: { bsonType: 'object' }, createdAt: date }),
+    indexes: [{ name: 'uniq_tenant_interview', key: { tenantId: 1, interviewId: 1 }, options: unique }],
+  },
+  {
     name: 'credit_grants',
     validator: schema(['grantId', 'tenantId', 'credits', 'note', 'grantedBy', 'createdAt'], { grantId: str, tenantId: id, credits: { bsonType: ['int', 'long'], minimum: 1 }, note: str, grantedBy: str, createdAt: date }),
     indexes: [
@@ -422,7 +427,7 @@ export const collections: CollectionDef[] = [
   {
     name: 'llm_calls',
     validator: schema(['callId', 'tenantId', 'purpose', 'provider', 'model', 'costUsd', 'createdAt'], {
-      purpose: { enum: ['question_plan', 'interviewer_turn', 'evaluation', 'transcription', 'jd_draft', 'resume_screening', 'sales', 'follow_up'] },
+      purpose: { enum: ['question_plan', 'interviewer_turn', 'evaluation', 'transcription', 'jd_draft', 'resume_screening', 'sales', 'follow_up', 'personality'] },
       costUsd: num,
     }),
     indexes: [

@@ -21,6 +21,7 @@ import { isOutageOpen } from '../services/outage.ts'
 import { ingestEvents } from '../services/pipeline.ts'
 import { decideFollowUp } from '../services/followUpGraph.ts'
 import { readSnapshot, recordIntegrity, storeSnapshot } from '../services/integrity.ts'
+import { regeneratePersonality } from '../services/personality.ts'
 import { grantCredits, platformCompanyInterviews, platformOverview, recordPayment } from '../services/platform.ts'
 import { approvePurchase, confirmCashfreePayment, confirmRazorpayPayment, createPurchase, getBilling, listPurchasesForReview, rejectPurchase, submitPayment } from '../services/billing.ts'
 import { heartbeat } from '../services/presence.ts'
@@ -288,6 +289,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   // ---- Reports
   app.get('/reports', async (req) => listReports(ctx, principal(req)))
   app.get('/reports/:id', async (req) => getReport(ctx, principal(req), param(req, 'id')))
+  app.post('/reports/:id/personality', async (req) => regeneratePersonality(ctx, principal(req), param(req, 'id')))
   app.get('/reports/:id/snapshots/:snapshotId', async (req, reply) => {
     const snap = await readSnapshot(ctx, principal(req), param(req, 'id'), param(req, 'snapshotId'))
     return reply.type(snap.contentType).header('cache-control', 'private, max-age=300').send(snap.data)

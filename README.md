@@ -153,6 +153,15 @@ Run these from the main folder.
 - Photos go to **Catalyst Stratus** when `STRATUS_BUCKET_URL` and the `ZOHO_*` settings are filled in. Otherwise they are kept in MongoDB. Either way the object path/URL is stored on the event in `integrity_events`. The bucket stays private: reviewers see photos through the API.
 - The report shows a verdict (**No concerns / Some concerns / Possible cheating**) with the reasons, the photos and a full timeline. It never changes the score or decides anything: a person reviews it.
 
+### Personality & honesty report
+
+- Made automatically right after scoring (and with **Generate / Regenerate** on the report page for older interviews). Stored in `personality_reports`.
+- **Six job-related traits:** communication, structured thinking, ownership, collaboration, adaptability, confidence. Each is high / moderate / low / not enough evidence, with a one-line summary and up to three of the candidate's own sentences as proof. A quote that is not found word for word in the answers is dropped.
+- **Work style, strengths and watch-outs** in a few lines.
+- **Honesty level:** from the answers (admits what they don't know vs. bluffing; does the follow-up answer agree with the first answer?) and capped by the Integrity signals. Possible cheating means honesty is at most low; some concerns means at most moderate. The report says when it was lowered and why.
+- It is an aid for the reviewer, not a psychometric test. It never guesses age, gender, religion, caste, health or accent, and it never changes the score or the decision.
+- Try it with real Groq and a synthetic interview: `cd backend && npx tsx --env-file=.env scripts/personality-live-check.ts`.
+
 ## Avatar interviews (free 3D interviewer)
 
 - With **Channel: Avatar**, a 3D person asks the questions and moves their lips with the voice.

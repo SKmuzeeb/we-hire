@@ -10,6 +10,7 @@ import { audit } from './audit.ts'
 import { createInboxItemTx } from './effects.ts'
 import { runEvaluationGraph, type QuestionVerdict } from './evaluationGraph.ts'
 import { summarizeIntegrity } from './integrity.ts'
+import { generatePersonality } from './personality.ts'
 import { withTrace } from '../observability/langfuse.ts'
 
 const hide = { projection: { _id: 0 } } as const
@@ -179,6 +180,8 @@ export async function evaluateInterview(ctx: AppContext, tenantId: string, inter
     }
     await audit(ctx, { kind: 'system', actorId: 'system:evaluator', tenantId }, `evaluate:${interviewId}`, { action: 'report.generated', resourceType: 'report', resourceId: interviewId, interviewId, metadata: { band: agg.band, coverage: agg.coverage } }, session)
   })
+  // Best effort: the fit report is complete without it, and it can be generated later from the report page.
+  await generatePersonality(ctx, tenantId, interviewId).catch((err) => console.warn('[personality] not generated:', err instanceof Error ? err.message : String(err)))
   return { skipped: false, band: agg.band }
 }
 
@@ -186,12 +189,13 @@ export async function getReport(ctx: AppContext, p: Principal, interviewId: stri
   requireUser(p, ['admin', 'recruiter', 'reviewer'])
   const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, hide)
   if (!iv) throw notFound('Interview')
-  const [report, evaluations, followUps, integrityEvents, segments] = await Promise.all([
+  const [report, evaluations, followUps, integrityEvents, segments, personality] = await Promise.all([
     ctx.cols.reports.findOne({ tenantId: p.tenantId, interviewId }, hide),
     ctx.cols.evaluations.find({ tenantId: p.tenantId, interviewId }, hide).toArray(),
     ctx.cols.followUps.find({ tenantId: p.tenantId, interviewId }, hide).toArray(),
     ctx.cols.integrityEvents.find({ tenantId: p.tenantId, interviewId }, hide).sort({ occurredAt: 1 }).toArray(),
     ctx.cols.segments.find({ tenantId: p.tenantId, interviewId, excludedReason: null }, { projection: { _id: 0, questionId: 1, kind: 1, transcript: 1, seq: 1 } }).sort({ seq: 1 }).toArray(),
+    ctx.cols.personalityReports.findOne({ tenantId: p.tenantId, interviewId }, hide),
   ])
   const order = new Map(iv.questions.map((q) => [q.questionId, q.ordinal]))
   const join = (questionId: string, kind: 'answer' | 'follow_up') => segments.filter((s) => s.questionId === questionId && s.kind === kind).map((s) => s.transcript).join(' ').trim()
@@ -205,6 +209,7 @@ export async function getReport(ctx: AppContext, p: Principal, interviewId: stri
     followUps,
     // Snapshot bytes are fetched separately (GET /reports/:id/snapshots/:snapshotId); the Stratus URL stays server-side.
     integrity: { ...summarizeIntegrity(integrityEvents), events: integrityEvents.map(({ snapshot, ...e }) => ({ ...e, snapshot: snapshot && { snapshotId: snapshot.snapshotId, storage: snapshot.storage, takenAt: snapshot.takenAt } })) },
+    personality,
   }
 }
 

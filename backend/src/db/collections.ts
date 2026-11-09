@@ -7,6 +7,7 @@ import type {
   CandidateDoc,
   CreditGrantDoc,
   FollowUpDoc,
+  PersonalityReportDoc,
   IntegrityEventDoc,
   IntegritySnapshotDoc,
   PitchSessionDoc,
@@ -57,6 +58,7 @@ export interface Collections {
   integrityEvents: Collection<IntegrityEventDoc>
   integritySnapshots: Collection<IntegritySnapshotDoc>
   followUps: Collection<FollowUpDoc>
+  personalityReports: Collection<PersonalityReportDoc>
   salesProspects: Collection<SalesProspectDoc>
   salesCalls: Collection<SalesCallDoc>
   pitchSessions: Collection<PitchSessionDoc>
@@ -92,6 +94,7 @@ export function getCollections(db: Db): Collections {
     integrityEvents: db.collection('integrity_events'),
     integritySnapshots: db.collection('integrity_snapshots'),
     followUps: db.collection('follow_ups'),
+    personalityReports: db.collection('personality_reports'),
     salesProspects: db.collection('sales_prospects'),
     salesCalls: db.collection('sales_calls'),
     pitchSessions: db.collection('pitch_sessions'),

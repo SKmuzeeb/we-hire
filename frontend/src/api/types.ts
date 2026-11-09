@@ -454,6 +454,24 @@ export interface ReportView {
   answers: { questionId: string; answer: string; followUpAnswer: string }[]
   followUps: FollowUp[]
   integrity: IntegrityReport
+  /** Made after scoring; null until then (or when it could not be made — the reviewer can generate it). */
+  personality: PersonalityReport | null
+}
+
+export type PersonalityTrait = 'communication' | 'structured_thinking' | 'ownership' | 'collaboration' | 'adaptability' | 'confidence'
+export type TraitLevel = 'high' | 'moderate' | 'low' | 'not_enough_evidence'
+export type HonestyLevel = 'high' | 'moderate' | 'low' | 'unclear'
+/** AI observations from the answers with verbatim evidence, for a person to review. Never part of the score. */
+export interface PersonalityReport {
+  interviewId: string
+  traits: { trait: PersonalityTrait; level: TraitLevel; summary: string; evidence: string[] }[]
+  workStyle: string
+  strengths: string[]
+  watchouts: string[]
+  honesty: { level: HonestyLevel; candor: HonestyLevel; integrityVerdict: IntegrityVerdict; reasons: string[] }
+  modelId: string
+  promptVersion: string
+  createdAt: string
 }
 
 export type FollowUpAssessment = 'complete' | 'partial' | 'wrong' | 'off_topic' | 'non_answer'

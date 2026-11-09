@@ -1,6 +1,6 @@
-import { evaluationPrompt, followUpPrompt, jdDraftPrompt, planPrompt, screenPrompt, turnPrompt } from './prompts.ts'
+import { evaluationPrompt, followUpPrompt, jdDraftPrompt, personalityPrompt, planPrompt, screenPrompt, turnPrompt } from './prompts.ts'
 import { salesPrompt } from './salesPrompts.ts'
-import { estimateTokens, LLMError, MAX_SCORE, type EvaluationContext, type FollowUpContext, type JdDraftContext, type LLMProvider, type LLMResult, type PlanContext, type PlanQuestion, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
+import { estimateTokens, LLMError, MAX_SCORE, type EvaluationContext, type FollowUpContext, type JdDraftContext, type LLMProvider, type LLMResult, type PersonalityContext, type PlanContext, type PlanQuestion, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
 
 const usageFor = (messages: { content: string }[], output: unknown): Usage => ({
   inputTokens: estimateTokens(messages.map((m) => m.content).join('\n')),
@@ -98,6 +98,24 @@ export class StubProvider implements LLMProvider {
         ? { assessment: 'partial', gaps: ['no concrete example'], followUp: 'Could you give a specific example from your own work?', reason: 'The answer is short and stays general.' }
         : { assessment: 'complete', gaps: [], followUp: null, reason: 'The answer addresses the question with detail.' }
     return { value, modelId: this.modelId, usage: usageFor(followUpPrompt(ctx), value), latencyMs: 0 }
+  }
+
+  /** Deterministic: trait levels from answer length; candor high when the candidate admits not knowing something. */
+  async personality(ctx: PersonalityContext): Promise<LLMResult<unknown>> {
+    const answered = ctx.answers.filter((a) => a.answer.trim())
+    const words = answered.reduce((n, a) => n + a.answer.split(/\s+/).filter(Boolean).length, 0) / Math.max(1, answered.length)
+    const level = answered.length === 0 ? 'not_enough_evidence' : words >= 30 ? 'high' : words >= 12 ? 'moderate' : 'low'
+    const quote = answered[0] ? sentences(answered[0].answer)[0] ?? '' : ''
+    const admits = ctx.answers.some((a) => /\b(i don'?t know|not sure)\b/i.test(a.answer))
+    const traits = (['communication', 'structured_thinking', 'ownership', 'collaboration', 'adaptability', 'confidence'] as const).map((trait) => ({ trait, level, summary: `Answers average ${Math.round(words)} words.`, evidence: trait === 'communication' && quote ? [quote] : [] }))
+    const value = {
+      traits,
+      workStyle: 'Answers are direct and stay on the question.',
+      strengths: ['Stays on topic'],
+      watchouts: words < 12 ? ['Very short answers'] : [],
+      honesty: { candor: admits ? 'high' : answered.length ? 'moderate' : 'unclear', reasons: admits ? ['Admits what they do not know instead of guessing.'] : ['No clear signs either way.'] },
+    }
+    return { value, modelId: this.modelId, usage: usageFor(personalityPrompt(ctx), value), latencyMs: 0 }
   }
 
   async draftJobDescription(ctx: JdDraftContext): Promise<LLMResult<unknown>> {
