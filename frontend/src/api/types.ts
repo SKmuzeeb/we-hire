@@ -229,6 +229,15 @@ export interface JobDescription {
   createdAt: string
 }
 
+/** A question as a recruiter reviews and edits it before (or after) scheduling. Hand-written ones may have no key points. */
+export interface EditableQuestion {
+  text: string
+  competency: string
+  weight: number
+  answerType: 'open' | 'closed'
+  keyPoints: string[]
+}
+
 export interface ConfiguredQuestion {
   questionId: string
   ordinal: number

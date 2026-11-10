@@ -1,7 +1,7 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { CheckCircle2, Circle, CircleDot, Copy, FileBarChart2, PauseCircle, ServerCrash } from 'lucide-react'
+import { CheckCircle2, Circle, CircleDot, Copy, FileBarChart2, PauseCircle, PencilLine, ServerCrash } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -15,6 +15,7 @@ import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
 import { channelLabel, decisionLabel, inboxKindLabel, purposeLabel } from '@/config/labels'
 import { formatDateTime, formatDuration, formatUsd } from '@/utils/format'
+import { EditQuestions } from './EditQuestions'
 import { InviteEmailList, SendInviteButton } from './InviteEmails'
 
 const statusIcon = { answered: CheckCircle2, partially_answered: CircleDot, asked: CircleDot, unheard: PauseCircle, not_asked: Circle } as const
@@ -24,12 +25,15 @@ export function InterviewDetailPage() {
   const { api } = useServices()
   const { me } = useAuth()
   const detail = useAsync(() => api.interview(interviewId), [interviewId], { pollMs: 10_000 })
+  const [editing, setEditing] = useState(false)
 
   return (
     <QueryState state={detail} rows={8}>
       {(d) => {
         const iv = d.interview
         const answered = iv.progress.filter((p) => p.status === 'answered').length
+        // Questions can be changed until the candidate starts (after that every answer belongs to its question).
+        const canEdit = iv.status === 'scheduled' && !iv.startedAt && (me?.role === 'admin' || me?.role === 'recruiter')
         const facts: [string, ReactNode][] = [
           ['Candidate', d.candidate ? `${d.candidate.name}` : iv.candidateId],
           ['Channel / timezone', `${channelLabel[iv.channel]} · ${iv.timezone}`],
@@ -93,57 +97,75 @@ export function InterviewDetailPage() {
                 <Card>
                   <CardHeader>
                     <div>
-                      <CardTitle>Configured questions and captured answers</CardTitle>
+                      <CardTitle>{editing ? 'Edit questions' : 'Configured questions and captured answers'}</CardTitle>
                       <CardDescription>
-                        {answered} of {iv.questions.length} answered. Answer segments are append-only — never overwritten.
+                        {editing
+                          ? 'Edit, delete, reorder or add questions, or generate more. Possible until the candidate starts.'
+                          : `${answered} of ${iv.questions.length} answered. Answer segments are append-only — never overwritten.`}
                       </CardDescription>
                     </div>
+                    {canEdit && !editing && (
+                      <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+                        <PencilLine aria-hidden />
+                        Edit questions
+                      </Button>
+                    )}
                   </CardHeader>
                   <CardContent>
-                    <ol className="space-y-3">
-                      {iv.questions.map((q) => {
-                        const p = iv.progress.find((x) => x.questionId === q.questionId)!
-                        const Icon = statusIcon[p.status]
-                        const segs = d.segments.filter((s) => s.questionId === q.questionId)
-                        const rating = d.ratings?.find((r) => r.questionId === q.questionId)
-                        return (
-                          <li key={q.questionId} className="rounded-md border border-border p-3">
-                            <div className="flex gap-3">
-                              <Icon aria-label={p.status} className={`mt-0.5 size-4 shrink-0 ${p.status === 'answered' ? 'text-success' : 'text-ink-muted'}`} />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-start justify-between gap-3">
-                                  <p className="text-sm text-ink">
-                                    <span className="mr-1 font-medium text-ink-muted">Q{q.ordinal}.</span>
-                                    {q.text}
-                                  </p>
-                                  {rating && (
-                                    <span className="shrink-0 rounded-md border border-border bg-surface-muted px-2 py-0.5 text-sm font-semibold text-ink tabular-nums" title={rating.score === null ? `${rating.label.replace(/_/g, ' ')} — not scored, not wrong` : `Rating ${rating.score} of ${rating.maxScore}`}>
-                                      {rating.score === null ? <span className="text-xs font-medium text-ink-muted">Not scored</span> : `${rating.score}/${rating.maxScore}`}
-                                    </span>
-                                  )}
+                    {editing ? (
+                      <EditQuestions
+                        interview={iv}
+                        onDone={(saved) => {
+                          setEditing(false)
+                          if (saved) void detail.reload()
+                        }}
+                      />
+                    ) : (
+                      <ol className="space-y-3">
+                        {iv.questions.map((q) => {
+                          const p = iv.progress.find((x) => x.questionId === q.questionId)!
+                          const Icon = statusIcon[p.status]
+                          const segs = d.segments.filter((s) => s.questionId === q.questionId)
+                          const rating = d.ratings?.find((r) => r.questionId === q.questionId)
+                          return (
+                            <li key={q.questionId} className="rounded-md border border-border p-3">
+                              <div className="flex gap-3">
+                                <Icon aria-label={p.status} className={`mt-0.5 size-4 shrink-0 ${p.status === 'answered' ? 'text-success' : 'text-ink-muted'}`} />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-start justify-between gap-3">
+                                    <p className="text-sm text-ink">
+                                      <span className="mr-1 font-medium text-ink-muted">Q{q.ordinal}.</span>
+                                      {q.text}
+                                    </p>
+                                    {rating && (
+                                      <span className="shrink-0 rounded-md border border-border bg-surface-muted px-2 py-0.5 text-sm font-semibold text-ink tabular-nums" title={rating.score === null ? `${rating.label.replace(/_/g, ' ')} — not scored, not wrong` : `Rating ${rating.score} of ${rating.maxScore}`}>
+                                        {rating.score === null ? <span className="text-xs font-medium text-ink-muted">Not scored</span> : `${rating.score}/${rating.maxScore}`}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                    <Badge tone="primary">{q.competency}</Badge>
+                                    <Badge>{q.answerType}</Badge>
+                                    <Badge>weight {q.weight}</Badge>
+                                    <Badge>{p.status.replace('_', ' ')}</Badge>
+                                    {p.attempts > 1 && <Badge tone="warning">asked {p.attempts}×</Badge>}
+                                  </div>
+                                  {segs.map((s) => (
+                                    <p key={s.segmentId} className={`mt-2 border-l-2 pl-2 text-sm whitespace-pre-wrap ${s.excludedReason ? 'border-warning/40 text-ink-muted' : 'border-primary/30 text-ink-secondary'}`}>
+                                      {s.transcript || <em>(silence)</em>}
+                                      <span className="mt-0.5 block text-[11px] text-ink-muted">
+                                        seq {s.seq} · {s.kind} · {s.language} · saved {formatDateTime(s.persistedAt)}
+                                        {s.excludedReason && ` · excluded: ${s.excludedReason.replace(/_/g, ' ')}`}
+                                      </span>
+                                    </p>
+                                  ))}
                                 </div>
-                                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                                  <Badge tone="primary">{q.competency}</Badge>
-                                  <Badge>{q.answerType}</Badge>
-                                  <Badge>weight {q.weight}</Badge>
-                                  <Badge>{p.status.replace('_', ' ')}</Badge>
-                                  {p.attempts > 1 && <Badge tone="warning">asked {p.attempts}×</Badge>}
-                                </div>
-                                {segs.map((s) => (
-                                  <p key={s.segmentId} className={`mt-2 border-l-2 pl-2 text-sm whitespace-pre-wrap ${s.excludedReason ? 'border-warning/40 text-ink-muted' : 'border-primary/30 text-ink-secondary'}`}>
-                                    {s.transcript || <em>(silence)</em>}
-                                    <span className="mt-0.5 block text-[11px] text-ink-muted">
-                                      seq {s.seq} · {s.kind} · {s.language} · saved {formatDateTime(s.persistedAt)}
-                                      {s.excludedReason && ` · excluded: ${s.excludedReason.replace(/_/g, ' ')}`}
-                                    </span>
-                                  </p>
-                                ))}
                               </div>
-                            </div>
-                          </li>
-                        )
-                      })}
-                    </ol>
+                            </li>
+                          )
+                        })}
+                      </ol>
+                    )}
                     {d.segments.some((s) => !iv.questions.some((q) => q.questionId === s.questionId)) && (
                       <p className="mt-3 text-xs text-warning">
                         {d.segments.filter((s) => !iv.questions.some((q) => q.questionId === s.questionId)).length} segment(s) answered an unconfigured question — kept, never scored.

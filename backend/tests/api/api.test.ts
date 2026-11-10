@@ -130,7 +130,9 @@ describe('validation of malicious or invalid input', () => {
     ['operator key', { candidate: { name: 'x', email: 'a@b.test' }, jobDescriptionId: SEED.jd.acme, $where: '1' }],
     ['unknown field', { candidate: { name: 'x', email: 'a@b.test' }, jobDescriptionId: SEED.jd.acme, admin: true }],
     ['bad timezone', { candidate: { name: 'x', email: 'a@b.test' }, jobDescriptionId: SEED.jd.acme, timezone: 'Mars/Olympus' }],
-    ['too few questions', { candidate: { name: 'x', email: 'a@b.test' }, jobDescriptionId: SEED.jd.acme, questionCount: 3 }],
+    ['too few questions', { candidate: { name: 'x', email: 'a@b.test' }, jobDescriptionId: SEED.jd.acme, questionCount: 0 }],
+    ['too many questions', { candidate: { name: 'x', email: 'a@b.test' }, jobDescriptionId: SEED.jd.acme, questionCount: 21 }],
+    ['an empty edited question list', { candidate: { name: 'x', email: 'a@b.test' }, jobDescriptionId: SEED.jd.acme, questions: [] }],
   ])('rejects %s with 400 problem+json', async (_n, payload) => {
     const r = await t.app.inject({ method: 'POST', url: '/interviews', headers: recruiter(), payload })
     expect(r.statusCode).toBe(400)

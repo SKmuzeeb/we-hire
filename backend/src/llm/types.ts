@@ -33,12 +33,15 @@ export const planQuestionSchema = z.object({
   answerType: z.enum(['open', 'closed']),
   keyPoints: z.array(z.string().min(2).max(60)).min(2).max(5),
 })
-export const planSchema = z.object({ questions: z.array(planQuestionSchema).min(8).max(10) })
+/** A generated plan: the caller checks it has exactly the number of questions asked for (1–30). */
+export const planSchema = z.object({ questions: z.array(planQuestionSchema).min(1).max(30) })
 export type PlanQuestion = z.infer<typeof planQuestionSchema>
 
 export interface PlanContext {
   jd: Pick<JobDescriptionDoc, 'title' | 'description' | 'requiredSkills' | 'seniority'>
   count: number
+  /** Questions already in the list (when adding more or regenerating): never repeat or rephrase them. */
+  avoid?: string[]
 }
 
 // ---- evaluation ----

@@ -126,7 +126,7 @@ Run these from the main folder.
 ## How an interview works
 
 1. **Job description:** the company writes the job and lists the skills. Each skill gets its own score.
-2. **Schedule:** the AI makes 8–10 questions. These questions are fixed, so every candidate for the job gets the same questions.
+2. **Schedule:** choose how many questions (1–20). Press **Generate to review** to see them first: edit the wording, skill, weight, answer type and scoring key points; delete, reorder or add your own; **Generate N more** (never repeating ones already listed) or **Regenerate all**. Up to 30 questions. Or skip the review and they are generated when you schedule. On the interview page, **Edit questions** stays available until the candidate starts; after that the questions are locked so every answer is scored against the question that was asked.
 3. **Invite:** the candidate gets an email with a private link. The link is valid until the deadline (default 72 hours).
 4. **Email code:** to open the interview, the candidate types a 6-digit code sent to their email. The code works for 10 minutes and allows 5 tries.
 5. **Interview:** the AI asks each question, listens (or the candidate types), and reacts briefly before the next question. If the candidate says "I don't know", it says "No worries, let's continue with the next one."

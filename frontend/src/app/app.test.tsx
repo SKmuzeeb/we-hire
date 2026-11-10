@@ -216,6 +216,116 @@ describe('recruiter workspace (live API, no demo data)', () => {
     expect(be.calls.find((c) => c.method === 'POST' && c.path === '/interviews')?.body).toMatchObject({ sendInvite: true, candidate: { email: 'sam@candidate.example.test' } })
     expect(screen.getByRole('button', { name: /send invite email/i })).toBeInTheDocument()
   })
+
+  it('generates questions to review, then edits, deletes, adds and generates more before scheduling with exactly that list', async () => {
+    const draftBodies: { count: number; avoid: string[] }[] = []
+    const q = (n: number) => ({ text: `Generated question number ${n}?`, competency: 'node', weight: 2, answerType: 'open', keyPoints: ['event loop', 'streams'] })
+    let next = 1
+    const be = mockBackend({
+      ...base,
+      'GET /job-descriptions': () => [{ jobDescriptionId: 'jd_1', title: 'Backend', seniority: 'senior', requiredSkills: ['node', 'sql'] }],
+      'POST /job-descriptions/jd_1/questions/draft': ({ body }) => {
+        const b = body as { count: number; avoid: string[] }
+        draftBodies.push(b)
+        return { questions: Array.from({ length: b.count }, () => q(next++)), skills: ['node', 'sql'] }
+      },
+      'POST /interviews': () => ({ status: 201, body: { interview: { interviewId: 'int_new', questions: [], questionPlanSource: { provider: 'reviewed', modelId: 'edited before scheduling' } }, candidateLink: 'http://x/interview/int_new#token=t', invite: null, emailProvider: 'log' } }),
+      'GET /interviews/int_new/emails': () => ({ emails: [], emailProvider: 'log' }),
+    })
+    const user = userEvent.setup()
+    renderRoute('/interview-room', testServices(be.fetchImpl))
+    await user.type(await screen.findByLabelText('Candidate name'), 'Sam Synthetic')
+    await user.type(screen.getByLabelText('Candidate email'), 'sam@candidate.example.test')
+    const count = screen.getByLabelText('Questions')
+    await user.clear(count)
+    await user.type(count, '3')
+    await user.click(screen.getByRole('button', { name: /generate to review/i }))
+    expect(await screen.findByRole('heading', { name: 'Review questions' })).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Interview questions' })).getAllByRole('listitem')).toHaveLength(3)
+
+    // Edit question 1, delete question 2, add a hand-written one, then generate 2 more (avoiding the ones listed).
+    const q1 = screen.getByLabelText('Question', { selector: '#q-0-text' })
+    await user.clear(q1)
+    await user.type(q1, 'How does the Node.js event loop handle slow I/O?')
+    await user.click(screen.getByRole('button', { name: 'Delete question 2' }))
+    await user.click(screen.getByRole('button', { name: /add question/i }))
+    await user.type(screen.getByLabelText('Question', { selector: '#q-2-text' }), 'Tell me about a slow SQL query you fixed.')
+    await user.selectOptions(screen.getByLabelText('Skill', { selector: '#q-2-skill' }), 'sql')
+    const more = screen.getByLabelText('How many to generate')
+    await user.clear(more)
+    await user.type(more, '2')
+    await user.click(screen.getByRole('button', { name: /generate 2 more/i }))
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Interview questions' })).getAllByRole('listitem')).toHaveLength(5))
+    expect(draftBodies[1]).toEqual({ count: 2, avoid: ['How does the Node.js event loop handle slow I/O?', 'Generated question number 3?', 'Tell me about a slow SQL query you fixed.'] })
+
+    await user.click(screen.getByRole('button', { name: /schedule & email invite/i }))
+    await waitFor(() => expect(be.calls.some((c) => c.method === 'POST' && c.path === '/interviews')).toBe(true))
+    const sent = be.calls.find((c) => c.method === 'POST' && c.path === '/interviews')!.body as { questions: { text: string; competency: string; keyPoints: string[] }[] }
+    expect(sent.questions.map((x) => x.text)).toEqual(['How does the Node.js event loop handle slow I/O?', 'Generated question number 3?', 'Tell me about a slow SQL query you fixed.', 'Generated question number 4?', 'Generated question number 5?'])
+    expect(sent.questions[2]).toMatchObject({ competency: 'sql', keyPoints: [] })
+  })
+
+  it('does not schedule a list with an empty question, and says which one', async () => {
+    const be = mockBackend({
+      ...base,
+      'GET /job-descriptions': () => [{ jobDescriptionId: 'jd_1', title: 'Backend', seniority: 'senior', requiredSkills: ['node'] }],
+      'POST /job-descriptions/jd_1/questions/draft': () => ({ questions: [{ text: 'Generated question one?', competency: 'node', weight: 2, answerType: 'open', keyPoints: [] }], skills: ['node'] }),
+    })
+    const user = userEvent.setup()
+    renderRoute('/interview-room', testServices(be.fetchImpl))
+    await user.type(await screen.findByLabelText('Candidate name'), 'Sam Synthetic')
+    await user.type(screen.getByLabelText('Candidate email'), 'sam@candidate.example.test')
+    await user.click(screen.getByRole('button', { name: /generate to review/i }))
+    await user.click(await screen.findByRole('button', { name: /add question/i }))
+    await user.click(screen.getByRole('button', { name: /schedule & email invite/i }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Question 2: write at least 10 characters.')
+    expect(be.calls.some((c) => c.method === 'POST' && c.path === '/interviews')).toBe(false)
+  })
+})
+
+describe('editing a scheduled interview’s questions', () => {
+  const interview = {
+    interviewId: 'int_s', tenantId: 'tenant_acme', candidateId: 'cand_1', jobDescriptionId: 'jd_1', title: 'Backend', channel: 'voice', timezone: 'Asia/Kolkata', plannedDurationS: 1800,
+    deadlineAt: new Date(Date.now() + 86_400_000).toISOString(), status: 'scheduled', startedAt: null as string | null, timeUsedS: 0, interruptionCount: 0, continuationCount: 0, interruptionCause: null,
+    questionPlanSource: { provider: 'groq', modelId: 'm' }, outcome: null, billable: null, evaluationStatus: 'not_started', decision: null, decidedBy: null,
+    questions: [
+      { questionId: 'int_s_q1', ordinal: 1, competency: 'node', weight: 2, answerType: 'open', text: 'First configured question?', keyPoints: ['a', 'b'], expectedSeconds: 600 },
+      { questionId: 'int_s_q2', ordinal: 2, competency: 'node', weight: 2, answerType: 'open', text: 'Second configured question?', keyPoints: ['c', 'd'], expectedSeconds: 600 },
+    ],
+    progress: [{ questionId: 'int_s_q1', status: 'not_asked' }, { questionId: 'int_s_q2', status: 'not_asked' }],
+  }
+  const detail = (iv: Omit<typeof interview, 'status' | 'startedAt'> & { status: string; startedAt: string | null }) => ({ interview: iv, candidate: { name: 'Sam Synthetic', email: 'sam@candidate.example.test', doNotContact: false }, events: [], segments: [], inbox: [], remainingS: 1800, charge: null, cost: { totalUsd: 0, byPurpose: {}, estimated: false }, report: null, emails: [], emailProvider: 'log' })
+
+  it('edits the questions until the candidate starts, and saves the new list', async () => {
+    let saved: unknown = null
+    const be = mockBackend({
+      ...base,
+      'GET /me': () => ADMIN,
+      'GET /interviews/int_s': () => detail(interview),
+      'GET /interviews/int_s/emails': () => ({ emails: [], emailProvider: 'log' }),
+      'GET /job-descriptions': () => [{ jobDescriptionId: 'jd_1', title: 'Backend', seniority: 'senior', requiredSkills: ['node', 'sql'] }],
+      'PUT /interviews/int_s/questions': ({ body }) => ((saved = body), interview),
+    })
+    const user = userEvent.setup()
+    renderRoute('/interviews/int_s', testServices(be.fetchImpl))
+    await user.click(await screen.findByRole('button', { name: /edit questions/i }))
+    await user.click(screen.getByRole('button', { name: 'Move question 2 up' }))
+    await user.click(screen.getByRole('button', { name: 'Delete question 2' }))
+    await user.click(screen.getByRole('button', { name: /save questions/i }))
+    await waitFor(() => expect(saved).toEqual({ questions: [{ text: 'Second configured question?', competency: 'node', weight: 2, answerType: 'open', keyPoints: ['c', 'd'] }] }))
+  })
+
+  it('offers no editing once the candidate has started', async () => {
+    const be = mockBackend({
+      ...base,
+      'GET /me': () => ADMIN,
+      'GET /interviews/int_s': () => detail({ ...interview, status: 'in_progress', startedAt: new Date().toISOString() }),
+      'GET /interviews/int_s/emails': () => ({ emails: [], emailProvider: 'log' }),
+    })
+    renderRoute('/interviews/int_s', testServices(be.fetchImpl))
+    expect(await screen.findByText('First configured question?')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /edit questions/i })).not.toBeInTheDocument()
+  })
 })
 
 describe('evaluation report', () => {
