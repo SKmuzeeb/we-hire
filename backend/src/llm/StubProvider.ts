@@ -1,6 +1,6 @@
-import { evaluationPrompt, jdDraftPrompt, planPrompt, screenPrompt, turnPrompt } from './prompts.ts'
+import { evaluationPrompt, followUpPrompt, jdDraftPrompt, personalityPrompt, planPrompt, screenPrompt, turnPrompt } from './prompts.ts'
 import { salesPrompt } from './salesPrompts.ts'
-import { estimateTokens, LLMError, MAX_SCORE, type EvaluationContext, type JdDraftContext, type LLMProvider, type LLMResult, type PlanContext, type PlanQuestion, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
+import { estimateTokens, LLMError, MAX_SCORE, type EvaluationContext, type FollowUpContext, type JdDraftContext, type LLMProvider, type LLMResult, type PersonalityContext, type PlanContext, type PlanQuestion, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
 
 const usageFor = (messages: { content: string }[], output: unknown): Usage => ({
   inputTokens: estimateTokens(messages.map((m) => m.content).join('\n')),
@@ -89,6 +89,41 @@ export class StubProvider implements LLMProvider {
     return { value, modelId: this.modelId, usage: usageFor(turnPrompt(ctx), value), latencyMs: 0 }
   }
 
+  /**
+   * Deterministic, judging all candidate answers so far: "wrong answer" in the text is "wrong"; under 25 words in
+   * total is "partial". In later rounds, an answer of 8+ words counts as progress, a shorter one as no change.
+   */
+  async followUp(ctx: FollowUpContext): Promise<LLMResult<unknown>> {
+    const said = ctx.transcript.filter((t) => t.role === 'candidate').map((t) => t.text)
+    const latest = said.at(-1) ?? ''
+    const total = said.join(' ').split(/\s+/).filter(Boolean).length
+    const progress = ctx.round === 0 ? 'first' : latest.split(/\s+/).filter(Boolean).length >= 8 ? 'improved' : 'no_change'
+    const value = /\bwrong answer\b/i.test(said.join(' '))
+      ? { assessment: 'wrong', progress, gaps: ['states something incorrect'], followUp: 'Could you walk me through how you would check that, step by step?', reason: 'The answer contains a statement that does not hold.' }
+      : total < 25
+        ? { assessment: 'partial', progress, gaps: ['no concrete example'], followUp: ctx.round === 0 ? 'Could you give a specific example from your own work?' : 'What would you do differently if it happened again?', reason: 'The answer is short and stays general.' }
+        : { assessment: 'complete', progress, gaps: [], followUp: null, reason: 'The answer addresses the question with detail.' }
+    return { value, modelId: this.modelId, usage: usageFor(followUpPrompt(ctx), value), latencyMs: 0 }
+  }
+
+  /** Deterministic: trait levels from answer length; candor high when the candidate admits not knowing something. */
+  async personality(ctx: PersonalityContext): Promise<LLMResult<unknown>> {
+    const answered = ctx.answers.filter((a) => a.answer.trim())
+    const words = answered.reduce((n, a) => n + a.answer.split(/\s+/).filter(Boolean).length, 0) / Math.max(1, answered.length)
+    const level = answered.length === 0 ? 'not_enough_evidence' : words >= 30 ? 'high' : words >= 12 ? 'moderate' : 'low'
+    const quote = answered[0] ? sentences(answered[0].answer)[0] ?? '' : ''
+    const admits = ctx.answers.some((a) => /\b(i don'?t know|not sure)\b/i.test(a.answer))
+    const traits = (['communication', 'structured_thinking', 'ownership', 'collaboration', 'adaptability', 'confidence'] as const).map((trait) => ({ trait, level, summary: `Answers average ${Math.round(words)} words.`, evidence: trait === 'communication' && quote ? [quote] : [] }))
+    const value = {
+      traits,
+      workStyle: 'Answers are direct and stay on the question.',
+      strengths: ['Stays on topic'],
+      watchouts: words < 12 ? ['Very short answers'] : [],
+      honesty: { candor: admits ? 'high' : answered.length ? 'moderate' : 'unclear', reasons: admits ? ['Admits what they do not know instead of guessing.'] : ['No clear signs either way.'] },
+    }
+    return { value, modelId: this.modelId, usage: usageFor(personalityPrompt(ctx), value), latencyMs: 0 }
+  }
+
   async draftJobDescription(ctx: JdDraftContext): Promise<LLMResult<unknown>> {
     const openings = [
       `We are hiring a ${ctx.seniority} ${ctx.title} to own important parts of our product from design to production.`,
@@ -147,10 +182,10 @@ export class StubProvider implements LLMProvider {
     switch (task.kind) {
       case 'call_turn': {
         const them = said(task.transcript, 'prospect')
-        if (!task.transcript.length) value = { say: `Hello, this is Viva, an AI assistant calling from VivaXAI about AI interviews for ${task.prospect.company}. Is this a good time for two minutes?`, end: false }
+        if (!task.transcript.length) value = { say: `Hello, this is Hira, an AI assistant calling from HIRENZO about AI interviews for ${task.prospect.company}. Is this a good time for two minutes?`, end: false }
         else if (declined(them)) value = { say: 'I understand, sorry to disturb you. We will not call again. Have a good day.', end: true }
         else if (keen(them) || task.turnsLeft <= 1) value = { say: 'Thank you! I will email you a proposal and a free trial today. Have a great day.', end: true }
-        else value = { say: 'VivaXAI runs the first-round interview for you from your job description and scores every answer with evidence. How do you screen candidates today?', end: false }
+        else value = { say: 'HIRENZO runs the first-round interview for you from your job description and scores every answer with evidence. How do you screen candidates today?', end: false }
         break
       }
       case 'call_feedback': {
@@ -169,7 +204,7 @@ export class StubProvider implements LLMProvider {
       case 'proposal':
         value = {
           subject: `${['AI interviews', 'Faster first-round hiring', 'Screen candidates in minutes'][task.avoid.length % 3]} for ${task.prospect.company}`,
-          body: `Hello${task.prospect.contactName ? ` ${task.prospect.contactName}` : ''},\n\nThank you for your time. VivaXAI runs the first interview round for you: it writes questions from your job description, interviews candidates by voice in the browser and scores every answer with quoted evidence, so your team only meets the best people.\n\nIt also screens PDF resumes against a job and ranks them as best, moderate or not a fit, with reasons.\n\nPlans: Basic ₹50 for 1 interview, Growth ₹1000 for 30, Scale ₹3500 for 100. Credits never expire.\n\nStart a free trial at https://vivaxai.vercel.app or reply to book a 15-minute demo.\n\nThe VivaXAI team`,
+          body: `Hello${task.prospect.contactName ? ` ${task.prospect.contactName}` : ''},\n\nThank you for your time. HIRENZO runs the first interview round for you: it writes questions from your job description, interviews candidates by voice in the browser and scores every answer with quoted evidence, so your team only meets the best people.\n\nIt also screens PDF resumes against a job and ranks them as best, moderate or not a fit, with reasons.\n\nPlans: Basic ₹50 for 1 interview, Growth ₹1000 for 30, Scale ₹3500 for 100. Credits never expire.\n\nStart a free trial at https://vivaxai.vercel.app or reply to book a 15-minute demo.\n\nThe HIRENZO team`,
         }
         break
       case 'practice_turn': {

@@ -267,7 +267,7 @@ function Transcript({ call }: { call: SalesCall }) {
       {call.turns.map((t, i) => (
         <li key={i} className={cn('flex', t.role === 'prospect' && 'justify-end')}>
           <span className={cn('max-w-[85%] rounded-2xl px-3.5 py-2 text-sm', t.role === 'agent' ? 'rounded-tl-sm bg-primary-soft text-primary-ink' : 'rounded-tr-sm bg-surface-muted text-ink')}>
-            <span className="mb-0.5 block text-[11px] font-medium opacity-70">{t.role === 'agent' ? 'Viva (AI agent)' : 'Company'}</span>
+            <span className="mb-0.5 block text-[11px] font-medium opacity-70">{t.role === 'agent' ? 'Hira (AI agent)' : 'Company'}</span>
             {t.text}
           </span>
         </li>

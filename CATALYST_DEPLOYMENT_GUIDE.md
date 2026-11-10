@@ -1,4 +1,4 @@
-# Deploying VivaXAI to Zoho Catalyst (AppSail)
+# Deploying HIRENZO to Zoho Catalyst (AppSail)
 
 One AppSail service runs the whole app: the API under `/api/*` and the React website for every other path. This is the same single-origin layout as the Vercel deployment, so there are no CORS changes and the security headers stay the same.
 

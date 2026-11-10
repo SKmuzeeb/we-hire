@@ -10,7 +10,7 @@
 | `/api/health/db` shows `missingCollections` or `missingIndexes` | Schema not applied | `npm --prefix backend run db:setup` (non-destructive) |
 | `/api/health/llm` shows `ok: false` | Groq key wrong, or a model not available to the key | Check `GROQ_API_KEY`; the message names the missing model. Do not switch models without approval. |
 | Sign-up codes / invites never arrive | SMTP blocked or wrong app password | Check AppSail logs for `email` errors; confirm `SMTP_*`, Gmail app password, and that outbound port 587 is allowed |
-| Pages load but say "Cannot reach VivaXAI" | Website built with the wrong `VITE_API_BASE_URL` | Rebuild with the default (`/api`) and redeploy |
+| Pages load but say "Cannot reach HIRENZO" | Website built with the wrong `VITE_API_BASE_URL` | Rebuild with the default (`/api`) and redeploy |
 | Refreshing `/interviews/...` gives 404 | Website files missing from the build | Re-run `node scripts/catalyst-build.mjs`; check `catalyst/appsail/build/website/index.html` exists |
 | Microphone does not work | Page not on https | Use the AppSail https URL (Catalyst serves https) |
 | Invites/evaluations are late after a quiet period | Instance was idle or scaled down, so the worker was not running | They run on the next request. For a fixed schedule, add a Catalyst cron that calls `POST <url>/api/internal/tick` with `Authorization: Bearer <CRON_SECRET>` |

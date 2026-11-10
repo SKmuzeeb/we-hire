@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><linearGradient id="t" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4f46e5"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#t)"/><path d="M8 11.5 L14.6 22.5 L23.4 9.6" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="25.6" cy="6.6" r="2.1" fill="#c7d2fe"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="HIRENZO">
+  <defs>
+    <linearGradient id="hz-bridge" x1="11" y1="27" x2="28" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4f46e5"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+    <mask id="hz-over" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="40">
+      <rect width="40" height="40" fill="#fff"/>
+      <path d="M11.4 26.6 L27.6 17.2" stroke="#000" stroke-width="9.4" stroke-linecap="round"/>
+    </mask>
+    <mask id="hz-under" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="40">
+      <rect width="40" height="40" fill="#fff"/>
+      <path d="M25.2 27.5 L30.4 4.5" stroke="#000" stroke-width="10.2" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <path d="M8.2 35 L13.4 12" stroke="#4f46e5" stroke-width="6" stroke-linecap="round" mask="url(#hz-over)"/>
+  <path d="M11.4 26.6 L27.6 17.2" stroke="url(#hz-bridge)" stroke-width="5" stroke-linecap="round" mask="url(#hz-under)"/>
+  <path d="M25.2 27.5 L30.4 4.5" stroke="#7c3aed" stroke-width="6" stroke-linecap="round"/>
+</svg>

@@ -38,7 +38,7 @@ const schema = z.object({
   /** UPI ID that receives plan payments. It is only placed inside the QR code shown to signed-in admins. */
   UPI_PAYEE_VPA: z.string().default(''),
   /** Name sent in the UPI QR (pn=). The payer's app may still show the bank-verified account name. */
-  UPI_PAYEE_NAME: z.string().default('VivaXAI'),
+  UPI_PAYEE_NAME: z.string().default('HIRENZO'),
   /**
    * Razorpay payment gateway (UPI QR, cards, net banking). When the key id and secret are set,
    * plans are paid through Razorpay Checkout and credits are added automatically; otherwise the
@@ -64,6 +64,17 @@ const schema = z.object({
   TWILIO_ACCOUNT_SID: z.string().default(''),
   TWILIO_AUTH_TOKEN: z.string().default(''),
   TWILIO_FROM_NUMBER: z.string().default(''),
+  /**
+   * Catalyst Stratus, for interview-room camera snapshots taken when something looks like cheating.
+   * STRATUS_BUCKET_URL is the bucket URL from the Catalyst console; the ZOHO_* values are a Zoho
+   * self-client refresh token with the scopes Stratus.fileop.CREATE and Stratus.fileop.READ.
+   * When any is empty, snapshots are kept in MongoDB (integrity_snapshots) instead.
+   */
+  STRATUS_BUCKET_URL: z.string().default(''),
+  ZOHO_CLIENT_ID: z.string().default(''),
+  ZOHO_CLIENT_SECRET: z.string().default(''),
+  ZOHO_REFRESH_TOKEN: z.string().default(''),
+  ZOHO_ACCOUNTS_URL: z.string().url().default('https://accounts.zoho.in'),
   /** Companies must hold interview credits (bought on the Plans page) to schedule an interview. */
   CREDITS_REQUIRED: z
     .enum(['true', 'false', '1', '0'])

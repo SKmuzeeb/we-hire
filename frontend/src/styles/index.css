@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /*
- * VivaXAI design tokens. See docs/DESIGN_SYSTEM.md.
+ * HIRENZO design tokens. See docs/DESIGN_SYSTEM.md.
  * Semantic names only — components never reference raw palette values.
  */
 @theme {
@@ -46,13 +46,13 @@
   --color-series-1: #4f46e5;
   --color-series-2: #eb6834;
 
-  /* Fullscreen interview room (dark neutral, distraction-free) */
-  --color-room: #0b0f19;
-  --color-room-surface: #141a26;
-  --color-room-raised: #1c2433;
-  --color-room-border: #2a3344;
-  --color-room-ink: #e8ecf3;
-  --color-room-muted: #9aa5b8;
+  /* Fullscreen interview room: the site's light, airy palette with a lavender canvas */
+  --color-room: #f5f6fd;
+  --color-room-surface: #ffffff;
+  --color-room-raised: #eef1fb;
+  --color-room-border: #e3e6f3;
+  --color-room-ink: #0f172a;
+  --color-room-muted: #5b6478;
 
   --radius-sm: 6px;
   --radius-md: 8px;
@@ -190,5 +190,27 @@
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---- Interview room captions (features/candidate-interview/room/TypedCaption.tsx) */
+@keyframes wh-word-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+@keyframes wh-caret {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
   }
 }

@@ -1,4 +1,4 @@
-# VivaXAI — AI Interview Platform
+# HIRENZO — Intelligent Recruitment & Hiring Technology
 
 **Live:** https://vivaxai.vercel.app
 
@@ -8,7 +8,7 @@
 
 ## What is this?
 
-VivaXAI (viva = a spoken interview, plus AI) runs first-round job interviews with an AI interviewer.
+HIRENZO is intelligent recruitment and hiring technology: it runs first-round job interviews with an AI interviewer.
 
 1. A company adds a job description.
 2. The AI makes 8–10 questions from it.
@@ -139,6 +139,41 @@ Run these from the main folder.
 8. **Decision:** a person picks advance, reject or hold in the **Review Inbox**. Each decision is saved exactly once, even if two reviewers click at the same moment.
 9. **Billing:** a company pays once per **completed** interview. Interrupted, expired or withdrawn interviews are never charged.
 
+### Follow-up questions (LangGraph)
+
+Follow-ups depend on what the candidate actually said. Each question is a LangGraph conversation (thread `fu:<interview>:<question>`) whose state is checkpointed in MongoDB (`langgraph_checkpoints`), so it survives between requests, retries and reloads.
+
+```
+START → collectAnswer → screenAnswer → assessAnswer ─┬─► askFollowUp   partial · wrong · off-topic (and allowed)
+          │                 │               │        └─► finish        complete · no progress · limit reached
+          │                 │               └─► END   (AI unavailable: no follow-up)
+          │                 └─► END   ("I don't know", silence → no probing)
+          └─► END   (already finished, or repeat the question still waiting for its answer)
+```
+
+- **Collect:** reads only the answer parts saved since the last call (never text sent with the request).
+- **Assess:** the scoring model judges *all* answers on the question so far against its key points (server-only) and says whether the latest answer made progress.
+- **Conditional edges:** a complete answer gets no follow-up. A partial, wrong or off-topic answer gets one question aimed at the most important gap. After a follow-up, an answer that adds nothing new stops the probing (checked against the answer itself, not only the model's view). At most **two** follow-ups per question.
+- **Guard:** a follow-up that repeats an earlier one, judges the answer, or gives away a key point (even reworded) is replaced by a neutral wording.
+- The candidate only hears the question. The question is completed only when the graph finishes, so all answers are scored together. The report shows every round: the answer, the verdict, the progress, the follow-up asked, and why it stopped.
+- Try it with real Groq: `cd backend && npx tsx --env-file=.env scripts/followup-live-check.ts` plays four conversations and prints the route taken.
+
+### Integrity (possible cheating)
+
+- The room reports: switching to another tab or app (with how long), leaving full screen, pasting text into an answer, and the camera or microphone stopping.
+- For tab/app switches, full-screen exits and pastes, one **camera photo** from that moment is saved (at most 15 per interview). Candidates are told about this on the consent checkbox before they start.
+- Photos go to **Catalyst Stratus** when `STRATUS_BUCKET_URL` and the `ZOHO_*` settings are filled in. Otherwise they are kept in MongoDB. Either way the object path/URL is stored on the event in `integrity_events`. The bucket stays private: reviewers see photos through the API.
+- The report shows a verdict (**No concerns / Some concerns / Possible cheating**) with the reasons, the photos and a full timeline. It never changes the score or decides anything: a person reviews it.
+
+### Personality & honesty report
+
+- Made automatically right after scoring (and with **Generate / Regenerate** on the report page for older interviews). Stored in `personality_reports`.
+- **Six job-related traits:** communication, structured thinking, ownership, collaboration, adaptability, confidence. Each is high / moderate / low / not enough evidence, with a one-line summary and up to three of the candidate's own sentences as proof. A quote that is not found word for word in the answers is dropped.
+- **Work style, strengths and watch-outs** in a few lines.
+- **Honesty level:** from the answers (admits what they don't know vs. bluffing; does the follow-up answer agree with the first answer?) and capped by the Integrity signals. Possible cheating means honesty is at most low; some concerns means at most moderate. The report says when it was lowered and why.
+- It is an aid for the reviewer, not a psychometric test. It never guesses age, gender, religion, caste, health or accent, and it never changes the score or the decision.
+- Try it with real Groq and a synthetic interview: `cd backend && npx tsx --env-file=.env scripts/personality-live-check.ts`.
+
 ## Avatar interviews (free 3D interviewer)
 
 - With **Channel: Avatar**, a 3D person asks the questions and moves their lips with the voice.
@@ -152,7 +187,7 @@ Register with an email listed in `PLATFORM_ADMIN_EMAILS` to become the product a
 
 ### B2B Sales Room (product admin)
 
-Sell VivaXAI to companies from **B2B Sales Room** in the product admin sidebar.
+Sell HIRENZO to companies from **B2B Sales Room** in the product admin sidebar.
 
 - **Companies & calls.** Add a company with its mobile number and a brief on how to open the call. **Call now** places a real phone call: Twilio dials and handles the audio, and on every turn our AI (Groq) decides what the agent says. The agent says it is an AI on its first line, never claims to be human, sticks to real product facts and prices, and stops when asked. "Do not call" is remembered and blocks later calls, and a call needs the box "this company agreed to be contacted". When the call ends you get feedback: what they said, objections, where to improve, interest (hot / warm / cold) and the next step. **Rehearse** runs the same agent in the browser with you playing the company — no phone call, no cost.
 - **Email proposal.** The AI drafts a proposal from your brief and the last call (**Try another** for a different version). Edit it and send it from the app's email account. **Proposals sent** lists every email.
@@ -191,6 +226,10 @@ Companies buy interview credits in advance. One credit schedules one interview.
 After a new company's first sign-in, the admin sees a welcome screen with the demo video and the plans.
 
 **With Cashfree (automatic, preferred).** When `CASHFREE_APP_ID` and `CASHFREE_SECRET_KEY` are set (`CASHFREE_ENV=sandbox` for test keys, `production` for live), Buy opens the Cashfree popup: scan the UPI QR, use a UPI app, card or net banking. The server looks the order and its payments up at Cashfree (paid, full amount, INR) and adds the credits at once. Every order carries `notify_url` = `/api/billing/cashfree/webhook`, so credits are added even if the buyer closes the tab; the webhook is signed with the secret key and the order is re-checked at Cashfree before anything is credited.
+
+- **Test vs live.** Sandbox (test keys) shows Cashfree's simulator page where you pick "success" by hand; no money moves. Live keys (`cfsk_ma_prod_…`) with `CASHFREE_ENV=production` take real payments and settle to your bank account.
+- **Switching to live.** Each order remembers the mode it was made in; an unpaid test order is never reopened with live keys (the company just picks the plan again).
+- **Live account setup.** In the Cashfree dashboard (production): add the webhook `https://<site>/api/billing/cashfree/webhook` (event: payment success), and add each site that opens the checkout under Developers → Whitelisting (e.g. `vivaxai.vercel.app` and the Catalyst site).
 
 **With Razorpay (automatic).** When `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set, Buy opens the Razorpay window: scan the UPI QR, use a UPI app, card or net banking. The server checks the payment signature, looks the payment up at Razorpay (right order, full amount, captured) and adds the credits at once. A webhook (`order.paid` → `/api/billing/razorpay/webhook`) adds them even if the buyer closes the tab. Razorpay has no setup or monthly fee; it keeps a small percentage of each payment.
 

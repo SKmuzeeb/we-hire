@@ -49,7 +49,7 @@ describe('prepaid plans over UPI', () => {
     expect(purchase).toMatchObject({ status: 'awaiting_payment', amount: 1000, interviews: 30 })
     expect(purchase.reference).toMatch(/^VX[A-Z2-9]{6}$/)
     const link = new URL(purchase.upiLink.replace('upi://pay', 'https://upi.invalid/pay'))
-    expect(Object.fromEntries(link.searchParams)).toEqual({ pa: 'payee@upi.example', pn: 'VivaXAI', am: '1000.00', cu: 'INR', tn: `VivaXAI ${purchase.reference}` })
+    expect(Object.fromEntries(link.searchParams)).toEqual({ pa: 'payee@upi.example', pn: 'HIRENZO', am: '1000.00', cu: 'INR', tn: `HIRENZO ${purchase.reference}` })
 
     // A second click on the same plan reuses the unpaid purchase.
     expect((await req('POST', '/billing/purchases', admin(), { planId: 'growth' })).json().purchaseId).toBe(purchase.purchaseId)

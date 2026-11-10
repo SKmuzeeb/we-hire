@@ -116,7 +116,10 @@ export async function createPurchase(ctx: AppContext, p: Principal, correlationI
       planId,
       status: 'awaiting_payment',
       ...(method === 'upi_manual' ? { method: { $nin: ['razorpay', 'cashfree'] as ('razorpay' | 'cashfree')[] } } : { method }),
-      ...(method === 'cashfree' ? { gatewaySessionId: { $type: 'string' as const }, createdAt: { $gt: new Date(now.getTime() - CASHFREE_REUSE_MS) } } : {}),
+      // A Cashfree order only opens in the environment it was made in: after switching sandbox → production, start fresh.
+      ...(method === 'cashfree'
+        ? { gatewaySessionId: { $type: 'string' as const }, createdAt: { $gt: new Date(now.getTime() - CASHFREE_REUSE_MS) }, gatewayEnv: ctx.config.CASHFREE_ENV === 'production' ? 'production' : { $ne: 'production' } }
+        : {}),
     },
     hide,
   )
@@ -162,6 +165,7 @@ export async function createPurchase(ctx: AppContext, p: Principal, correlationI
       })
       doc.gatewayOrderId = order.order_id
       doc.gatewaySessionId = order.payment_session_id
+      doc.gatewayEnv = ctx.config.CASHFREE_ENV
     }
     try {
       await ctx.cols.purchases.insertOne({ ...doc })
@@ -211,7 +215,7 @@ function withCheckout(ctx: AppContext, x: PurchaseDoc) {
   const checkout =
     open && x.method === 'razorpay'
       ? { provider: 'razorpay' as const, keyId: ctx.config.RAZORPAY_KEY_ID, orderId: x.gatewayOrderId!, amountPaise: x.amount * 100, currency: 'INR' as const, name: PRODUCT_NAME }
-      : open && x.method === 'cashfree' && x.gatewaySessionId
+      : open && x.method === 'cashfree' && x.gatewaySessionId && (x.gatewayEnv ?? 'sandbox') === ctx.config.CASHFREE_ENV
         ? { provider: 'cashfree' as const, mode: ctx.config.CASHFREE_ENV, orderId: x.gatewayOrderId!, paymentSessionId: x.gatewaySessionId }
         : null
   return { ...view(ctx, x), checkout }
@@ -256,6 +260,8 @@ async function settleRazorpay(ctx: AppContext, purchase: PurchaseDoc, paymentId:
  */
 async function settleCashfree(ctx: AppContext, purchase: PurchaseDoc, actor: Principal, correlationId: string) {
   if (purchase.status === 'approved') return purchase
+  // A test-mode order does not exist at the live gateway (and the other way round).
+  if ((purchase.gatewayEnv ?? 'sandbox') !== ctx.config.CASHFREE_ENV) throw new AppError(409, 'order_from_other_environment', 'This order was created in Cashfree test mode and cannot be paid now. Choose the plan again to pay.')
   const keys = cashfreeKeys(ctx)
   const orderId = purchase.gatewayOrderId!
   const order = await cashfree.getOrder(keys, orderId)

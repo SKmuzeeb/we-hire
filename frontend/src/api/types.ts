@@ -1,4 +1,4 @@
-/** Response contracts of the VivaXAI backend (see backend/src/db/types.ts). Dates arrive as ISO strings. */
+/** Response contracts of the HIRENZO backend (see backend/src/db/types.ts). Dates arrive as ISO strings. */
 
 /** platform_admin = the product operator: sees aggregate usage and billing across companies, never a company's interviews. */
 export type Role = 'admin' | 'recruiter' | 'reviewer' | 'platform_admin'
@@ -168,7 +168,7 @@ export interface Billing {
   paymentMode: 'cashfree' | 'razorpay' | 'upi_manual' | 'none'
   plans: Plan[]
   purchases: Purchase[]
-  /** Free credits given by VivaXAI. */
+  /** Free credits given by HIRENZO. */
   grants: Pick<CreditGrant, 'credits' | 'note' | 'createdAt'>[]
 }
 /** What the browser needs to open Razorpay Checkout (no secrets). */
@@ -450,6 +450,92 @@ export interface ReportView {
   report: Report | null
   evaluations: Evaluation[]
   questions: ConfiguredQuestion[]
+  /** What the candidate said: the main answer and the answer to the follow-up, kept apart. */
+  answers: { questionId: string; answer: string; followUpAnswer: string }[]
+  followUps: FollowUp[]
+  integrity: IntegrityReport
+  /** Made after scoring; null until then (or when it could not be made — the reviewer can generate it). */
+  personality: PersonalityReport | null
+}
+
+export type PersonalityTrait = 'communication' | 'structured_thinking' | 'ownership' | 'collaboration' | 'adaptability' | 'confidence'
+export type TraitLevel = 'high' | 'moderate' | 'low' | 'not_enough_evidence'
+export type HonestyLevel = 'high' | 'moderate' | 'low' | 'unclear'
+/** AI observations from the answers with verbatim evidence, for a person to review. Never part of the score. */
+export interface PersonalityReport {
+  interviewId: string
+  traits: { trait: PersonalityTrait; level: TraitLevel; summary: string; evidence: string[] }[]
+  workStyle: string
+  strengths: string[]
+  watchouts: string[]
+  honesty: { level: HonestyLevel; candor: HonestyLevel; integrityVerdict: IntegrityVerdict; reasons: string[] }
+  modelId: string
+  promptVersion: string
+  createdAt: string
+}
+
+export type FollowUpAssessment = 'complete' | 'partial' | 'wrong' | 'off_topic' | 'non_answer'
+/** The live follow-up decision for one question (LangGraph). */
+/** One pass of the follow-up graph: the answer it read, its verdict, and whether it asked again or stopped. */
+export interface FollowUpRound {
+  /** 0 = the main answer; 1, 2 = answers to follow-up questions. */
+  round: number
+  answer: string
+  assessment: FollowUpAssessment
+  progress: 'first' | 'improved' | 'no_change'
+  gaps: string[]
+  reason: string
+  /** The follow-up asked after this answer, or null when the graph stopped here. */
+  question: string | null
+  stop: 'complete' | 'non_answer' | 'no_progress' | 'limit' | null
+  modelId: string
+  at: string
+}
+export interface FollowUp {
+  followUpId: string
+  questionId: string
+  /** The latest (final, once `done`) verdict. */
+  assessment: FollowUpAssessment
+  gaps: string[]
+  question: string | null
+  reason: string
+  /** The whole conversation on the question (older records have a single follow-up and no rounds). */
+  rounds?: FollowUpRound[]
+  done?: boolean
+  modelId: string
+  createdAt: string
+}
+/** What the candidate room is told: never the assessment. */
+export interface FollowUpDecision {
+  ask: boolean
+  say: string | null
+}
+
+export type IntegrityKind = 'tab_hidden' | 'window_blur' | 'fullscreen_exited' | 'answer_pasted' | 'device_lost' | 'permission_revoked'
+export interface IntegrityInput {
+  kind: IntegrityKind
+  questionId?: string | null
+  awayMs?: number | null
+  chars?: number | null
+  detail?: string | null
+  occurredAt?: string
+}
+export interface IntegrityEvent {
+  integrityId: string
+  kind: IntegrityKind
+  questionId: string | null
+  awayMs: number | null
+  chars: number | null
+  detail: string | null
+  occurredAt: string
+  snapshot: { snapshotId: string; storage: 'stratus' | 'mongo'; takenAt: string } | null
+}
+export type IntegrityVerdict = 'no_concerns' | 'some_concerns' | 'likely_cheating'
+export interface IntegrityReport {
+  verdict: IntegrityVerdict
+  reasons: string[]
+  counts: { leaves: number; awayMs: number; pastes: number; pastedChars: number; fullscreenExits: number; deviceIssues: number }
+  events: IntegrityEvent[]
 }
 
 export interface RescoreResult {
@@ -557,6 +643,9 @@ export interface CandidateSession {
   status: InterviewStatus
   deadlineAt: string
   remainingS: number
+  /** Interview time already used (earlier sittings included): the room's clock continues from here on resume. */
+  timeUsedS: number
+  plannedDurationS: number
   lastSeq: number
   questions: Pick<ConfiguredQuestion, 'questionId' | 'ordinal' | 'competency' | 'answerType' | 'text' | 'expectedSeconds'>[]
   progress: { questionId: string; status: QuestionStatus }[]

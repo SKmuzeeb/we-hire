@@ -28,12 +28,12 @@ const PLAN_NOTE: Record<PlanId, string> = {
   scale: 'For teams hiring all year',
 }
 
-/** The product walkthrough, so a new company sees what VivaXAI does before paying. */
+/** The product walkthrough, so a new company sees what HIRENZO does before paying. */
 export function DemoVideo({ className }: { className?: string }) {
   return (
     <div className={cn('overflow-hidden rounded-xl border border-border bg-black shadow-card', className)}>
       <div className="relative aspect-video">
-        <iframe src={env.demoVideoUrl} title="VivaXAI product walkthrough" className="absolute inset-0 size-full" allow="fullscreen; picture-in-picture" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
+        <iframe src={env.demoVideoUrl} title="HIRENZO product walkthrough" className="absolute inset-0 size-full" allow="fullscreen; picture-in-picture" allowFullScreen loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
       </div>
     </div>
   )
@@ -150,8 +150,8 @@ export function BillingPage() {
               <Badge tone="primary" className="border-white/20 bg-white/10 text-indigo-100">
                 <Sparkles aria-hidden className="size-3.5" /> Welcome
               </Badge>
-              <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome to VivaXAI{me?.tenantName ? `, ${me.tenantName}` : ''}.</h1>
-              <p className="mt-3 max-w-md text-indigo-100/80">Watch the 2-minute walkthrough to see how an AI viva interview runs, then pick a plan to schedule your first candidate.</p>
+              <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome to HIRENZO{me?.tenantName ? `, ${me.tenantName}` : ''}.</h1>
+              <p className="mt-3 max-w-md text-indigo-100/80">Watch the 2-minute walkthrough to see how an AI interview runs, then pick a plan to schedule your first candidate.</p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Button size="lg" onClick={() => document.getElementById('plans')?.scrollIntoView({ behavior: 'smooth' })}>
                   See plans
@@ -186,12 +186,12 @@ export function BillingPage() {
                     <p className="text-5xl font-semibold tracking-tight text-ink tabular-nums">{b.credits}</p>
                     <p className="mt-1 text-sm text-ink-muted">{b.credits === 1 ? 'interview left' : 'interviews left'}</p>
                     {(b.grants?.length ?? 0) > 0 && (
-                      <ul className="mt-4 space-y-1.5" aria-label="Free credits from VivaXAI">
+                      <ul className="mt-4 space-y-1.5" aria-label="Free credits from HIRENZO">
                         {b.grants.map((g) => (
                           <li key={g.createdAt} className="flex items-center gap-2 rounded-lg bg-primary-soft px-3 py-2 text-sm text-primary-ink">
                             <Gift aria-hidden className="size-4 shrink-0" />
                             <span>
-                              <b>{g.credits} free {g.credits === 1 ? 'credit' : 'credits'}</b> from VivaXAI · {g.note}
+                              <b>{g.credits} free {g.credits === 1 ? 'credit' : 'credits'}</b> from HIRENZO · {g.note}
                             </span>
                           </li>
                         ))}
@@ -208,7 +208,7 @@ export function BillingPage() {
                   <CardHeader>
                     <div>
                       <CardTitle className="flex items-center gap-2">
-                        <PlayCircle aria-hidden className="size-4 text-primary" /> How VivaXAI works
+                        <PlayCircle aria-hidden className="size-4 text-primary" /> How HIRENZO works
                       </CardTitle>
                       <CardDescription>A short walkthrough of scheduling, the AI interview and the report.</CardDescription>
                     </div>

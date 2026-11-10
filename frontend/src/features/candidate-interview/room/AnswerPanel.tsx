@@ -20,6 +20,10 @@ export function AnswerPanel(props: {
   onSkip: () => void
   error: string | null
   disabled: boolean
+  /** Called with the number of characters pasted into the answer box (an integrity signal). */
+  onPaste?: (chars: number) => void
+  /** Set while the candidate is answering the interviewer's follow-up question. */
+  followUp?: { say: string } | null
 }) {
   const id = useId()
   const status = props.typing
@@ -30,10 +34,10 @@ export function AnswerPanel(props: {
   const StatusIcon = status.icon
 
   return (
-    <section aria-labelledby={`${id}-label`} className="flex min-h-0 flex-col gap-3 border-t border-room-border bg-room-surface p-4 lg:w-[420px] lg:border-t-0 lg:border-l">
+    <section aria-labelledby={`${id}-label`} className="relative flex min-h-0 flex-col gap-3 border-t border-room-border bg-white/80 p-5 backdrop-blur-xl lg:w-[420px] lg:border-t-0 lg:border-l">
       <div className="flex items-center justify-between gap-2">
         <label id={`${id}-label`} htmlFor={`${id}-answer`} className="text-sm font-medium text-room-ink">
-          Your answer
+          {props.followUp ? 'Your answer to the follow-up' : 'Your answer'}
         </label>
         <span className="flex items-center gap-1.5 text-xs text-room-muted">
           <StatusIcon aria-hidden className="size-3.5" />
@@ -41,8 +45,8 @@ export function AnswerPanel(props: {
         </span>
       </div>
       {props.captured && (
-        <div className="rounded-md border border-green-400/20 bg-green-400/5 p-2 text-sm text-room-ink" aria-label="Already captured and saved">
-          <p className="mb-1 flex items-center gap-1 text-[11px] text-green-300">
+        <div className="rounded-xl border border-success/20 bg-success-soft p-3 text-sm text-room-ink" aria-label="Already captured and saved">
+          <p className="mb-1 flex items-center gap-1 text-[11px] font-medium text-success">
             <CheckCircle2 aria-hidden className="size-3" />
             Captured and saved — kept even if you disconnect
           </p>
@@ -55,19 +59,20 @@ export function AnswerPanel(props: {
         maxLength={MAX_ANSWER_LENGTH}
         disabled={props.disabled}
         onChange={(e) => props.onDraftChange(e.target.value)}
+        onPaste={(e) => props.onPaste?.(e.clipboardData.getData('text').length)}
         placeholder={props.typing ? 'Type your answer…' : props.captured ? 'Add anything else (optional)…' : 'Speak — your words are captured and saved as you go. You can also type here.'}
         aria-invalid={props.error ? true : undefined}
         aria-describedby={`${id}-help${props.error ? ` ${id}-error` : ''}`}
-        className="min-h-28 flex-1 resize-none rounded-md border border-room-border bg-room px-3 py-2 text-sm leading-relaxed text-room-ink placeholder:text-room-muted focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
+        className="min-h-28 flex-1 resize-none rounded-xl border border-room-border bg-room px-3.5 py-3 text-[15px] leading-relaxed shadow-inner text-room-ink placeholder:text-room-muted focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
       />
       {props.interim && <p className="text-sm text-room-muted italic">{props.interim}</p>}
       {props.error && (
-        <p id={`${id}-error`} role="alert" className="text-sm text-red-300">
+        <p id={`${id}-error`} role="alert" className="text-sm text-danger">
           {props.error}
         </p>
       )}
       {props.silence !== 'none' && (
-        <div role="status" className="rounded-md border border-room-border bg-room-raised p-3 text-sm text-room-ink">
+        <div role="status" className="rounded-xl border border-room-border bg-room-raised p-3 text-sm text-room-ink">
           <p className="flex items-center gap-2 font-medium">
             <Hourglass aria-hidden className="size-4 text-primary" />
             Take your time.
@@ -78,7 +83,7 @@ export function AnswerPanel(props: {
               <Button size="sm" variant="secondary" onClick={props.onKeepThinking}>
                 Keep thinking
               </Button>
-              <Button size="sm" variant="ghost" className="text-room-ink hover:bg-room hover:text-room-ink" onClick={props.onMoveOn}>
+              <Button size="sm" variant="ghost" className="text-room-ink hover:bg-room-raised hover:text-room-ink" onClick={props.onMoveOn}>
                 Move on without answering
               </Button>
             </div>

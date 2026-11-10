@@ -12,7 +12,7 @@ import { recordLlmCall } from './costs.ts'
 import { hangUp, mapStatus, placeCall, sayAndHangUp, sayAndListen, VOICES, type TwilioKeys } from './twilio.ts'
 
 /**
- * B2B sales room — the product admin selling VivaXAI to companies. Only the product admin can use
+ * B2B sales room — the product admin selling HIRENZO to companies. Only the product admin can use
  * it; everything lives in the product admin's own tenant.
  *
  * Calls: "Call now" places a real phone call through Twilio. Each time the other side speaks,
@@ -167,7 +167,7 @@ export async function getProspect(ctx: AppContext, p: Principal, prospectId: str
 async function newCall(ctx: AppContext, p: Principal, prospect: SalesProspectDoc, mode: SalesCallDoc['mode']) {
   if (p.kind !== 'user') throw badRequest('Product admin only')
   const opening = (await ai(ctx, p.tenantId, { kind: 'call_turn', prospect: briefOf(prospect), transcript: [], turnsLeft: MAX_AGENT_TURNS }, callTurnSchema)) ?? {
-    say: `Hello, this is Viva, an AI assistant calling from ${PRODUCT_NAME}. We help hiring teams run first-round interviews with AI. Is this a good time for two minutes?`,
+    say: `Hello, this is Hira, an AI assistant calling from ${PRODUCT_NAME}. We help hiring teams run first-round interviews with AI. Is this a good time for two minutes?`,
     end: false,
   }
   const now = ctx.now()
@@ -331,7 +331,7 @@ async function hookCall(ctx: AppContext, q: { callId?: string; k?: string }, for
 export async function twilioVoice(ctx: AppContext, q: { callId?: string; k?: string }, form: Record<string, string>) {
   const { call, voice } = await hookCall(ctx, q, form)
   await ctx.cols.salesCalls.updateOne({ callId: call.callId }, { $set: { status: 'in_progress' } })
-  return sayAndListen(voice, call.turns[0]?.text ?? 'Hello, this is Viva, an AI assistant from VivaXAI.', hookUrl(ctx, publicBase(ctx)!, 'turn', call.callId))
+  return sayAndListen(voice, call.turns[0]?.text ?? 'Hello, this is Hira, an AI assistant from HIRENZO.', hookUrl(ctx, publicBase(ctx)!, 'turn', call.callId))
 }
 
 /** They spoke (SpeechResult) or stayed silent: reply, or say goodbye and hang up. */
@@ -407,7 +407,7 @@ export const getPractice = sessionOrThrow
 export async function startPractice(ctx: AppContext, p: Principal, input: { title: string; scenario: string }) {
   requireUser(p, ['platform_admin'])
   if (p.kind !== 'user') throw badRequest('Product admin only')
-  const opening = (await ai(ctx, p.tenantId, { kind: 'practice_turn', scenario: input.scenario, transcript: [] }, practiceTurnSchema)) ?? { reply: 'Hello. I have about ten minutes. Tell me why I should look at VivaXAI.', end: false }
+  const opening = (await ai(ctx, p.tenantId, { kind: 'practice_turn', scenario: input.scenario, transcript: [] }, practiceTurnSchema)) ?? { reply: 'Hello. I have about ten minutes. Tell me why I should look at HIRENZO.', end: false }
   const now = ctx.now()
   const doc: PitchSessionDoc = { sessionId: newId('pitch'), tenantId: p.tenantId, title: input.title, scenario: input.scenario, turns: [{ role: 'buyer', text: opening.reply, at: now }], ended: false, score: null, createdBy: p.userId, createdAt: now, updatedAt: now }
   await ctx.cols.pitchSessions.insertOne({ ...doc })

@@ -1,6 +1,6 @@
-import { evaluationPrompt, jdDraftPrompt, planPrompt, screenPrompt, turnPrompt, type ChatMessage } from './prompts.ts'
+import { evaluationPrompt, followUpPrompt, jdDraftPrompt, personalityPrompt, planPrompt, screenPrompt, turnPrompt, type ChatMessage } from './prompts.ts'
 import { salesPrompt } from './salesPrompts.ts'
-import { LLMError, type EvaluationContext, type JdDraftContext, type LLMProvider, type LLMResult, type PlanContext, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
+import { LLMError, type EvaluationContext, type FollowUpContext, type JdDraftContext, type LLMProvider, type LLMResult, type PersonalityContext, type PlanContext, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
 
 export interface GroqConfig {
   apiKey: string
@@ -137,6 +137,17 @@ export class GroqProvider implements LLMProvider {
 
   interviewerTurn(ctx: TurnContext) {
     return this.chat(this.cfg.chatModel, turnPrompt(ctx), 0.3)
+  }
+
+  followUp(ctx: FollowUpContext) {
+    // The scoring model: judging an answer against its key points across rounds needs its accuracy (the fast
+    // chat model missed corrections). Temperature 0 so the same answers lead to the same decision.
+    return this.chat(this.cfg.evalModel, followUpPrompt(ctx), 0, 2000)
+  }
+
+  personality(ctx: PersonalityContext) {
+    // Like scoring: the eval model, temperature 0, so the same answers give the same report.
+    return this.chat(this.cfg.evalModel, personalityPrompt(ctx), 0, 4000)
   }
 
   draftJobDescription(ctx: JdDraftContext) {

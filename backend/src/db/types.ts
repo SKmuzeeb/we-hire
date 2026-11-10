@@ -405,6 +405,8 @@ export interface PurchaseDoc {
   gatewayOrderId?: string | null
   /** Cashfree payment session that opens its checkout for this order (not a secret; expires with the order). */
   gatewaySessionId?: string | null
+  /** Cashfree environment the order was created in. Missing on older orders, which were all sandbox. */
+  gatewayEnv?: 'sandbox' | 'production'
   /** Gateway payment that paid the order. Unique: one payment buys once. */
   gatewayPaymentId?: string | null
   /** 12-digit UPI transaction number entered by the company. Unique: one payment buys once. */
@@ -420,7 +422,7 @@ export interface PurchaseDoc {
 
 /**
  * B2B sales room (product admin only; tenantId is always the product admin tenant). A prospect is a
- * business the product admin wants to sell VivaXAI to — business contact details, not candidates.
+ * business the product admin wants to sell HIRENZO to — business contact details, not candidates.
  */
 export interface SalesProspectDoc {
   prospectId: string
@@ -487,6 +489,127 @@ export interface CreditGrantDoc {
   credits: number
   note: string
   grantedBy: string
+  createdAt: Date
+}
+
+/**
+ * Something in the interview room that may mean the candidate is getting outside help. Logged for a
+ * human reviewer with a camera snapshot where useful; it never fails or scores the interview by itself.
+ */
+export type IntegrityKind = 'tab_hidden' | 'window_blur' | 'fullscreen_exited' | 'answer_pasted' | 'device_lost' | 'permission_revoked'
+
+/** Where a snapshot's bytes live: a Catalyst Stratus object, or (when Stratus is not set up) integrity_snapshots. */
+export interface SnapshotRef {
+  snapshotId: string
+  storage: 'stratus' | 'mongo'
+  /** Stratus object key (or the snapshotId for mongo). */
+  objectKey: string
+  /** The Stratus object URL (private bucket: read through the API, never linked directly). null for mongo. */
+  url: string | null
+  contentType: string
+  bytes: number
+  takenAt: Date
+}
+
+export interface IntegrityEventDoc {
+  integrityId: string
+  tenantId: string
+  interviewId: string
+  kind: IntegrityKind
+  /** The question on screen at the time, if any. */
+  questionId: string | null
+  /** How long the candidate was away (tab hidden / window not focused), when known. */
+  awayMs: number | null
+  /** Characters pasted into the answer box. */
+  chars: number | null
+  detail: string | null
+  occurredAt: Date
+  receivedAt: Date
+  snapshot: SnapshotRef | null
+}
+
+/** Snapshot bytes kept in MongoDB when Catalyst Stratus is not configured (tests, local runs). */
+export interface IntegritySnapshotDoc {
+  snapshotId: string
+  tenantId: string
+  interviewId: string
+  contentType: string
+  data: Buffer
+  createdAt: Date
+}
+
+export type FollowUpAssessment = 'complete' | 'partial' | 'wrong' | 'off_topic' | 'non_answer'
+
+/** One pass of the follow-up graph: the answer it read, how it judged it, and what it decided. */
+export interface FollowUpRound {
+  /** 0 = the main answer; 1, 2 = answers to follow-up questions. */
+  round: number
+  /** What the candidate said in this round. */
+  answer: string
+  assessment: FollowUpAssessment
+  /** Compared with the previous round: did the candidate add what was missing? */
+  progress: 'first' | 'improved' | 'no_change'
+  gaps: string[]
+  reason: string
+  /** The follow-up asked after this round, or null when the graph finished here. */
+  question: string | null
+  /** Why the graph finished here (null when it asked a follow-up). */
+  stop: 'complete' | 'non_answer' | 'no_progress' | 'limit' | null
+  modelId: string
+  at: Date
+}
+
+/**
+ * The live follow-up conversation for one question (LangGraph `follow-up`, state checkpointed per question).
+ * The graph assesses each answer and, through conditional edges, asks a targeted follow-up only when the
+ * answer is partial, wrong or off-topic — at most two per question, and never again when an answer to a
+ * follow-up shows no progress. This document is the readable record for the report.
+ */
+export interface FollowUpDoc {
+  /** fu:<interviewId>:<questionId> — also the LangGraph thread id. */
+  followUpId: string
+  tenantId: string
+  interviewId: string
+  questionId: string
+  /** The latest assessment (the final one once `done`). */
+  assessment: FollowUpAssessment
+  /** What the answers still leave out or get wrong (latest round). */
+  gaps: string[]
+  /** The latest follow-up question asked, or null when none was needed. */
+  question: string | null
+  reason: string
+  rounds?: FollowUpRound[]
+  done?: boolean
+  modelId: string
+  promptVersion: string
+  createdAt: Date
+}
+
+export type PersonalityTrait = 'communication' | 'structured_thinking' | 'ownership' | 'collaboration' | 'adaptability' | 'confidence'
+export type TraitLevel = 'high' | 'moderate' | 'low' | 'not_enough_evidence'
+export type HonestyLevel = 'high' | 'moderate' | 'low' | 'unclear'
+
+/**
+ * Personality and work-style observations from one interview's answers, with honesty. AI observations
+ * backed by verbatim quotes, for a human reviewer: not a psychometric test, never part of the score.
+ */
+export interface PersonalityReportDoc {
+  tenantId: string
+  interviewId: string
+  traits: { trait: PersonalityTrait; level: TraitLevel; summary: string; evidence: string[] }[]
+  workStyle: string
+  strengths: string[]
+  watchouts: string[]
+  honesty: {
+    level: HonestyLevel
+    /** What the model saw in the answers (admitting gaps, consistency with follow-ups, over-claiming). */
+    candor: HonestyLevel
+    /** The room's integrity verdict at generation time; it caps the level (possible cheating → at most low). */
+    integrityVerdict: 'no_concerns' | 'some_concerns' | 'likely_cheating'
+    reasons: string[]
+  }
+  modelId: string
+  promptVersion: string
   createdAt: Date
 }
 
@@ -562,7 +685,7 @@ export interface LlmCallDoc {
   callId: string
   tenantId: string
   interviewId: string | null
-  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription' | 'jd_draft' | 'resume_screening' | 'sales'
+  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription' | 'jd_draft' | 'resume_screening' | 'sales' | 'follow_up' | 'personality'
   provider: 'stub' | 'groq'
   model: string
   inputTokens: number

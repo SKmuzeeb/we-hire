@@ -11,9 +11,9 @@ export interface BannerSpec {
 }
 
 const toneClass = {
-  info: 'border-sky-400/30 bg-sky-400/10 text-sky-100',
-  warning: 'border-amber-400/30 bg-amber-400/10 text-amber-100',
-  danger: 'border-red-400/30 bg-red-400/10 text-red-100',
+  info: 'border-info/20 bg-info-soft text-info',
+  warning: 'border-warning/25 bg-warning-soft text-warning',
+  danger: 'border-danger/25 bg-danger-soft text-danger',
 }
 
 export function RoomBanners({ banners }: { banners: BannerSpec[] }) {
@@ -27,13 +27,13 @@ export function RoomBanners({ banners }: { banners: BannerSpec[] }) {
             <Icon aria-hidden className="size-4 shrink-0" />
             <span className="flex-1">{b.text}</span>
             {b.action && (
-              <button type="button" onClick={b.action.onClick} className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-xs font-medium hover:bg-white/20">
+              <button type="button" onClick={b.action.onClick} className="inline-flex shrink-0 items-center gap-1 rounded-md bg-white px-2 py-1 text-xs font-medium shadow-sm ring-1 ring-black/5 hover:bg-surface-muted">
                 {b.action.icon === 'fullscreen' ? <Maximize aria-hidden className="size-3.5" /> : <RefreshCw aria-hidden className="size-3.5" />}
                 {b.action.label}
               </button>
             )}
             {b.onDismiss && (
-              <button type="button" onClick={b.onDismiss} aria-label="Dismiss" className="rounded p-1 hover:bg-white/10">
+              <button type="button" onClick={b.onDismiss} aria-label="Dismiss" className="rounded p-1 hover:bg-black/5">
                 <X aria-hidden className="size-3.5" />
               </button>
             )}

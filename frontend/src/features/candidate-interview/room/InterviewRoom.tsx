@@ -11,10 +11,12 @@ import type { MediaSession } from '../media/useMediaSession'
 import { AnswerPanel } from './AnswerPanel'
 import { BottomBar } from './BottomBar'
 import { withAvatarLips, type AvatarDriver } from './avatar3d/talkingAvatar'
+import { InterviewClock, useInterviewClock } from './InterviewClock'
 import { InterviewerPanel } from './InterviewerPanel'
 import { RoomBanners, type BannerSpec } from './RoomBanners'
 import { SelfViewTile } from './SelfViewTile'
 import { useEnvironmentMonitor } from './useEnvironmentMonitor'
+import { useIntegrityReporter } from './useIntegrityReporter'
 import { useInterviewSession, type Finish } from './useInterviewSession'
 import { useSilenceTimer } from './useSilenceTimer'
 import { useSpeechInput } from './useSpeechInput'
@@ -43,7 +45,8 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
   const avatarDriver = useRef<AvatarDriver | null>(null)
   const [tts] = useState(() => (session.channel === 'avatar' ? withAvatarLips(services.speechOutput, () => avatarDriver.current) : services.speechOutput))
   const s = useInterviewSession({ api, session, language, tts, onFinished })
-  const monitor = useEnvironmentMonitor({ stream: media.stream, log: () => {} })
+  const integrity = useIntegrityReporter({ api, stream: media.stream, questionId: s.current?.questionId ?? null })
+  const monitor = useEnvironmentMonitor({ stream: media.stream, log: integrity.log })
   const [micOn, setMicOn] = useState(true)
   const [cameraOn, setCameraOn] = useState(true)
   const [typing, setTyping] = useState(speechInputs.length === 0)
@@ -54,7 +57,8 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
   const [submitting, setSubmitting] = useState(false)
   const level = useAudioLevel(media.stream, micOn)
   const questionId = s.current?.questionId ?? ''
-  const elapsed = useSecondsSince('session')
+  // Counts from the time used in earlier sittings, so a resumed interview carries on instead of restarting at 0.
+  const elapsed = useInterviewClock(session.timeUsedS, monitor.online && !exitOpen)
   const questionSeconds = useSecondsSince(questionId)
 
   // Offline periods are reported after reconnecting, with real timestamps; the server decides pause vs interruption.
@@ -154,9 +158,16 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
 
   return (
     <div className="fixed inset-0 z-40 flex h-dvh w-screen flex-col overflow-hidden bg-room text-room-ink" data-testid="interview-room">
-      <div className="relative flex min-h-0 flex-1 flex-col lg:flex-row">
+      {/* Soft brand-colour orbs drifting behind everything, as on the sign-in screen */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -top-48 -left-40 size-[34rem] rounded-full bg-primary/15 blur-3xl" style={{ animation: 'wh-drift 22s ease-in-out infinite' }} />
+        <div className="absolute -right-48 -bottom-48 size-[32rem] rounded-full bg-accent/15 blur-3xl" style={{ animation: 'wh-drift 28s ease-in-out -8s infinite' }} />
+        <div className="absolute top-1/3 left-1/2 size-[22rem] -translate-x-1/2 rounded-full bg-cyan-300/15 blur-3xl" style={{ animation: 'wh-drift 34s ease-in-out -14s infinite' }} />
+      </div>
+      <div className="relative z-[1] flex min-h-0 flex-1 flex-col lg:flex-row">
         <div className="relative flex min-h-0 flex-1 flex-col">
           <RoomBanners banners={banners} />
+          <InterviewClock seconds={elapsed} plannedS={session.plannedDurationS} running={monitor.online && !exitOpen} />
           <SelfViewTile stream={media.stream} cameraOn={cameraOn} micOn={micOn} level={level} />
           <InterviewerPanel turn={s.turn} question={s.current} total={s.total} thinking={s.thinking} speaking={s.speaking} onReplay={s.replay} channel={session.channel} onAvatarDriver={(d) => (avatarDriver.current = d)} />
         </div>
@@ -179,6 +190,8 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
           onSkip={() => void submit(true)}
           error={answerError}
           disabled={submitting}
+          onPaste={integrity.reportPaste}
+          followUp={s.followUp}
         />
       </div>
       <BottomBar

@@ -29,7 +29,7 @@ function ControlButton({ label, shortcut, pressed, onClick, children }: { label:
 function SaveIndicator({ save, pending }: { save: SaveState; pending: number }) {
   if (save.kind === 'failed')
     return (
-      <span className="flex items-center gap-1.5 text-red-300">
+      <span className="flex items-center gap-1.5 text-danger">
         <CircleAlert aria-hidden className="size-3.5" />
         Not saved yet — retrying ({pending} queued)
       </span>
@@ -43,7 +43,7 @@ function SaveIndicator({ save, pending }: { save: SaveState; pending: number }) 
     )
   if (save.kind === 'saved')
     return (
-      <span className="flex items-center gap-1.5 text-green-300" title="Acknowledged by the server and stored durably">
+      <span className="flex items-center gap-1.5 text-success" title="Acknowledged by the server and stored durably">
         <CheckCircle2 aria-hidden className="size-3.5" />
         Saved to server
       </span>
@@ -75,7 +75,7 @@ export function BottomBar(props: {
   const { question } = props
   const remaining = question.expectedSeconds - props.questionSeconds
   return (
-    <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-room-border bg-room-surface px-4 py-2">
+    <footer className="relative z-[1] flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-room-border bg-white/80 px-4 py-2.5 backdrop-blur-xl">
       <div className="flex min-w-0 flex-col text-xs">
         <span className="font-medium text-room-ink">
           Question {question.ordinal} of {props.total} · {question.competency}
@@ -85,7 +85,7 @@ export function BottomBar(props: {
         </span>
       </div>
       <div className="flex items-center gap-3 text-xs" role="status">
-        <span className={cn('flex items-center gap-1.5', props.online ? 'text-room-muted' : 'text-amber-300')}>
+        <span className={cn('flex items-center gap-1.5', props.online ? 'text-room-muted' : 'text-warning')}>
           {props.online ? <Wifi aria-hidden className="size-3.5" /> : <WifiOff aria-hidden className="size-3.5" />}
           {props.online ? 'Connected' : 'Offline'}
         </span>
@@ -93,10 +93,10 @@ export function BottomBar(props: {
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-1">
         <ControlButton label={props.micOn ? 'Mute' : 'Unmute'} shortcut="Alt+M" pressed={!props.micOn} onClick={props.onToggleMic}>
-          {props.micOn ? <Mic aria-hidden /> : <MicOff aria-hidden className="text-red-300" />}
+          {props.micOn ? <Mic aria-hidden /> : <MicOff aria-hidden className="text-danger" />}
         </ControlButton>
         <ControlButton label={props.cameraOn ? 'Camera off' : 'Camera on'} shortcut="Alt+V" pressed={!props.cameraOn} onClick={props.onToggleCamera}>
-          {props.cameraOn ? <Video aria-hidden /> : <VideoOff aria-hidden className="text-red-300" />}
+          {props.cameraOn ? <Video aria-hidden /> : <VideoOff aria-hidden className="text-danger" />}
         </ControlButton>
         <ControlButton label={props.typing ? 'Use voice' : 'Type answer instead'} shortcut="Alt+T" pressed={props.typing} onClick={props.onToggleTyping}>
           {props.typing ? <Mic aria-hidden /> : <Keyboard aria-hidden />}

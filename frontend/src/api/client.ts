@@ -1,5 +1,8 @@
 import { env } from '@/config/env'
 import type {
+  FollowUpDecision,
+  IntegrityInput,
+  PersonalityReport,
   Billing,
   CreditGrant,
   PitchSession,
@@ -98,7 +101,7 @@ export class ApiClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}${path}`, { method, headers, body })
     } catch {
-      throw new ApiError(0, 'Cannot reach VivaXAI right now. Check your connection and try again.')
+      throw new ApiError(0, 'Cannot reach HIRENZO right now. Check your connection and try again.')
     }
     const text = await res.text()
     let data: unknown
@@ -173,6 +176,8 @@ export class ApiClient {
 
   reports = () => this.request<Report[]>('GET', '/reports')
   report = (id: string) => this.request<ReportView>('GET', `/reports/${encodeURIComponent(id)}`)
+  /** Make (or remake) the personality and honesty report for a finished interview. */
+  generatePersonality = (id: string) => this.request<PersonalityReport>('POST', `/reports/${encodeURIComponent(id)}/personality`)
   rescore = (id: string, mode: 'cached' | 'replay') => this.request<RescoreResult>('POST', `/reports/${encodeURIComponent(id)}/rescore?mode=${mode}`)
 
   inbox = (q: { status?: 'pending' | 'resolved' } = {}) => this.request<InboxItem[]>('GET', `/inbox${q.status ? `?status=${q.status}` : ''}`)
@@ -238,4 +243,18 @@ export class ApiClient {
   /** G5: "I'm still here" from the open interview room. */
   heartbeat = () => this.request<{ ok: boolean; live: boolean }>('POST', '/candidate/heartbeat')
   transcribe = (audio: Blob, language: 'en' | 'hi' | 'te') => this.request<{ text: string; confidence: number | null; audioSeconds: number }>('POST', `/candidate/transcribe?language=${language}`, { raw: audio })
+  /** After an answer is saved, before it is completed: should the interviewer ask one follow-up question? */
+  followUp = (body: { questionId: string; language: 'en' | 'hi' | 'te' }) => this.request<FollowUpDecision>('POST', '/candidate/followup', { body })
+  integrity = (body: IntegrityInput) => this.request<{ integrityId: string; snapshot: boolean }>('POST', '/candidate/integrity', { body })
+  uploadSnapshot = (integrityId: string, image: Blob) => this.request<{ snapshotId: string }>('PUT', `/candidate/integrity/${encodeURIComponent(integrityId)}/snapshot`, { raw: image })
+
+  /** A report's camera snapshot, as a Blob for an object URL (images need the Authorization header). */
+  async snapshot(reportId: string, snapshotId: string): Promise<Blob> {
+    const token = this.token()
+    const res = await this.fetchImpl(`${this.baseUrl}/reports/${encodeURIComponent(reportId)}/snapshots/${encodeURIComponent(snapshotId)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch(() => {
+      throw new ApiError(0, 'Cannot reach HIRENZO right now. Check your connection and try again.')
+    })
+    if (!res.ok) throw new ApiError(res.status, `Snapshot not available (${res.status})`)
+    return res.blob()
+  }
 }

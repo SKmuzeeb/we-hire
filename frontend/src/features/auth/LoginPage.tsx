@@ -99,7 +99,7 @@ export function LoginPage() {
     title = 'Sign in'
     footer = (
       <>
-        New to VivaXAI? <TextLink onClick={() => go('register')}>Create a company account</TextLink>
+        New to HIRENZO? <TextLink onClick={() => go('register')}>Create a company account</TextLink>
       </>
     )
     body = (

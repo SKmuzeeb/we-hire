@@ -20,12 +20,12 @@ Set in the Catalyst console (AppSail → Configuration → Environment Variables
 | `EMAIL_PROVIDER` | `smtp` in production | no | `smtp` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` | Gmail SMTP | no | `smtp.gmail.com` / `587` / `false` / the Gmail address |
 | `SMTP_PASS` | Gmail app password | **yes** | |
-| `EMAIL_FROM` | Sender, e.g. `VivaXAI <you@gmail.com>` | no | |
+| `EMAIL_FROM` | Sender, e.g. `HIRENZO <you@gmail.com>` | no | |
 | `CANDIDATE_EMAIL_OTP` | Candidates enter an emailed code before the interview | no | `true` |
 | `SIMULATION_LAB_ENABLED` | Synthetic test scenarios | no | `false` |
 | `CREDITS_REQUIRED` | Interviews need prepaid credits | no | `true` |
 | `UPI_PAYEE_VPA` | UPI ID inside the payment QR | no (not shown in the UI) | |
-| `UPI_PAYEE_NAME` | Name in the QR | no | `VivaXAI` |
+| `UPI_PAYEE_NAME` | Name in the QR | no | `HIRENZO` |
 | `RAZORPAY_KEY_ID` | Razorpay key id (automatic payments) | no | rzp_test_… or rzp_live_… |
 | `RAZORPAY_KEY_SECRET` | Razorpay key secret | **yes** | |
 | `RAZORPAY_WEBHOOK_SECRET` | Secret of the Razorpay webhook (order.paid) | **yes** | |
@@ -35,6 +35,11 @@ Set in the Catalyst console (AppSail → Configuration → Environment Variables
 | `TWILIO_ACCOUNT_SID` | Twilio account SID (AI sales calls) | no | AC… |
 | `TWILIO_AUTH_TOKEN` | Twilio auth token | **yes** | |
 | `TWILIO_FROM_NUMBER` | Your Twilio phone number, E.164 | no | +1… |
+| `STRATUS_BUCKET_URL` | Catalyst Stratus bucket URL for integrity snapshots (empty = keep them in MongoDB) | no | https://<bucket>-development.zohostratus.in |
+| `ZOHO_CLIENT_ID` | Zoho self-client id (Stratus access) | no | 1000.… |
+| `ZOHO_CLIENT_SECRET` | Zoho self-client secret | **yes** | |
+| `ZOHO_REFRESH_TOKEN` | Refresh token with Stratus.fileop.CREATE + READ | **yes** | |
+| `ZOHO_ACCOUNTS_URL` | Zoho accounts server for your data center | no | `https://accounts.zoho.in` |
 | `LANGFUSE_PUBLIC_KEY` | Langfuse tracing | no | |
 | `LANGFUSE_SECRET_KEY` | Langfuse tracing | **yes** | |
 | `LANGFUSE_BASE_URL` | Langfuse region | no | `https://us.cloud.langfuse.com` |

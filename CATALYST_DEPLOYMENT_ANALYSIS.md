@@ -8,7 +8,7 @@ The deployment brief assumes a few things that are not true of this repository. 
 
 | Brief says | Repository actually has |
 |---|---|
-| Product "We Hire" | Product is **VivaXAI** (renamed). Catalyst names below use `vivaxai`. |
+| Product "We Hire" | Product is **HIRENZO** (renamed from We Hire, then VivaXAI). Catalyst names below still use `vivaxai`. |
 | Backend: Express.js | Backend is **Fastify 5** (`backend/src/api/server.ts`). No Express. |
 | Database: unknown, maybe PostgreSQL | **MongoDB Atlas** (official `mongodb` driver 6.x), database `wehire`. No SQL, no migrations; collections and indexes come from `backend/src/db/schema.ts` via `npm run db:setup` (non-destructive). |
 | JWT_SECRET, DATABASE_URL, SMTP_PASSWORD | Real names: `AUTH_SECRET`, `MONGODB_URI`, `SMTP_PASS` (full list in section 6). |

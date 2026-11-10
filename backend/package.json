@@ -30,6 +30,7 @@
     "@fastify/cors": "^11.0.1",
     "@langchain/core": "^1.3.5",
     "@langchain/langgraph": "^1.7.1",
+    "@langchain/langgraph-checkpoint-mongodb": "^1.5.1",
     "@langfuse/langchain": "^6.1.1",
     "@langfuse/otel": "^6.1.1",
     "@langfuse/tracing": "^6.1.1",

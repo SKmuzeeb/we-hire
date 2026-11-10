@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ShieldCheck, Sparkles, UserCheck, Wifi } from 'lucide-react'
+import { SpeakingWave } from '@/components/feedback/SpeakingWave'
 import { Logo, LogoMark } from '@/components/layout/Logo'
 import { cn } from '@/utils/cn'
 
@@ -10,73 +11,9 @@ const FEATURES = [
   { icon: UserCheck, text: 'A person always makes the final decision' },
 ]
 
-/** Three soft glowing curves, like an assistant's "speaking" wave. */
-const WAVES = [
-  { color: '#818cf8', freq: 2.2, speed: 2.4, amp: 1, width: 2.2, opacity: 0.95 },
-  { color: '#c084fc', freq: 3.1, speed: -1.8, amp: 0.75, width: 1.8, opacity: 0.8 },
-  { color: '#67e8f9', freq: 1.6, speed: 1.3, amp: 0.55, width: 1.4, opacity: 0.6 },
-]
-const W = 240
-const H = 48
-
-/** One curve at time t: a sine wave pinched to zero at both ends. */
-function wavePath(t: number, level: number, w: (typeof WAVES)[number]) {
-  let d = ''
-  for (let x = 0; x <= W; x += 4) {
-    const u = x / W
-    const pinch = Math.pow(Math.sin(Math.PI * u), 2)
-    const y = H / 2 + Math.sin(u * Math.PI * 2 * w.freq + t * w.speed) * pinch * level * w.amp * (H / 2 - 3)
-    d += `${x ? 'L' : 'M'}${x} ${y.toFixed(2)}`
-  }
-  return d
-}
-
-/** Loudness rises and falls like syllables, with short pauses between phrases. */
-function speechLevel(t: number) {
-  const syllables = Math.abs(Math.sin(t * 5.2) * 0.6 + Math.sin(t * 3.1 + 1) * 0.4)
-  const phrase = Math.max(0, Math.sin(t * 0.9)) ** 0.5
-  return 0.12 + 0.88 * syllables * phrase
-}
-
-function SpeakingWave() {
-  const paths = useRef<(SVGPathElement | null)[]>([])
-  useEffect(() => {
-    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    let frame = 0
-    let level = 0.3
-    const draw = (ms: number) => {
-      const t = ms / 1000
-      level += (speechLevel(t) - level) * 0.12 // ease so it breathes instead of jumping
-      WAVES.forEach((w, n) => paths.current[n]?.setAttribute('d', wavePath(t, level, w)))
-      if (!still) frame = requestAnimationFrame(draw)
-    }
-    frame = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(frame)
-  }, [])
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="size-full overflow-visible" style={{ mixBlendMode: 'screen' }}>
-      {WAVES.map((w, n) => (
-        <path
-          key={n}
-          ref={(el) => {
-            paths.current[n] = el
-          }}
-          fill="none"
-          stroke={w.color}
-          strokeOpacity={w.opacity}
-          strokeWidth={w.width}
-          strokeLinecap="round"
-          vectorEffect="non-scaling-stroke"
-          style={{ filter: `drop-shadow(0 0 6px ${w.color})` }}
-        />
-      ))}
-    </svg>
-  )
-}
-
 /**
  * Left half of the sign-in and sign-up screens: brand, one calm animated card
- * of a live viva (voice + transcript) and a single rotating product point.
+ * of a live interview (voice + transcript) and a single rotating product point.
  * Decorative only — hidden from screen readers except the text.
  */
 export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }) {
@@ -95,7 +32,7 @@ export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }
         <div className="absolute -right-40 -bottom-40 size-[28rem] rounded-full bg-accent/35 blur-3xl" style={{ animation: 'wh-drift 26s ease-in-out -8s infinite' }} />
       </div>
 
-      <Logo tone="inverse" subtitle="AI viva interviews" className="relative" />
+      <Logo tone="inverse" subtitle="Intelligent hiring" className="relative" />
 
       <div className="relative mx-auto w-full max-w-md">
         <h2 className="text-3xl leading-tight font-semibold tracking-tight xl:text-[2.5rem]" style={{ animation: 'wh-fade-up .7s both' }}>
@@ -105,7 +42,7 @@ export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }
             </>
           ) : (
             <>
-              Welcome back to <span className="bg-gradient-to-r from-indigo-300 to-violet-300 bg-clip-text text-transparent">VivaXAI.</span>
+              Welcome back to <span className="bg-gradient-to-r from-indigo-300 to-violet-300 bg-clip-text text-transparent">HIRENZO.</span>
             </>
           )}
         </h2>
@@ -118,7 +55,7 @@ export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }
           <div className="flex items-center gap-3">
             <div className="relative">
               <span className="absolute inset-0 rounded-xl bg-primary" style={{ animation: 'wh-ring 2.4s ease-out infinite' }} />
-              <LogoMark animated className="relative size-10" />
+              <LogoMark animated tone="inverse" className="relative size-10" />
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">AI Interviewer</p>

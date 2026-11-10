@@ -12,7 +12,7 @@ const PRESETS = [1, 3, 5, 10]
 const NOTES = ['Free trial', 'Demo for the hiring team', 'Goodwill credit']
 
 /**
- * Give a company free interview credits so it can try VivaXAI before paying. The company sees the
+ * Give a company free interview credits so it can try HIRENZO before paying. The company sees the
  * credits (and the note) on its Plans & billing page. One key per open dialog: a double click credits once.
  */
 export function GrantCreditsDialog({ company, open, onOpenChange, onGranted }: { company: { tenantId: string; name: string; credits: number } | null; open: boolean; onOpenChange: (open: boolean) => void; onGranted: () => void }) {

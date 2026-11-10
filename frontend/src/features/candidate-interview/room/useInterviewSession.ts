@@ -48,6 +48,18 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
   voiceRef.current = interviewerVoice
   const busy = useRef(false)
   const started = useRef(false)
+  // Set while the candidate answers a follow-up to the current question (`round` 1, 2: the server's graph decides how many).
+  const [followUp, setFollowUpState] = useState<{ questionId: string; say: string; round: number } | null>(null)
+  const followUpRef = useRef(followUp)
+  const setFollowUp = (f: { questionId: string; say: string; round: number } | null) => {
+    followUpRef.current = f
+    setFollowUpState(f)
+  }
+  /** Drafts and captured speech for each follow-up are kept apart from the main answer and from each other. */
+  const partKey = (questionId: string) => {
+    const f = followUpRef.current
+    return f?.questionId === questionId ? `${questionId}.fu${f.round}` : questionId
+  }
 
   useEffect(() => {
     const off = outbox.onChange((s) => {
@@ -60,6 +72,18 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
     }
   }, [outbox])
 
+  const voice = useCallback(
+    async (t: InterviewerTurn) => {
+      setTurn(t)
+      if (voiceRef.current && tts.isSupported()) {
+        setSpeaking(true)
+        await tts.speak(t.say, language)
+        setSpeaking(false)
+      }
+    },
+    [language, tts],
+  )
+
   const speak = useCallback(
     async (req: Parameters<ApiClient['turn']>[0]) => {
       setThinking(true)
@@ -71,14 +95,9 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
         t = { say: q ? `Question ${q.ordinal} of ${session.questions.length}. ${q.text}` : 'Let us continue.', questionId: q?.questionId ?? null, source: 'configured_text' }
       }
       setThinking(false)
-      setTurn(t)
-      if (voiceRef.current && tts.isSupported()) {
-        setSpeaking(true)
-        await tts.speak(t.say, language)
-        setSpeaking(false)
-      }
+      await voice(t)
     },
-    [api, language, session.questions, tts],
+    [api, session.questions, voice],
   )
 
   const present = useCallback(
@@ -115,7 +134,7 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
     (v: string | ((p: string) => string)) => {
       setDraftState((prev) => {
         const next = typeof v === 'function' ? v(prev) : v
-        if (current) writeDraft(draftKey(session.interviewId, current.questionId), next)
+        if (current) writeDraft(draftKey(session.interviewId, partKey(current.questionId)), next)
         return next
       })
     },
@@ -126,32 +145,62 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
   const captureSpeech = useCallback(
     (text: string, confidence: number | null = null) => {
       if (!current || !text.trim()) return
-      setCaptured((c) => ({ ...c, [current.questionId]: `${c[current.questionId] ?? ''} ${text}`.trim() }))
+      const key = partKey(current.questionId)
+      const kind = key === current.questionId ? 'answer' : 'follow_up'
+      setCaptured((c) => ({ ...c, [key]: `${c[key] ?? ''} ${text}`.trim() }))
       setSave({ kind: 'saving' })
       void outbox
-        .send([{ type: 'answer.segment', payload: { questionId: current.questionId, transcript: text, final: true, language, asrConfidence: confidence } }])
+        .send([{ type: 'answer.segment', payload: { questionId: current.questionId, transcript: text, final: true, kind, language, asrConfidence: confidence } }])
         .then(() => setSave({ kind: 'saved' }))
         .catch(() => {})
     },
     [current, language, outbox],
   )
 
-  /** Submit the typed remainder (if any) and complete the answer. Returns false when there is nothing to submit. */
+  /**
+   * Submit the typed remainder (if any). Every answer — the main one and each answer to a follow-up — is saved
+   * and then sent through the server's LangGraph follow-up graph, which decides from what the candidate said
+   * whether another question is needed (up to two per question). The question is completed only when the graph
+   * finishes, so all parts are scored together. Returns false when there is nothing to submit.
+   */
   const submit = useCallback(
     async (opts: { nonAnswer?: boolean } = {}) => {
       if (!current || busy.current) return false
+      const q = current
+      const key = partKey(q.questionId)
+      const inFollowUp = key !== q.questionId
       const text = draft.trim()
-      if (!opts.nonAnswer && !text && !captured[current.questionId]) return false
+      if (!opts.nonAnswer && !text && !captured[key]) return false
       busy.current = true
       setSave({ kind: 'saving' })
-      const q = current
       try {
         const events: { type: string; payload: Record<string, unknown> }[] = []
-        if (text || opts.nonAnswer) events.push({ type: 'answer.segment', payload: { questionId: q.questionId, transcript: opts.nonAnswer ? '' : text, final: true, language } })
+        if (text || opts.nonAnswer) events.push({ type: 'answer.segment', payload: { questionId: q.questionId, transcript: opts.nonAnswer ? '' : text, final: true, kind: inFollowUp ? 'follow_up' : 'answer', language } })
+        // "Skip" / "I don't know" completes the question at once; any other answer goes through the graph.
+        if (!opts.nonAnswer) {
+          // Save the answer first: the server decides from what it has stored, never from text sent with the request.
+          if (events.length) await outbox.send(events.splice(0))
+          writeDraft(draftKey(session.interviewId, key), '')
+          setDraftState('')
+          setThinking(true)
+          const d = await api.followUp({ questionId: q.questionId, language }).catch(() => ({ ask: false, say: null }))
+          setThinking(false)
+          if (d.ask && d.say) {
+            const prev = followUpRef.current?.questionId === q.questionId ? followUpRef.current : null
+            // The same question again means it is still waiting for its answer (a retry): not a new round.
+            if (prev?.say !== d.say) await outbox.send([{ type: 'followup.asked', payload: { questionId: q.questionId } }])
+            setSave({ kind: 'saved' })
+            setFollowUp({ questionId: q.questionId, say: d.say, round: prev?.say === d.say ? prev.round : (prev?.round ?? 0) + 1 })
+            setDraftState(readDraft(draftKey(session.interviewId, partKey(q.questionId))))
+            await voice({ say: d.say, questionId: q.questionId, source: 'follow_up' })
+            return true
+          }
+        }
         events.push({ type: 'answer.completed', payload: { questionId: q.questionId } })
         await outbox.send(events)
         setSave({ kind: 'saved' })
-        writeDraft(draftKey(session.interviewId, q.questionId), '')
+        writeDraft(draftKey(session.interviewId, key), '')
+        setFollowUp(null)
         answered.current.add(q.questionId)
         setDraftState('')
         const next = firstOpen()
@@ -171,7 +220,7 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
         busy.current = false
       }
     },
-    [captured, current, draft, language, onFinished, outbox, present, session, speak],
+    [api, captured, current, draft, language, onFinished, outbox, present, session, speak, voice],
   )
 
   /** Exiting is an interruption, never a completion. */
@@ -200,8 +249,10 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
   )
 
   const replay = useCallback(() => {
-    if (current) void speak({ kind: 'present_question', questionId: current.questionId, language })
-  }, [current, language, speak])
+    const f = followUpRef.current
+    if (current && f?.questionId === current.questionId) void voice({ say: f.say, questionId: current.questionId, source: 'follow_up' })
+    else if (current) void speak({ kind: 'present_question', questionId: current.questionId, language })
+  }, [current, language, speak, voice])
 
   return {
     current,
@@ -210,7 +261,9 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
     answeredCount: answered.current.size,
     draft,
     setDraft,
-    captured: current ? (captured[current.questionId] ?? '') : '',
+    captured: current ? (captured[partKey(current.questionId)] ?? '') : '',
+    /** The follow-up question being answered, if any (shown above the answer box). */
+    followUp: followUp && current && followUp.questionId === current.questionId ? { say: followUp.say } : null,
     captureSpeech,
     turn,
     thinking,

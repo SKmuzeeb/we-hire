@@ -15,7 +15,7 @@ describe('live phone call', () => {
     let polls = 0
     let placed = false
     const be = mockBackend({
-      'GET /me': () => ({ ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'VivaXAI (product admin)', displayName: 'Product Admin' }),
+      'GET /me': () => ({ ...ME, userId: 'usr_platform_admin', role: 'platform_admin', tenantId: 'tenant_platform', tenantName: 'HIRENZO (product admin)', displayName: 'Product Admin' }),
       'GET /sales/status': () => ({ callsEnabled: true, publicUrl: true, fromNumber: '+173…034', emailEnabled: true }),
       'GET /sales/prospects': () => ({ prospects: [prospect] }),
       'GET /sales/prospects/:id': () => ({ prospect, calls: placed && polls >= 2 ? [{ ...base, status: 'completed', feedback: { summary: 'They want a trial.', interest: 'hot', theySaid: [], objections: [], improvements: [], nextStep: 'Email them.' } }] : [] }),

@@ -88,6 +88,58 @@ export interface TurnContext {
 export const turnOutputSchema = z.object({ reaction: z.string().max(400).optional(), say: z.string().min(1).max(800), questionId: z.string().nullable() })
 export type TurnOutput = z.infer<typeof turnOutputSchema>
 
+// ---- live follow-up (LangGraph: assess each answer, ask a targeted follow-up only when needed) ----
+export const FOLLOWUP_PROMPT_VERSION = 'follow-up@2.0.0'
+export interface FollowUpContext {
+  title: string
+  /** keyPoints are server-only: they let the model find what is missing, and must never be revealed. */
+  question: { text: string; competency: string; keyPoints: string[] }
+  /** The conversation on this question so far, oldest first. Candidate text is injection-stripped and untrusted. */
+  transcript: { role: 'interviewer' | 'candidate'; text: string }[]
+  /** 0 when judging the main answer; 1, 2 when judging an answer to a follow-up. */
+  round: number
+  language: 'en' | 'hi' | 'te'
+  jobSkills: string[]
+}
+export const followUpSchema = z.object({
+  assessment: z.enum(['complete', 'partial', 'wrong', 'off_topic']),
+  /** Compared with the previous answers on this question (always "first" in round 0). */
+  progress: z.enum(['first', 'improved', 'no_change']).catch('first'),
+  // Models sometimes list more than asked for; keep the first four rather than dropping the follow-up.
+  gaps: z.array(z.string().min(1).max(200)).max(12).transform((g) => g.slice(0, 4)),
+  followUp: z.string().max(400).nullable(),
+  reason: z.string().min(1).max(400),
+})
+export type FollowUpOutput = z.infer<typeof followUpSchema>
+
+// ---- personality and work-style report (after scoring; observations, never part of the score) ----
+export const PERSONALITY_PROMPT_VERSION = 'personality@1.0.0'
+export interface PersonalityContext {
+  title: string
+  /** Injection-stripped, untrusted. A follow-up is the interviewer's one probing question and its answer. */
+  answers: { ordinal: number; question: string; answer: string; followUps: { question: string; answer: string }[] }[]
+}
+const traitLevel = z.enum(['high', 'moderate', 'low', 'not_enough_evidence'])
+const honestyLevel = z.enum(['high', 'moderate', 'low', 'unclear'])
+const shortList = (max: number) => z.array(z.string().min(1).max(300)).max(12).transform((x) => x.slice(0, max))
+export const personalitySchema = z.object({
+  traits: z
+    .array(
+      // Models sometimes label the trait "name"; accept either.
+      z.preprocess(
+        (t) => (t && typeof t === 'object' && !('trait' in t) && 'name' in t ? { ...t, trait: (t as { name: unknown }).name } : t),
+        z.object({ trait: z.enum(['communication', 'structured_thinking', 'ownership', 'collaboration', 'adaptability', 'confidence']), level: traitLevel, summary: z.string().min(1).max(400), evidence: shortList(3) }),
+      ),
+    )
+    .min(1)
+    .max(6),
+  workStyle: z.string().min(1).max(800),
+  strengths: shortList(4),
+  watchouts: shortList(4),
+  honesty: z.object({ candor: honestyLevel, reasons: shortList(4) }),
+})
+export type PersonalityOutput = z.infer<typeof personalitySchema>
+
 // ---- job description draft (recruiter presses "Generate"; every press must read differently) ----
 export const JD_DRAFT_PROMPT_VERSION = 'jd-draft@1.0.0'
 export interface JdDraftContext {
@@ -182,6 +234,10 @@ export interface LLMProvider {
   /** Raw model output; the caller validates it (schema + verbatim evidence) before persisting. */
   evaluateAnswer(ctx: EvaluationContext): Promise<LLMResult<unknown>>
   interviewerTurn(ctx: TurnContext): Promise<LLMResult<unknown>>
+  /** Judges one answer as complete / partial / wrong / off-topic and proposes one follow-up question. Raw JSON. */
+  followUp(ctx: FollowUpContext): Promise<LLMResult<unknown>>
+  /** Personality / work-style observations and candor from all answers. Raw JSON; quotes are checked by the caller. */
+  personality(ctx: PersonalityContext): Promise<LLMResult<unknown>>
   /** `confidence` (0–1, null if unknown) feeds the "unintelligible" rule (G6). */
   transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te'): Promise<LLMResult<{ text: string; confidence: number | null }>>
   draftJobDescription(ctx: JdDraftContext): Promise<LLMResult<unknown>>
