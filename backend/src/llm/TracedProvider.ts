@@ -30,13 +30,13 @@ export class TracedProvider implements LLMProvider {
   }
 
   followUp(ctx: FollowUpContext) {
-    // The answer is candidate data: only the question and the answer length go to Langfuse.
-    return traceGeneration('follow-up-decision', this.chatModel, { question: ctx.question.text, chars: ctx.answer.length, language: ctx.language }, () => this.inner.followUp(ctx))
+    // Answers are candidate data: only the question, the round and the conversation length go to Langfuse.
+    return traceGeneration('follow-up-decision', this.evalModel, { question: ctx.question.text, round: ctx.round, turns: ctx.transcript.length, language: ctx.language }, () => this.inner.followUp(ctx))
   }
 
   personality(ctx: PersonalityContext) {
     // Candidate answers stay out of Langfuse: only how many answers and follow-ups were assessed.
-    return traceGeneration('personality-report', this.evalModel, { title: ctx.title, answers: ctx.answers.length, followUps: ctx.answers.filter((a) => a.followUp).length }, () => this.inner.personality(ctx))
+    return traceGeneration('personality-report', this.evalModel, { title: ctx.title, answers: ctx.answers.length, followUps: ctx.answers.reduce((n, a) => n + a.followUps.length, 0) }, () => this.inner.personality(ctx))
   }
 
   draftJobDescription(ctx: JdDraftContext) {

@@ -476,13 +476,32 @@ export interface PersonalityReport {
 
 export type FollowUpAssessment = 'complete' | 'partial' | 'wrong' | 'off_topic' | 'non_answer'
 /** The live follow-up decision for one question (LangGraph). */
+/** One pass of the follow-up graph: the answer it read, its verdict, and whether it asked again or stopped. */
+export interface FollowUpRound {
+  /** 0 = the main answer; 1, 2 = answers to follow-up questions. */
+  round: number
+  answer: string
+  assessment: FollowUpAssessment
+  progress: 'first' | 'improved' | 'no_change'
+  gaps: string[]
+  reason: string
+  /** The follow-up asked after this answer, or null when the graph stopped here. */
+  question: string | null
+  stop: 'complete' | 'non_answer' | 'no_progress' | 'limit' | null
+  modelId: string
+  at: string
+}
 export interface FollowUp {
   followUpId: string
   questionId: string
+  /** The latest (final, once `done`) verdict. */
   assessment: FollowUpAssessment
   gaps: string[]
   question: string | null
   reason: string
+  /** The whole conversation on the question (older records have a single follow-up and no rounds). */
+  rounds?: FollowUpRound[]
+  done?: boolean
   modelId: string
   createdAt: string
 }

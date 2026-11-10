@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { CornerDownRight, MessageSquareQuote, Quote, RefreshCw, Repeat, ShieldAlert } from 'lucide-react'
+import { MessageSquareQuote, Quote, RefreshCw, Repeat, ShieldAlert } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge, type BadgeTone } from '@/components/ui/badge'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { HumanDecisionStatement, Notice } from '@/components/feedback/Notices'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -11,19 +11,13 @@ import { BandBadge, LabelBadge } from '@/components/feedback/StatusBadge'
 import { useAuth } from '@/app/providers/AuthContext'
 import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
-import type { FollowUpAssessment, RescoreResult } from '@/api/types'
+import type { RescoreResult } from '@/api/types'
 import { NON_ANSWERS } from '@/config/labels'
 import { formatDateTime } from '@/utils/format'
 import { IntegrityCard } from './IntegrityCard'
 import { PersonalityCard } from './PersonalityCard'
+import { FollowUpTrail } from './FollowUpTrail'
 
-const ASSESSMENT: Record<FollowUpAssessment, { label: string; tone: BadgeTone }> = {
-  complete: { label: 'Complete answer', tone: 'success' },
-  partial: { label: 'Partial answer', tone: 'warning' },
-  wrong: { label: 'Contains a mistake', tone: 'danger' },
-  off_topic: { label: 'Off topic', tone: 'warning' },
-  non_answer: { label: 'No answer', tone: 'neutral' },
-}
 
 export function ReportDetailPage() {
   const { reportId = '' } = useParams()
@@ -132,34 +126,18 @@ export function ReportDetailPage() {
                             )}
                           </div>
                         </div>
-                        {said?.answer && (
-                          <div className="rounded-md border border-border p-3 text-sm">
-                            <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-                              <MessageSquareQuote aria-hidden className="size-3.5" />
-                              Candidate&apos;s answer
-                            </p>
-                            <p className="whitespace-pre-wrap text-ink-secondary">{said.answer}</p>
-                          </div>
-                        )}
-                        {fu && (
-                          <div className="space-y-2 rounded-md border border-border bg-surface-muted p-3 text-sm" aria-label={`Follow-up for question ${q.ordinal}`}>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-xs font-medium text-ink-muted">Live check (LangGraph):</span>
-                              <Badge tone={ASSESSMENT[fu.assessment].tone}>{ASSESSMENT[fu.assessment].label}</Badge>
+                        {fu ? (
+                          <FollowUpTrail fu={fu} ordinal={q.ordinal} answer={said?.answer ?? ''} followUpAnswer={said?.followUpAnswer ?? ''} />
+                        ) : (
+                          said?.answer && (
+                            <div className="rounded-md border border-border p-3 text-sm">
+                              <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-ink-muted">
+                                <MessageSquareQuote aria-hidden className="size-3.5" />
+                                Candidate&apos;s answer
+                              </p>
+                              <p className="whitespace-pre-wrap text-ink-secondary">{said.answer}</p>
                             </div>
-                            <p className="text-ink-secondary">{fu.reason}</p>
-                            {fu.gaps.length > 0 && <p className="text-xs text-ink-muted">Missing or mistaken: {fu.gaps.join(' · ')}</p>}
-                            {fu.question && (
-                              <div className="border-l-2 border-primary pl-3">
-                                <p className="flex items-center gap-1.5 text-xs font-medium text-ink-muted">
-                                  <CornerDownRight aria-hidden className="size-3.5" />
-                                  Follow-up asked
-                                </p>
-                                <p className="font-medium text-ink">{fu.question}</p>
-                                <p className="mt-1 whitespace-pre-wrap text-ink-secondary">{said?.followUpAnswer || <span className="text-ink-muted italic">No answer to the follow-up.</span>}</p>
-                              </div>
-                            )}
-                          </div>
+                          )
                         )}
                         <ul className="space-y-1.5">
                           {e.evidence.map((x, i) => (

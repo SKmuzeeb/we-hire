@@ -6,7 +6,7 @@
  * Nothing is billed (billable: false). Refuses to run twice for the same company.
  *   npx tsx --env-file=.env scripts/create-sample-report.ts "<company name>"
  */
-import type { ConfiguredQuestion, IntegrityEventDoc, InterviewDoc } from '../src/db/types.ts'
+import type { ConfiguredQuestion, FollowUpRound, IntegrityEventDoc, InterviewDoc } from '../src/db/types.ts'
 import { createContext } from '../src/app/createContext.ts'
 import { loadConfig } from '../src/config/env.ts'
 import { connectDatabase } from '../src/db/client.ts'
@@ -75,9 +75,10 @@ try {
     q(4, 'System design', 'How would you design rate limiting for a public API?', ['token bucket', 'per-key limits', 'shared store']),
     q(5, 'Teamwork', 'Tell me about a time you disagreed with a teammate. What happened?', ['listens', 'evidence', 'outcome'], 2),
   ]
-  const answers: Record<number, { text: string; at: number; followUp?: string }> = {
+  const answers: Record<number, { text: string; at: number; followUps?: string[] }> = {
     1: { at: 4, text: 'The client sends an idempotency key with every payment request. On the server I store the key together with the result under a unique index, inside the same transaction as the charge. If the same key comes again, I return the stored result instead of charging twice. Keys expire after a day.' },
-    2: { at: 10, text: 'I add an index when queries are slow.', followUp: 'Indexes make reads on that column much faster, but every insert and update has to update the index too, so writes get slower and it uses extra disk. On a table that gets lots of writes I only index the columns we really filter on.' },
+    // Two follow-ups: the first answer is shallow, the second adds reads but not the cost, the third completes it.
+    2: { at: 10, text: 'I add an index when queries are slow.', followUps: ['When a query filters or sorts on a column, an index lets the database find the rows without scanning the whole table, so reads get much faster.', 'Every insert and update has to update the index too, so writes get slower and it uses extra disk. On a table that gets lots of writes I only index the columns we really filter on.'] },
     // Reads like copied text (it was pasted, see Integrity), but is correct.
     3: { at: 17, text: 'React performance optimization relies on memoization. React.memo, useMemo and useCallback prevent unnecessary re-renders. Code splitting with React.lazy and Suspense reduces the initial bundle size. List virtualization with react-window renders large datasets efficiently. The React DevTools Profiler identifies performance bottlenecks.' },
     4: { at: 24, text: "I don't know how to design that, I have not worked on rate limiting." },
@@ -96,7 +97,7 @@ try {
     deadlineAt: new Date(now.getTime() + 72 * 3600_000),
     status: 'completed',
     questions,
-    progress: questions.map((x) => ({ questionId: x.questionId, status: 'answered', attempts: 1, audioCompleted: true, followUps: answers[x.ordinal]!.followUp ? 1 : 0, answeredAt: at(answers[x.ordinal]!.at + 3) })),
+    progress: questions.map((x) => ({ questionId: x.questionId, status: 'answered', attempts: 1, audioCompleted: true, followUps: answers[x.ordinal]!.followUps?.length ?? 0, answeredAt: at(answers[x.ordinal]!.at + 3) })),
     currentQuestionId: null,
     questionPlanSource: { provider: 'sample', modelId: 'sample', promptVersion: 'sample' },
     rubricVersion: 'sample',
@@ -139,30 +140,30 @@ try {
   }
   const segments = questions.flatMap((x) => {
     const a = answers[x.ordinal]!
-    return [seg(x.questionId, 'answer', a.text, a.at), ...(a.followUp ? [seg(x.questionId, 'follow_up', a.followUp, a.at + 2)] : [])]
+    return [seg(x.questionId, 'answer', a.text, a.at), ...(a.followUps ?? []).map((t, i) => seg(x.questionId, 'follow_up', t, a.at + 2 * (i + 1)))]
   })
   await ctx.cols.segments.insertMany(segments)
 
-  // The live follow-up decisions, as the LangGraph graph stores them.
-  const fu = (ordinal: number, assessment: 'complete' | 'partial' | 'non_answer', question: string | null, gaps: string[], reason: string) => ({
-    followUpId: `fu:${interviewId}:${interviewId}_q${ordinal}`,
-    tenantId,
-    interviewId,
-    questionId: `${interviewId}_q${ordinal}`,
-    assessment,
-    gaps,
-    question,
-    reason,
-    modelId: 'sample',
-    promptVersion: 'follow-up@1.0.0',
-    createdAt: at(answers[ordinal]!.at + 1),
-  })
+  // The live follow-up conversations, as the LangGraph graph records them (one round per answer it read).
+  type R = Omit<FollowUpRound, 'round' | 'answer' | 'at' | 'modelId'>
+  const fu = (ordinal: number, rounds: R[]) => {
+    const a = answers[ordinal]!
+    const said = [a.text, ...(a.followUps ?? [])]
+    const full: FollowUpRound[] = rounds.map((r, i) => ({ ...r, round: i, answer: said[i] ?? '', modelId: 'sample', at: at(a.at + 1 + 2 * i) }))
+    const last = full.at(-1)!
+    return { followUpId: `fu:${interviewId}:${interviewId}_q${ordinal}`, tenantId, interviewId, questionId: `${interviewId}_q${ordinal}`, assessment: last.assessment, gaps: last.gaps, question: [...full].reverse().find((r) => r.question)?.question ?? null, reason: last.reason, rounds: full, done: true, modelId: 'sample', promptVersion: 'follow-up@2.0.0', createdAt: full[0]!.at }
+  }
+  const done = (assessment: R['assessment'], reason: string, stop: R['stop'] = 'complete', progress: R['progress'] = 'first'): R => ({ assessment, progress, gaps: [], reason, question: null, stop })
   await ctx.cols.followUps.insertMany([
-    fu(1, 'complete', null, [], 'Explains idempotency keys, the unique index and the stored response.'),
-    fu(2, 'partial', 'What does an index cost you when the table gets a lot of writes?', ['cost on writes', 'storage'], 'Says when to add an index but not what it costs.'),
-    fu(3, 'complete', null, [], 'Lists the main techniques: memoization, code splitting and virtualization.'),
-    fu(4, 'non_answer', null, [], 'No follow-up: the candidate said they do not know.'),
-    fu(5, 'complete', null, [], 'Describes the disagreement, how it was settled, and the outcome.'),
+    fu(1, [done('complete', 'Explains idempotency keys, the unique index and the stored response.')]),
+    fu(2, [
+      { assessment: 'partial', progress: 'first', gaps: ['why an index helps', 'cost on writes'], reason: 'Says when to add an index, but not why it helps or what it costs.', question: 'What does an index change about how the database finds the rows?', stop: null },
+      { assessment: 'partial', progress: 'improved', gaps: ['cost on writes', 'storage'], reason: 'Now explains faster reads, but not the price paid for them.', question: 'And what does that cost you on a table that gets a lot of inserts and updates?', stop: null },
+      done('complete', 'Now covers faster reads, slower writes and extra storage, with a sensible rule of thumb.', 'complete', 'improved'),
+    ]),
+    fu(3, [done('complete', 'Lists the main techniques: memoization, code splitting and virtualization.')]),
+    fu(4, [done('non_answer', 'No follow-up: the candidate said they do not know.', 'non_answer')]),
+    fu(5, [done('complete', 'Describes the disagreement, how it was settled, and the outcome.')]),
   ])
 
   // Integrity: what the room would have reported, with camera snapshots for the suspicious moments.

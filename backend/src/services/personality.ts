@@ -1,7 +1,7 @@
 import type { AppContext, Principal } from '../app/context.ts'
 import { AppError, notFound } from '../app/errors.ts'
 import { requireUser } from '../auth/auth.ts'
-import type { HonestyLevel, PersonalityReportDoc } from '../db/types.ts'
+import type { FollowUpRound, HonestyLevel, PersonalityReportDoc } from '../db/types.ts'
 import { normalizeText } from '../domain/ids.ts'
 import { detectInjection } from '../domain/injection.ts'
 import { PERSONALITY_PROMPT_VERSION, personalitySchema, type PersonalityContext } from '../llm/types.ts'
@@ -26,14 +26,21 @@ async function loadContext(ctx: AppContext, tenantId: string, interviewId: strin
   if (!iv) throw notFound('Interview')
   const [segments, followUps, events] = await Promise.all([
     ctx.cols.segments.find({ tenantId, interviewId, excludedReason: null }, { projection: { _id: 0, questionId: 1, kind: 1, transcript: 1, seq: 1 } }).sort({ seq: 1 }).toArray(),
-    ctx.cols.followUps.find({ tenantId, interviewId }, { projection: { _id: 0, questionId: 1, question: 1 } }).toArray(),
+    ctx.cols.followUps.find({ tenantId, interviewId }, { projection: { _id: 0, questionId: 1, question: 1, rounds: 1 } }).toArray(),
     ctx.cols.integrityEvents.find({ tenantId, interviewId }, { projection: { _id: 0, kind: 1, awayMs: 1, chars: 1 } }).toArray(),
   ])
   const text = (questionId: string, kind: 'answer' | 'follow_up') =>
     detectInjection(segments.filter((s) => s.questionId === questionId && s.kind === kind).map((s) => s.transcript).join(' ')).sanitized.trim().slice(0, 2000)
   const answers: PersonalityContext['answers'] = iv.questions.map((q) => {
-    const fu = followUps.find((f) => f.questionId === q.questionId && f.question)
-    return { ordinal: q.ordinal, question: q.text, answer: text(q.questionId, 'answer'), followUp: fu ? { question: fu.question!, answer: text(q.questionId, 'follow_up') } : null }
+    const fu = followUps.find((f) => f.questionId === q.questionId)
+    // Each follow-up asked after round n is answered in round n + 1 (older records hold a single follow-up).
+    const rounds: FollowUpRound[] = fu?.rounds ?? []
+    const asked = rounds.length
+      ? rounds.flatMap((r, i) => (r.question ? [{ question: r.question, answer: detectInjection(rounds[i + 1]?.answer ?? '').sanitized.trim().slice(0, 2000) }] : []))
+      : fu?.question
+        ? [{ question: fu.question, answer: text(q.questionId, 'follow_up') }]
+        : []
+    return { ordinal: q.ordinal, question: q.text, answer: text(q.questionId, 'answer'), followUps: asked }
   })
   return { iv, answers, verdict: summarizeIntegrity(events).verdict }
 }
@@ -53,7 +60,7 @@ export async function generatePersonality(ctx: AppContext, tenantId: string, int
   }
   const { iv, answers, verdict } = await loadContext(ctx, tenantId, interviewId)
   if (!iv.outcome && !iv.finalisedAt) throw new AppError(409, 'not_finished', 'The personality report is made after the interview has finished.')
-  const said = norm(answers.flatMap((a) => [a.answer, a.followUp?.answer ?? '']).join(' '))
+  const said = norm(answers.flatMap((a) => [a.answer, ...a.followUps.map((f) => f.answer)]).join(' '))
   const now = ctx.now()
   let doc: PersonalityReportDoc
   if (!said.trim()) {
@@ -74,7 +81,13 @@ export async function generatePersonality(ctx: AppContext, tenantId: string, int
     let r: Awaited<ReturnType<typeof ctx.llm.personality>> | null = null
     let parsed: ReturnType<typeof personalitySchema.safeParse> | null = null
     for (let attempt = 0; attempt < 2 && !parsed?.success; attempt++) {
-      r = await ctx.llm.personality({ title: iv.title, answers })
+      try {
+        r = await ctx.llm.personality({ title: iv.title, answers })
+      } catch (err) {
+        // e.g. the provider rejecting its own malformed JSON (Groq "json_validate_failed"): try once more.
+        if (attempt === 1) throw err
+        continue
+      }
       await recordLlmCall(ctx, { tenantId, interviewId, purpose: 'personality', pricedModel: ctx.llm.evalModel }, r)
       parsed = personalitySchema.safeParse(r.value)
     }

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { SEED } from '../../src/db/seed.ts'
+import { revealsKeyPoint } from '../../src/services/followUpGraph.ts'
 import { drainAll } from '../../src/services/worker.ts'
 import { createTestApp, type TestApp } from '../helpers/testApp.ts'
 
@@ -27,52 +28,98 @@ function events(id: string) {
 const send = (app: TestApp, cand: Record<string, string>, evs: unknown[]) => app.app.inject({ method: 'POST', url: '/events', headers: cand, payload: { events: evs } })
 const followUp = (cand: Record<string, string>, questionId: string) => t.app.inject({ method: 'POST', url: '/candidate/followup', headers: cand, payload: { questionId } })
 
-describe('live follow-up questions (LangGraph)', () => {
-  it('asks one follow-up after a partial answer, none after a complete answer or a non-answer, and the report shows them', async () => {
+describe('live follow-up questions (LangGraph, state checkpointed per question)', () => {
+  const seg = (ev: ReturnType<typeof events>, questionId: string, transcript: string, kind: 'answer' | 'follow_up' = 'answer') => ev('answer.segment', { questionId, transcript, final: true, kind, language: 'en' })
+
+  it('asks a follow-up only when the answer needs one, finishes when the follow-up answer completes it, and the report shows every round', async () => {
     const { id, questions, cand } = await schedule(t)
     const ev = events(id)
     const [q1, q2, q3, ...rest] = questions
     expect(q3).toBeDefined()
-    await send(t, cand, [ev('interview.started'), ev('question.asked', { questionId: q1!.questionId }), ev('answer.segment', { questionId: q1!.questionId, transcript: 'I would use a queue and retry the failed jobs later on.', final: true, language: 'en' })])
+    await send(t, cand, [ev('interview.started'), ev('question.asked', { questionId: q1!.questionId }), seg(ev, q1!.questionId, 'I would use a queue and retry the failed jobs later on.')])
 
+    // Round 0: partial → askFollowUp.
     const a = await followUp(cand, q1!.questionId)
     expect(a.statusCode, a.body).toBe(200)
     expect(a.json()).toEqual({ ask: true, say: 'Could you give a specific example from your own work?' })
-    // The candidate never sees the assessment; asking again returns the same single decision.
+    // The candidate never sees the assessment; a retry with nothing new asks the same pending question (state kept).
     expect(a.body).not.toContain('partial')
     expect((await followUp(cand, q1!.questionId)).json()).toEqual(a.json())
-    expect(await t.ctx.cols.followUps.countDocuments({ interviewId: id })).toBe(1)
 
-    await send(t, cand, [
-      ev('followup.asked', { questionId: q1!.questionId }),
-      ev('answer.segment', { questionId: q1!.questionId, transcript: 'At my last job our payment emails failed during an outage, so I added a retry queue with backoff.', final: true, kind: 'follow_up', language: 'en' }),
-      ev('answer.completed', { questionId: q1!.questionId }),
-    ])
+    // Round 1: the follow-up answer completes it → finish, no second follow-up.
+    await send(t, cand, [ev('followup.asked', { questionId: q1!.questionId }), seg(ev, q1!.questionId, 'At my last job our payment emails failed during an outage, so I added a retry queue with backoff.', 'follow_up')])
+    expect((await followUp(cand, q1!.questionId)).json()).toEqual({ ask: false, say: null })
+    await send(t, cand, [ev('answer.completed', { questionId: q1!.questionId })])
     // Completed answers are never re-opened.
     expect((await followUp(cand, q1!.questionId)).json()).toEqual({ ask: false, say: null })
 
+    // A complete main answer: no follow-up at all.
     const long = 'I would first reproduce the issue with logs and metrics, then isolate the failing service, add a failing test, fix the root cause, and finally add monitoring so the same problem is caught early next time.'
-    await send(t, cand, [ev('question.asked', { questionId: q2!.questionId }), ev('answer.segment', { questionId: q2!.questionId, transcript: long, final: true, language: 'en' })])
+    await send(t, cand, [ev('question.asked', { questionId: q2!.questionId }), seg(ev, q2!.questionId, long)])
     expect((await followUp(cand, q2!.questionId)).json()).toEqual({ ask: false, say: null })
     await send(t, cand, [ev('answer.completed', { questionId: q2!.questionId })])
 
-    await send(t, cand, [ev('question.asked', { questionId: q3!.questionId }), ev('answer.segment', { questionId: q3!.questionId, transcript: "I don't know", final: true, language: 'en' })])
+    // A non-answer: never probed.
+    await send(t, cand, [ev('question.asked', { questionId: q3!.questionId }), seg(ev, q3!.questionId, "I don't know")])
     expect((await followUp(cand, q3!.questionId)).json()).toEqual({ ask: false, say: null })
     await send(t, cand, [ev('answer.completed', { questionId: q3!.questionId })])
-    for (const q of rest) await send(t, cand, [ev('question.asked', { questionId: q.questionId }), ev('answer.segment', { questionId: q.questionId, transcript: long, final: true, language: 'en' }), ev('answer.completed', { questionId: q.questionId })])
+    for (const q of rest) await send(t, cand, [ev('question.asked', { questionId: q.questionId }), seg(ev, q.questionId, long), ev('answer.completed', { questionId: q.questionId })])
     await drainAll(t.ctx)
 
     const iv = await t.ctx.cols.interviews.findOne({ interviewId: id })
     expect(iv!.progress.find((p) => p.questionId === q1!.questionId)!.followUps).toBe(1)
     const report = (await t.app.inject({ method: 'GET', url: `/reports/${id}`, headers: recruiter() })).json()
     const byQ = (qid: string) => report.followUps.find((f: { questionId: string }) => f.questionId === qid)
-    expect(byQ(q1!.questionId)).toMatchObject({ assessment: 'partial', question: 'Could you give a specific example from your own work?', gaps: ['no concrete example'] })
-    expect(byQ(q2!.questionId)).toMatchObject({ assessment: 'complete', question: null })
-    expect(byQ(q3!.questionId)).toMatchObject({ assessment: 'non_answer', question: null })
-    expect(report.answers.find((x: { questionId: string }) => x.questionId === q1!.questionId)).toMatchObject({ answer: expect.stringContaining('queue'), followUpAnswer: expect.stringContaining('backoff') })
+    expect(byQ(q1!.questionId)).toMatchObject({ assessment: 'complete', done: true })
+    expect(byQ(q1!.questionId).rounds).toMatchObject([
+      { round: 0, assessment: 'partial', progress: 'first', gaps: ['no concrete example'], question: 'Could you give a specific example from your own work?', stop: null, answer: expect.stringContaining('queue') },
+      { round: 1, assessment: 'complete', progress: 'improved', question: null, stop: 'complete', answer: expect.stringContaining('backoff') },
+    ])
+    expect(byQ(q2!.questionId).rounds).toMatchObject([{ round: 0, assessment: 'complete', stop: 'complete', question: null }])
+    expect(byQ(q3!.questionId).rounds).toMatchObject([{ round: 0, assessment: 'non_answer', stop: 'non_answer', question: null }])
     // The follow-up answer is scored together with the main answer.
     const e1 = report.evaluations.find((e: { questionId: string }) => e.questionId === q1!.questionId)
     expect(e1.segmentIds).toHaveLength(2)
+    // The conversation state is checkpointed by LangGraph in MongoDB, one thread per question.
+    expect(await t.ctx.database.db.collection('langgraph_checkpoints').countDocuments({ thread_id: `fu:${id}:${q1!.questionId}` })).toBeGreaterThan(0)
+  })
+
+  it('stops after a follow-up answer that adds nothing new, and never asks more than two follow-ups', async () => {
+    const { id, questions, cand } = await schedule(t)
+    const ev = events(id)
+    const [q1, q2] = questions
+    // No progress: partial → follow-up → a short answer that adds nothing → finish.
+    await send(t, cand, [ev('interview.started'), ev('question.asked', { questionId: q1!.questionId }), seg(ev, q1!.questionId, 'I would retry the failed jobs later.')])
+    expect((await followUp(cand, q1!.questionId)).json().ask).toBe(true)
+    await send(t, cand, [ev('followup.asked', { questionId: q1!.questionId }), seg(ev, q1!.questionId, 'It depends on the case.', 'follow_up')])
+    expect((await followUp(cand, q1!.questionId)).json()).toEqual({ ask: false, say: null })
+    const fu1 = await t.ctx.cols.followUps.findOne({ interviewId: id, questionId: q1!.questionId })
+    expect(fu1!.rounds!.at(-1)).toMatchObject({ round: 1, progress: 'no_change', stop: 'no_progress' })
+    await send(t, cand, [ev('answer.completed', { questionId: q1!.questionId })])
+
+    // Limit: partial → follow-up → better but still partial → a second, different follow-up → still partial → finish.
+    await send(t, cand, [ev('question.asked', { questionId: q2!.questionId }), seg(ev, q2!.questionId, 'I would retry failed jobs.')])
+    const first = (await followUp(cand, q2!.questionId)).json()
+    expect(first.ask).toBe(true)
+    await send(t, cand, [ev('followup.asked', { questionId: q2!.questionId }), seg(ev, q2!.questionId, 'We had a queue that kept failing payment emails overnight.', 'follow_up')])
+    const second = (await followUp(cand, q2!.questionId)).json()
+    expect(second.ask).toBe(true)
+    expect(second.say).not.toBe(first.say)
+    await send(t, cand, [ev('followup.asked', { questionId: q2!.questionId }), seg(ev, q2!.questionId, 'Next time I would alert earlier and add tests.', 'follow_up')])
+    expect((await followUp(cand, q2!.questionId)).json()).toEqual({ ask: false, say: null })
+    const fu2 = await t.ctx.cols.followUps.findOne({ interviewId: id, questionId: q2!.questionId })
+    expect(fu2!.rounds!.map((r) => [r.round, r.stop])).toEqual([
+      [0, null],
+      [1, null],
+      [2, 'limit'],
+    ])
+  })
+
+  it('never puts a key point of the question into the follow-up', () => {
+    const question = 'How would you make a payment API safe to retry?'
+    expect(revealsKeyPoint('How would you use an idempotency key here?', ['idempotency key'], question)).toBe(true)
+    expect(revealsKeyPoint('Would the client get the same response again?', ['same response on retry'], question)).toBe(true)
+    expect(revealsKeyPoint('What would you do to avoid charging twice?', ['idempotency key', 'same response on retry'], question)).toBe(false)
   })
 
   it('only the candidate of the interview can ask, and only for its configured questions', async () => {

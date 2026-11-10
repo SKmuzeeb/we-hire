@@ -141,10 +141,22 @@ Run these from the main folder.
 
 ### Follow-up questions (LangGraph)
 
-- After each answer, a LangGraph graph (`follow-up`, traced in Langfuse) checks it **before** the answer is marked complete. A **partial**, **wrong** or **off-topic** answer gets **one** short follow-up question. A complete answer or a non-answer ("I don't know", silence) gets none.
-- The candidate only hears the question, never the verdict. The follow-up answer is scored together with the main answer.
-- The report shows, for each question: the answer, the verdict (complete / partial / contains a mistake / off topic / no answer), what was missing, the follow-up asked, and the answer to it.
-- Try it with real Groq and synthetic answers: `cd backend && npx tsx --env-file=.env scripts/followup-live-check.ts`.
+Follow-ups depend on what the candidate actually said. Each question is a LangGraph conversation (thread `fu:<interview>:<question>`) whose state is checkpointed in MongoDB (`langgraph_checkpoints`), so it survives between requests, retries and reloads.
+
+```
+START → collectAnswer → screenAnswer → assessAnswer ─┬─► askFollowUp   partial · wrong · off-topic (and allowed)
+          │                 │               │        └─► finish        complete · no progress · limit reached
+          │                 │               └─► END   (AI unavailable: no follow-up)
+          │                 └─► END   ("I don't know", silence → no probing)
+          └─► END   (already finished, or repeat the question still waiting for its answer)
+```
+
+- **Collect:** reads only the answer parts saved since the last call (never text sent with the request).
+- **Assess:** the scoring model judges *all* answers on the question so far against its key points (server-only) and says whether the latest answer made progress.
+- **Conditional edges:** a complete answer gets no follow-up. A partial, wrong or off-topic answer gets one question aimed at the most important gap. After a follow-up, an answer that adds nothing new stops the probing (checked against the answer itself, not only the model's view). At most **two** follow-ups per question.
+- **Guard:** a follow-up that repeats an earlier one, judges the answer, or gives away a key point (even reworded) is replaced by a neutral wording.
+- The candidate only hears the question. The question is completed only when the graph finishes, so all answers are scored together. The report shows every round: the answer, the verdict, the progress, the follow-up asked, and why it stopped.
+- Try it with real Groq: `cd backend && npx tsx --env-file=.env scripts/followup-live-check.ts` plays four conversations and prints the route taken.
 
 ### Integrity (possible cheating)
 

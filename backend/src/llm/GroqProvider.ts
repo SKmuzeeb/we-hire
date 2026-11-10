@@ -140,8 +140,9 @@ export class GroqProvider implements LLMProvider {
   }
 
   followUp(ctx: FollowUpContext) {
-    // Live, between two questions: the fast chat model, near-deterministic.
-    return this.chat(this.cfg.chatModel, followUpPrompt(ctx), 0.2, 1500)
+    // The scoring model: judging an answer against its key points across rounds needs its accuracy (the fast
+    // chat model missed corrections). Temperature 0 so the same answers lead to the same decision.
+    return this.chat(this.cfg.evalModel, followUpPrompt(ctx), 0, 2000)
   }
 
   personality(ctx: PersonalityContext) {

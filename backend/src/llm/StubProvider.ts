@@ -89,14 +89,20 @@ export class StubProvider implements LLMProvider {
     return { value, modelId: this.modelId, usage: usageFor(turnPrompt(ctx), value), latencyMs: 0 }
   }
 
-  /** Deterministic: under 25 words is "partial" (asks for an example); "wrong answer" in the text is "wrong"; otherwise "complete". */
+  /**
+   * Deterministic, judging all candidate answers so far: "wrong answer" in the text is "wrong"; under 25 words in
+   * total is "partial". In later rounds, an answer of 8+ words counts as progress, a shorter one as no change.
+   */
   async followUp(ctx: FollowUpContext): Promise<LLMResult<unknown>> {
-    const words = ctx.answer.split(/\s+/).filter(Boolean).length
-    const value = /\bwrong answer\b/i.test(ctx.answer)
-      ? { assessment: 'wrong', gaps: ['states something incorrect'], followUp: 'Could you walk me through how you would check that, step by step?', reason: 'The answer contains a statement that does not hold.' }
-      : words < 25
-        ? { assessment: 'partial', gaps: ['no concrete example'], followUp: 'Could you give a specific example from your own work?', reason: 'The answer is short and stays general.' }
-        : { assessment: 'complete', gaps: [], followUp: null, reason: 'The answer addresses the question with detail.' }
+    const said = ctx.transcript.filter((t) => t.role === 'candidate').map((t) => t.text)
+    const latest = said.at(-1) ?? ''
+    const total = said.join(' ').split(/\s+/).filter(Boolean).length
+    const progress = ctx.round === 0 ? 'first' : latest.split(/\s+/).filter(Boolean).length >= 8 ? 'improved' : 'no_change'
+    const value = /\bwrong answer\b/i.test(said.join(' '))
+      ? { assessment: 'wrong', progress, gaps: ['states something incorrect'], followUp: 'Could you walk me through how you would check that, step by step?', reason: 'The answer contains a statement that does not hold.' }
+      : total < 25
+        ? { assessment: 'partial', progress, gaps: ['no concrete example'], followUp: ctx.round === 0 ? 'Could you give a specific example from your own work?' : 'What would you do differently if it happened again?', reason: 'The answer is short and stays general.' }
+        : { assessment: 'complete', progress, gaps: [], followUp: null, reason: 'The answer addresses the question with detail.' }
     return { value, modelId: this.modelId, usage: usageFor(followUpPrompt(ctx), value), latencyMs: 0 }
   }
 

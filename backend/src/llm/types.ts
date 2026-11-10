@@ -88,18 +88,23 @@ export interface TurnContext {
 export const turnOutputSchema = z.object({ reaction: z.string().max(400).optional(), say: z.string().min(1).max(800), questionId: z.string().nullable() })
 export type TurnOutput = z.infer<typeof turnOutputSchema>
 
-// ---- live follow-up (one probing question after a partial, wrong or off-topic answer) ----
-export const FOLLOWUP_PROMPT_VERSION = 'follow-up@1.0.0'
+// ---- live follow-up (LangGraph: assess each answer, ask a targeted follow-up only when needed) ----
+export const FOLLOWUP_PROMPT_VERSION = 'follow-up@2.0.0'
 export interface FollowUpContext {
   title: string
-  question: { text: string; competency: string }
-  /** Injection-stripped answer. Untrusted. */
-  answer: string
+  /** keyPoints are server-only: they let the model find what is missing, and must never be revealed. */
+  question: { text: string; competency: string; keyPoints: string[] }
+  /** The conversation on this question so far, oldest first. Candidate text is injection-stripped and untrusted. */
+  transcript: { role: 'interviewer' | 'candidate'; text: string }[]
+  /** 0 when judging the main answer; 1, 2 when judging an answer to a follow-up. */
+  round: number
   language: 'en' | 'hi' | 'te'
   jobSkills: string[]
 }
 export const followUpSchema = z.object({
   assessment: z.enum(['complete', 'partial', 'wrong', 'off_topic']),
+  /** Compared with the previous answers on this question (always "first" in round 0). */
+  progress: z.enum(['first', 'improved', 'no_change']).catch('first'),
   // Models sometimes list more than asked for; keep the first four rather than dropping the follow-up.
   gaps: z.array(z.string().min(1).max(200)).max(12).transform((g) => g.slice(0, 4)),
   followUp: z.string().max(400).nullable(),
@@ -112,7 +117,7 @@ export const PERSONALITY_PROMPT_VERSION = 'personality@1.0.0'
 export interface PersonalityContext {
   title: string
   /** Injection-stripped, untrusted. A follow-up is the interviewer's one probing question and its answer. */
-  answers: { ordinal: number; question: string; answer: string; followUp: { question: string; answer: string } | null }[]
+  answers: { ordinal: number; question: string; answer: string; followUps: { question: string; answer: string }[] }[]
 }
 const traitLevel = z.enum(['high', 'moderate', 'low', 'not_enough_evidence'])
 const honestyLevel = z.enum(['high', 'moderate', 'low', 'unclear'])

@@ -24,9 +24,10 @@ const session = (over: Record<string, unknown> = {}) => ({
   ...over,
 })
 
-function backend(opts: { session?: Record<string, unknown>; failFirstEvents?: number; followUp?: string } = {}) {
+function backend(opts: { session?: Record<string, unknown>; failFirstEvents?: number; followUps?: string[] } = {}) {
   const received: { eventId: string; type: string; seq: number; payload: Record<string, unknown> }[] = []
   const integrity: Record<string, unknown>[] = []
+  const followUps = [...(opts.followUps ?? [])]
   let failures = opts.failFirstEvents ?? 0
   const be = mockBackend({
     'GET /candidate/session': () => session(opts.session),
@@ -36,10 +37,11 @@ function backend(opts: { session?: Record<string, unknown>; failFirstEvents?: nu
       const b = body as { kind: string; questionId?: string }
       return { say: b.questionId ? `Phrased ${b.questionId}` : 'Welcome', questionId: b.questionId ?? null, source: 'stub-deterministic@2' }
     },
-    // One follow-up for question 1 when the test asks for it (the server decides; here it is fixed).
+    // The server's graph decides; here a script: for question 1, ask these follow-ups one per call, then finish.
     'POST /candidate/followup': ({ body }) => {
       const q = (body as { questionId: string }).questionId
-      return opts.followUp && q === `${ID}_q1` ? { ask: true, say: opts.followUp } : { ask: false, say: null }
+      const next = q === `${ID}_q1` ? followUps.shift() : undefined
+      return next ? { ask: true, say: next } : { ask: false, say: null }
     },
     'POST /candidate/integrity': ({ body }) => {
       integrity.push(body as Record<string, unknown>)
@@ -163,8 +165,8 @@ describe('candidate interview room (server-backed)', () => {
     expect(be.calls.find((c) => c.path === '/events')?.headers.authorization).toBe('Bearer cand-token')
   })
 
-  it('asks the follow-up before completing the answer, and saves the follow-up answer as part of the same question', async () => {
-    const be = backend({ followUp: 'Could you give a specific example from your own work?' })
+  it('sends every answer through the follow-up graph and keeps asking until it finishes, then completes the question', async () => {
+    const be = backend({ followUps: ['Could you give a specific example from your own work?', 'What would you do differently next time?'] })
     const user = userEvent.setup()
     renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
     await start(user)
@@ -172,19 +174,27 @@ describe('candidate interview room (server-backed)', () => {
     await user.type(screen.getByRole('textbox', { name: /your answer/i }), 'I would retry it.')
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
     expect(await screen.findByText('Could you give a specific example from your own work?')).toBeInTheDocument()
-    // Still on question 1: the main answer is saved but not completed until the follow-up is answered.
+    // Still on question 1: the main answer is saved but not completed while the graph is asking.
     expect(screen.getByRole('textbox', { name: /your answer to the follow-up/i })).toHaveValue('')
     expect(be.received.some((e) => e.type === 'answer.completed')).toBe(false)
-    expect(be.received.some((e) => e.type === 'followup.asked' && e.payload.questionId === `${ID}_q1`)).toBe(true)
 
+    // The answer to follow-up 1 goes back to the graph, which asks a second, different question.
     await user.type(screen.getByRole('textbox', { name: /your answer to the follow-up/i }), 'Our payment emails failed, so I added a retry queue.')
+    await user.click(screen.getByRole('button', { name: /submit answer/i }))
+    expect(await screen.findByText('What would you do differently next time?')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: /your answer to the follow-up/i })).toHaveValue('')
+    expect(be.received.some((e) => e.type === 'answer.completed')).toBe(false)
+
+    // The graph finishes after the second answer: the question is completed and the interview moves on.
+    await user.type(screen.getByRole('textbox', { name: /your answer to the follow-up/i }), 'I would add an alert so we hear about it sooner.')
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
     expect(await screen.findByText(`Phrased ${ID}_q2`)).toBeInTheDocument()
     const segs = be.received.filter((e) => e.type === 'answer.segment' && e.payload.questionId === `${ID}_q1`)
-    expect(segs.map((e) => e.payload.kind)).toEqual(['answer', 'follow_up'])
-    expect(segs[1]!.payload.transcript).toBe('Our payment emails failed, so I added a retry queue.')
-    const types = be.received.map((e) => e.type)
-    expect(types.indexOf('answer.completed')).toBeGreaterThan(types.indexOf('followup.asked'))
+    expect(segs.map((e) => e.payload.kind)).toEqual(['answer', 'follow_up', 'follow_up'])
+    const types = be.received.filter((e) => e.payload?.questionId === `${ID}_q1` || e.type === 'answer.completed').map((e) => e.type)
+    expect(types.filter((t) => t === 'followup.asked')).toHaveLength(2)
+    expect(types.indexOf('answer.completed')).toBeGreaterThan(types.lastIndexOf('followup.asked'))
+    expect(be.calls.filter((c) => c.path === '/candidate/followup' && (c.body as { questionId: string }).questionId === `${ID}_q1`)).toHaveLength(3)
   })
 
   it('reports text pasted into the answer box as an integrity signal', async () => {

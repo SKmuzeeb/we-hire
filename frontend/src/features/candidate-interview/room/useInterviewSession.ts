@@ -48,15 +48,18 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
   voiceRef.current = interviewerVoice
   const busy = useRef(false)
   const started = useRef(false)
-  // Set while the candidate answers the interviewer's follow-up to the current question (at most one per question).
-  const [followUp, setFollowUpState] = useState<{ questionId: string; say: string } | null>(null)
+  // Set while the candidate answers a follow-up to the current question (`round` 1, 2: the server's graph decides how many).
+  const [followUp, setFollowUpState] = useState<{ questionId: string; say: string; round: number } | null>(null)
   const followUpRef = useRef(followUp)
-  const setFollowUp = (f: { questionId: string; say: string } | null) => {
+  const setFollowUp = (f: { questionId: string; say: string; round: number } | null) => {
     followUpRef.current = f
     setFollowUpState(f)
   }
-  /** Drafts and captured speech for a follow-up are kept apart from the main answer. */
-  const partKey = (questionId: string) => (followUpRef.current?.questionId === questionId ? `${questionId}.fu` : questionId)
+  /** Drafts and captured speech for each follow-up are kept apart from the main answer and from each other. */
+  const partKey = (questionId: string) => {
+    const f = followUpRef.current
+    return f?.questionId === questionId ? `${questionId}.fu${f.round}` : questionId
+  }
 
   useEffect(() => {
     const off = outbox.onChange((s) => {
@@ -155,9 +158,10 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
   )
 
   /**
-   * Submit the typed remainder (if any). After a main answer the server may ask ONE follow-up question
-   * (LangGraph decides: partial, wrong or off-topic answers get one); the answer is completed only after
-   * the follow-up is answered, so both parts are scored together. Returns false when there is nothing to submit.
+   * Submit the typed remainder (if any). Every answer — the main one and each answer to a follow-up — is saved
+   * and then sent through the server's LangGraph follow-up graph, which decides from what the candidate said
+   * whether another question is needed (up to two per question). The question is completed only when the graph
+   * finishes, so all parts are scored together. Returns false when there is nothing to submit.
    */
   const submit = useCallback(
     async (opts: { nonAnswer?: boolean } = {}) => {
@@ -172,8 +176,9 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
       try {
         const events: { type: string; payload: Record<string, unknown> }[] = []
         if (text || opts.nonAnswer) events.push({ type: 'answer.segment', payload: { questionId: q.questionId, transcript: opts.nonAnswer ? '' : text, final: true, kind: inFollowUp ? 'follow_up' : 'answer', language } })
-        if (!inFollowUp && !opts.nonAnswer) {
-          // Save the answer first: the server decides on a follow-up from what it has stored.
+        // "Skip" / "I don't know" completes the question at once; any other answer goes through the graph.
+        if (!opts.nonAnswer) {
+          // Save the answer first: the server decides from what it has stored, never from text sent with the request.
           if (events.length) await outbox.send(events.splice(0))
           writeDraft(draftKey(session.interviewId, key), '')
           setDraftState('')
@@ -181,9 +186,11 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
           const d = await api.followUp({ questionId: q.questionId, language }).catch(() => ({ ask: false, say: null }))
           setThinking(false)
           if (d.ask && d.say) {
-            await outbox.send([{ type: 'followup.asked', payload: { questionId: q.questionId } }])
+            const prev = followUpRef.current?.questionId === q.questionId ? followUpRef.current : null
+            // The same question again means it is still waiting for its answer (a retry): not a new round.
+            if (prev?.say !== d.say) await outbox.send([{ type: 'followup.asked', payload: { questionId: q.questionId } }])
             setSave({ kind: 'saved' })
-            setFollowUp({ questionId: q.questionId, say: d.say })
+            setFollowUp({ questionId: q.questionId, say: d.say, round: prev?.say === d.say ? prev.round : (prev?.round ?? 0) + 1 })
             setDraftState(readDraft(draftKey(session.interviewId, partKey(q.questionId))))
             await voice({ say: d.say, questionId: q.questionId, source: 'follow_up' })
             return true

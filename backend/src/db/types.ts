@@ -538,22 +538,48 @@ export interface IntegritySnapshotDoc {
   createdAt: Date
 }
 
+export type FollowUpAssessment = 'complete' | 'partial' | 'wrong' | 'off_topic' | 'non_answer'
+
+/** One pass of the follow-up graph: the answer it read, how it judged it, and what it decided. */
+export interface FollowUpRound {
+  /** 0 = the main answer; 1, 2 = answers to follow-up questions. */
+  round: number
+  /** What the candidate said in this round. */
+  answer: string
+  assessment: FollowUpAssessment
+  /** Compared with the previous round: did the candidate add what was missing? */
+  progress: 'first' | 'improved' | 'no_change'
+  gaps: string[]
+  reason: string
+  /** The follow-up asked after this round, or null when the graph finished here. */
+  question: string | null
+  /** Why the graph finished here (null when it asked a follow-up). */
+  stop: 'complete' | 'non_answer' | 'no_progress' | 'limit' | null
+  modelId: string
+  at: Date
+}
+
 /**
- * The live follow-up decision for one answered question (LangGraph `follow-up`). At most one per question:
- * a partial, wrong or off-topic answer gets one probing question; a complete answer or a non-answer does not.
+ * The live follow-up conversation for one question (LangGraph `follow-up`, state checkpointed per question).
+ * The graph assesses each answer and, through conditional edges, asks a targeted follow-up only when the
+ * answer is partial, wrong or off-topic — at most two per question, and never again when an answer to a
+ * follow-up shows no progress. This document is the readable record for the report.
  */
 export interface FollowUpDoc {
-  /** fu:<interviewId>:<questionId> — asking twice returns the same decision. */
+  /** fu:<interviewId>:<questionId> — also the LangGraph thread id. */
   followUpId: string
   tenantId: string
   interviewId: string
   questionId: string
-  assessment: 'complete' | 'partial' | 'wrong' | 'off_topic' | 'non_answer'
-  /** What the answer left out or got wrong, in a few words each (for the reviewer). */
+  /** The latest assessment (the final one once `done`). */
+  assessment: FollowUpAssessment
+  /** What the answers still leave out or get wrong (latest round). */
   gaps: string[]
-  /** The follow-up question asked, or null when none was needed. */
+  /** The latest follow-up question asked, or null when none was needed. */
   question: string | null
   reason: string
+  rounds?: FollowUpRound[]
+  done?: boolean
   modelId: string
   promptVersion: string
   createdAt: Date

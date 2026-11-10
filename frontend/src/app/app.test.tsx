@@ -235,7 +235,13 @@ describe('evaluation report', () => {
       { questionId: 'q2', answer: "I don't know", followUpAnswer: '' },
     ],
     followUps: [
-      { followUpId: 'fu:int_r:q1', questionId: 'q1', assessment: 'partial', gaps: ['what happens on retry'], question: 'What happens when the same request arrives twice?', reason: 'On topic but leaves out retries.', modelId: 'stub', createdAt: '' },
+      {
+        followUpId: 'fu:int_r:q1', questionId: 'q1', assessment: 'complete', gaps: [], question: 'What happens when the same request arrives twice?', reason: 'Now covers retries.', done: true, modelId: 'stub', createdAt: '',
+        rounds: [
+          { round: 0, answer: 'I would store the key with the response.', assessment: 'partial', progress: 'first', gaps: ['what happens on retry'], reason: 'On topic but leaves out retries.', question: 'What happens when the same request arrives twice?', stop: null, modelId: 'stub', at: '' },
+          { round: 1, answer: 'Same key returns the stored response, so retries never charge twice.', assessment: 'complete', progress: 'improved', gaps: [], reason: 'Now covers retries.', question: null, stop: 'complete', modelId: 'stub', at: '' },
+        ],
+      },
       { followUpId: 'fu:int_r:q2', questionId: 'q2', assessment: 'non_answer', gaps: [], question: null, reason: 'No follow-up: the candidate said they do not know.', modelId: 'rules@1', createdAt: '' },
     ],
     integrity: {
@@ -287,7 +293,11 @@ describe('evaluation report', () => {
     renderRoute('/reports/int_r', testServices(be.fetchImpl))
     expect(await screen.findByText('Possible cheating — please review the Integrity section')).toBeInTheDocument()
     const fu = screen.getByLabelText('Follow-up for question 1')
-    expect(within(fu).getByText('Partial answer')).toBeInTheDocument()
+    expect(within(fu).getByText(/1 follow-up asked/)).toBeInTheDocument()
+    expect(within(fu).getByText('Partial')).toBeInTheDocument()
+    expect(within(fu).getByText('Follow-up 1 asked')).toBeInTheDocument()
+    expect(within(fu).getByText('Improved on the previous answer')).toBeInTheDocument()
+    expect(within(fu).getByText(/Stopped: the answer is complete/)).toBeInTheDocument()
     expect(within(fu).getByText('What happens when the same request arrives twice?')).toBeInTheDocument()
     expect(within(fu).getByText(/retries never charge twice/)).toBeInTheDocument()
     expect(within(fu).getByText(/what happens on retry/)).toBeInTheDocument()
