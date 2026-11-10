@@ -262,7 +262,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = parse(
       z
         .object({
-          kind: z.enum(['tab_hidden', 'window_blur', 'fullscreen_exited', 'answer_pasted', 'device_lost', 'permission_revoked']),
+          kind: z.enum(['tab_hidden', 'window_blur', 'fullscreen_exited', 'answer_pasted', 'device_lost', 'permission_revoked', 'phone_detected', 'multiple_people', 'candidate_absent']),
           questionId: z.string().min(1).max(128).nullable().optional(),
           awayMs: z.number().int().min(0).max(24 * 3600 * 1000).nullable().optional(),
           chars: z.number().int().min(0).max(1_000_000).nullable().optional(),

@@ -247,7 +247,7 @@ describe('evaluation report', () => {
     integrity: {
       verdict: 'likely_cheating',
       reasons: ['Pasted 640 characters into answers (1 paste): the text may have been copied from elsewhere.', 'Left the interview 1 time for 75 s in total.'],
-      counts: { leaves: 1, awayMs: 75000, pastes: 1, pastedChars: 640, fullscreenExits: 0, deviceIssues: 0 },
+      counts: { leaves: 1, awayMs: 75000, pastes: 1, pastedChars: 640, fullscreenExits: 0, deviceIssues: 0, phones: 0, otherPeople: 0, absences: 0 },
       events: [
         { integrityId: 'int_a', kind: 'tab_hidden', questionId: 'q1', awayMs: 75000, chars: null, detail: null, occurredAt: new Date().toISOString(), snapshot: { snapshotId: 'snap_int_a', storage: 'stratus', takenAt: new Date().toISOString() } },
         { integrityId: 'int_b', kind: 'answer_pasted', questionId: 'q1', awayMs: null, chars: 640, detail: null, occurredAt: new Date().toISOString(), snapshot: null },

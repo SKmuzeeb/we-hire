@@ -70,6 +70,8 @@ writeFileSync(
       routes: [
         { src: '/(.*)', headers: securityHeaders, continue: true },
         { src: '/assets/(.*)', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
+        // The camera-check model (versioned folder name): downloaded once per browser.
+        { src: '/models/(.*)', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
         // The path after /api is passed along so the function can rebuild the original URL.
         { src: '^/api(/.*)?$', dest: '/api?__path=$1' },
         { handle: 'filesystem' },

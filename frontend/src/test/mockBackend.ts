@@ -40,6 +40,8 @@ export function testServices(fetchImpl: typeof fetch, token = 'staff-token'): Se
     candidateApi: (t) => new ApiClient(() => t, 'http://api.test', fetchImpl),
     speechInputs: () => [],
     speechOutput: silentTts,
+    // No TensorFlow in tests: the camera check is exercised with a fake detector where needed.
+    cameraDetector: () => Promise.reject(new Error('no detector in tests')),
   })
 }
 

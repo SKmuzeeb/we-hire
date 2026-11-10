@@ -161,7 +161,8 @@ START → collectAnswer → screenAnswer → assessAnswer ─┬─► askFollow
 ### Integrity (possible cheating)
 
 - The room reports: switching to another tab or app (with how long), leaving full screen, pasting text into an answer, and the camera or microphone stopping.
-- For tab/app switches, full-screen exits and pastes, one **camera photo** from that moment is saved (at most 15 per interview). Candidates are told about this on the consent checkbox before they start.
+- **Camera check (in the browser):** about once a second the camera picture is checked on the candidate's device with an object detector (TensorFlow.js COCO-SSD, served from `/models`, ~16 MB, loaded only in the room and cached). It flags a **phone** in view (one confident frame, or two of three less certain ones), **another person** in view, and **nobody** in front of the camera for 5 s. No video leaves the device; only the finding and one photo of that moment are sent. Limits: a phone that is mostly hidden (held at the ear, under the desk) can be missed.
+- For tab/app switches, full-screen exits, pastes and camera findings, one **camera photo** from that moment is saved (at most 15 per interview). Candidates are told about this on the consent checkbox before they start.
 - Photos go to **Catalyst Stratus** when `STRATUS_BUCKET_URL` and the `ZOHO_*` settings are filled in. Otherwise they are kept in MongoDB. Either way the object path/URL is stored on the event in `integrity_events`. The bucket stays private: reviewers see photos through the API.
 - The report shows a verdict (**No concerns / Some concerns / Possible cheating**) with the reasons, the photos and a full timeline. It never changes the score or decides anything: a person reviews it.
 

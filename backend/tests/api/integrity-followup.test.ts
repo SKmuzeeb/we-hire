@@ -162,6 +162,23 @@ describe('integrity signals and snapshots', () => {
     expect((await t.app.inject({ method: 'GET', url, headers: t.auth(SEED.users.globexAdmin) })).statusCode).toBe(404)
   })
 
+  it('takes a photo when the camera check sees a phone, another person, or nobody, and counts a phone or a second person as possible cheating', async () => {
+    const { id, cand } = await schedule(t)
+    for (const [kind, detail] of [
+      ['phone_detected', 'Phone visible on camera (confidence 72%)'],
+      ['multiple_people', '2 people visible on camera'],
+      ['candidate_absent', 'No one in front of the camera for 5 s'],
+    ]) {
+      const r = await t.app.inject({ method: 'POST', url: '/candidate/integrity', headers: cand, payload: { kind, detail } })
+      expect(r.statusCode, r.body).toBe(201)
+      expect(r.json().snapshot).toBe(true)
+    }
+    const report = (await t.app.inject({ method: 'GET', url: `/reports/${id}`, headers: recruiter() })).json()
+    expect(report.integrity.verdict).toBe('likely_cheating')
+    expect(report.integrity.reasons).toEqual(expect.arrayContaining(['A phone was visible on camera 1 time.', 'Another person appeared on camera 1 time.', 'The candidate was out of the camera view 1 time.']))
+    expect(report.integrity.counts).toMatchObject({ phones: 1, otherPeople: 1, absences: 1 })
+  })
+
   it('reports no concerns when nothing happened', async () => {
     const { id } = await schedule(t)
     const report = (await t.app.inject({ method: 'GET', url: `/reports/${id}`, headers: recruiter() })).json()
