@@ -14,3 +14,12 @@ catalyst/appsail/build
 catalyst/appsail/app-config.json
 test-results
 .bitbucket.env
+
+# Local-only files (never committed)
+backend/.local-mongo/
+videos/
+.claude/
+.mcp.json
+skills-lock.json
+docs/ENGINEERING-REVIEW.md
+docs/INTERVIEW-QA.md
