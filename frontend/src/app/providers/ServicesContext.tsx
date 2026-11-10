@@ -4,6 +4,7 @@ import { env } from '@/config/env'
 import { BrowserSpeechRecognitionProvider, BrowserSpeechSynthesisProvider } from '@/services/speech/BrowserSpeechProvider'
 import type { SpeechToTextProvider, TextToSpeechProvider } from '@/services/speech/types'
 import { WhisperTranscriptionProvider } from '@/services/speech/WhisperTranscriptionProvider'
+import { loadDetector, type Detector } from '@/features/candidate-interview/room/cameraCheck'
 
 /** The name under which the staff session token is kept in localStorage (it expires on the server after 12 hours). */
 export const TOKEN_KEY = 'vivaxai.token'
@@ -46,6 +47,8 @@ export interface Services {
   /** Speech-to-text providers in preference order for a candidate client. */
   speechInputs(api: ApiClient): SpeechToTextProvider[]
   speechOutput: TextToSpeechProvider
+  /** In-browser camera check (phone / another person / nobody in view) for the interview room. */
+  cameraDetector: () => Promise<Detector>
 }
 
 export function createServices(overrides: Partial<Services> = {}): Services {
@@ -56,6 +59,7 @@ export function createServices(overrides: Partial<Services> = {}): Services {
     speechInputs: (api) =>
       env.speechInput === 'none' ? [] : env.speechInput === 'whisper' ? [new WhisperTranscriptionProvider((blob, lang) => api.transcribe(blob, lang)), browserStt] : [browserStt],
     speechOutput: new BrowserSpeechSynthesisProvider(),
+    cameraDetector: loadDetector,
     ...overrides,
   }
 }

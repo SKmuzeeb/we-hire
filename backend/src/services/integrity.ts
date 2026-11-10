@@ -7,11 +7,12 @@ import { getObject, putObject, type StratusKeys } from './stratus.ts'
 
 /**
  * Interview-room integrity signals: leaving the tab or window, exiting fullscreen, pasting into the
- * answer box, losing the camera or microphone. Moments that may mean outside help also get one camera
+ * answer box, losing the camera or microphone, and what the in-browser camera check sees (a phone, another
+ * person, or nobody in view). Moments that may mean outside help also get one camera
  * snapshot, kept in Catalyst Stratus (or MongoDB when Stratus is not configured). This is evidence for
  * a human reviewer: it never fails, scores or rejects an interview by itself.
  */
-const SNAPSHOT_KINDS = new Set<IntegrityKind>(['tab_hidden', 'window_blur', 'fullscreen_exited', 'answer_pasted'])
+const SNAPSHOT_KINDS = new Set<IntegrityKind>(['tab_hidden', 'window_blur', 'fullscreen_exited', 'answer_pasted', 'phone_detected', 'multiple_people', 'candidate_absent'])
 /** Caps per interview, so a misbehaving client cannot fill the database or the Stratus free quota. */
 const MAX_EVENTS = 300
 const MAX_SNAPSHOTS = 15
@@ -126,10 +127,19 @@ export function summarizeIntegrity(events: Pick<IntegrityEventDoc, 'kind' | 'awa
   const pastedChars = events.filter((e) => e.kind === 'answer_pasted').reduce((n, e) => n + (e.chars ?? 0), 0)
   const fullscreenExits = count('fullscreen_exited')
   const deviceIssues = count('device_lost') + count('permission_revoked')
+  const phones = count('phone_detected')
+  const otherPeople = count('multiple_people')
+  const absences = count('candidate_absent')
 
   const strong: string[] = []
   const weak: string[] = []
   const secs = Math.round(awayMs / 1000)
+  const times = (n: number) => `${n} time${n === 1 ? '' : 's'}`
+  // Seen in the camera picture: a phone or another person is strong evidence on its own.
+  if (phones > 0) strong.push(`A phone was visible on camera ${times(phones)}.`)
+  if (otherPeople > 0) strong.push(`Another person appeared on camera ${times(otherPeople)}.`)
+  if (absences >= 3) strong.push(`The candidate was out of the camera view ${times(absences)}.`)
+  else if (absences > 0) weak.push(`The candidate was out of the camera view ${times(absences)}.`)
   if (pastedChars >= 200) strong.push(`Pasted ${pastedChars} characters into answers (${pastes} paste${pastes === 1 ? '' : 's'}): the text may have been copied from elsewhere.`)
   else if (pastes > 0) weak.push(`Pasted ${pastedChars} characters into answers (${pastes} paste${pastes === 1 ? '' : 's'}).`)
   if (leaves >= 5 || awayMs >= 60_000) strong.push(`Left the interview ${leaves} time${leaves === 1 ? '' : 's'} for ${secs} s in total (another tab or app).`)
@@ -139,5 +149,5 @@ export function summarizeIntegrity(events: Pick<IntegrityEventDoc, 'kind' | 'awa
   if (deviceIssues > 0) weak.push(`Camera or microphone stopped ${deviceIssues} time${deviceIssues === 1 ? '' : 's'}.`)
 
   const verdict: IntegrityVerdict = strong.length > 0 ? 'likely_cheating' : weak.length > 0 ? 'some_concerns' : 'no_concerns'
-  return { verdict, reasons: [...strong, ...weak], counts: { leaves, awayMs, pastes, pastedChars, fullscreenExits, deviceIssues } }
+  return { verdict, reasons: [...strong, ...weak], counts: { leaves, awayMs, pastes, pastedChars, fullscreenExits, deviceIssues, phones, otherPeople, absences } }
 }

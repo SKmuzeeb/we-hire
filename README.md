@@ -126,7 +126,7 @@ Run these from the main folder.
 ## How an interview works
 
 1. **Job description:** the company writes the job and lists the skills. Each skill gets its own score.
-2. **Schedule:** the AI makes 8–10 questions. These questions are fixed, so every candidate for the job gets the same questions.
+2. **Schedule:** choose how many questions (1–20). Press **Generate to review** to see them first: edit the wording, skill, weight, answer type and scoring key points; delete, reorder or add your own; **Generate N more** (never repeating ones already listed) or **Regenerate all**. Up to 30 questions. Or skip the review and they are generated when you schedule. On the interview page, **Edit questions** stays available until the candidate starts; after that the questions are locked so every answer is scored against the question that was asked.
 3. **Invite:** the candidate gets an email with a private link. The link is valid until the deadline (default 72 hours).
 4. **Email code:** to open the interview, the candidate types a 6-digit code sent to their email. The code works for 10 minutes and allows 5 tries.
 5. **Interview:** the AI asks each question, listens (or the candidate types), and reacts briefly before the next question. If the candidate says "I don't know", it says "No worries, let's continue with the next one."
@@ -161,7 +161,8 @@ START → collectAnswer → screenAnswer → assessAnswer ─┬─► askFollow
 ### Integrity (possible cheating)
 
 - The room reports: switching to another tab or app (with how long), leaving full screen, pasting text into an answer, and the camera or microphone stopping.
-- For tab/app switches, full-screen exits and pastes, one **camera photo** from that moment is saved (at most 15 per interview). Candidates are told about this on the consent checkbox before they start.
+- **Camera check (in the browser):** about once a second the camera picture is checked on the candidate's device with an object detector (TensorFlow.js COCO-SSD, served from `/models`, ~16 MB, loaded only in the room and cached). It flags a **phone** in view (one confident frame, or two of three less certain ones), **another person** in view, and **nobody** in front of the camera for 5 s. No video leaves the device; only the finding and one photo of that moment are sent. Limits: a phone that is mostly hidden (held at the ear, under the desk) can be missed.
+- For tab/app switches, full-screen exits, pastes and camera findings, one **camera photo** from that moment is saved (at most 15 per interview). Candidates are told about this on the consent checkbox before they start.
 - Photos go to **Catalyst Stratus** when `STRATUS_BUCKET_URL` and the `ZOHO_*` settings are filled in. Otherwise they are kept in MongoDB. Either way the object path/URL is stored on the event in `integrity_events`. The bucket stays private: reviewers see photos through the API.
 - The report shows a verdict (**No concerns / Some concerns / Possible cheating**) with the reasons, the photos and a full timeline. It never changes the score or decides anything: a person reviews it.
 

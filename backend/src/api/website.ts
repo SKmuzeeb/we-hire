@@ -82,7 +82,7 @@ export function registerWebsite(app: FastifyInstance, dir: string) {
     reply.headers(PAGE_HEADERS)
     if (asset) {
       // Vite file names carry a content hash, so assets can be cached for a year.
-      reply.header('Cache-Control', path.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=300')
+      reply.header('Cache-Control', path.startsWith('assets/') || path.startsWith('models/') ? 'public, max-age=31536000, immutable' : 'public, max-age=300')
       return reply.type(TYPES[extname(asset.file).toLowerCase()] ?? 'application/octet-stream').send(asset.body)
     }
     // A missing file with an extension is a real 404; anything else is an app route (SPA fallback).

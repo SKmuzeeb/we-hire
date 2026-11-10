@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Copy, ExternalLink, PlayCircle } from 'lucide-react'
+import { Copy, ExternalLink, ListChecks, PlayCircle } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -13,15 +13,19 @@ import { useServices } from '@/app/providers/ServicesContext'
 import { useAuth } from '@/app/providers/AuthContext'
 import { useAsync } from '@/hooks/useAsync'
 import { ApiError } from '@/api/client'
-import type { Interview } from '@/api/types'
+import type { EditableQuestion, Interview } from '@/api/types'
 import { InviteEmailStatus, inviteToast } from '@/features/interviews/InviteEmails'
+import { QuestionEditor, questionProblems } from '@/features/interviews/QuestionEditor'
+
+/** The count box accepts free typing; 1–20 is applied when the number is used. */
+const clampCount = (n: number) => Math.max(1, Math.min(20, Math.round(n) || 1))
 
 const TIMEZONES = ['Asia/Kolkata', 'Asia/Singapore', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles', 'Australia/Sydney', 'UTC']
 
 /**
- * Schedule an interview: the backend generates 8–10 configured questions from
- * the job description (Groq or the deterministic fallback), stores them, and
- * returns a signed candidate link.
+ * Schedule an interview. Questions can be generated from the job description and reviewed first (edit, delete,
+ * add, reorder, generate more), or generated automatically when scheduling. The backend stores them and returns
+ * a signed candidate link.
  */
 export function InterviewRoomPage() {
   const { api } = useServices()
@@ -34,6 +38,28 @@ export function InterviewRoomPage() {
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<{ interview: Interview; candidateLink: string } | null>(null)
   const set = (k: keyof typeof form, v: string | number) => setForm((f) => ({ ...f, [k]: v }))
+  // Questions generated for review; null until "Generate questions to review" is pressed.
+  const [drafted, setDrafted] = useState<EditableQuestion[] | null>(null)
+  const [skills, setSkills] = useState<string[]>([])
+  const [generating, setGenerating] = useState(false)
+  const jdId = () => form.jobDescriptionId || jds.data?.[0]?.jobDescriptionId || ''
+
+  const generate = async (count: number, mode: 'more' | 'replace') => {
+    if (!jdId()) return
+    setGenerating(true)
+    setError(null)
+    try {
+      // Never repeat a question already in the list (also when regenerating, so the new set is fresh).
+      const r = await api.draftQuestions(jdId(), { count, avoid: (drafted ?? []).map((q) => q.text) })
+      setSkills(r.skills)
+      setDrafted(mode === 'more' ? [...(drafted ?? []), ...r.questions] : r.questions)
+      toast.success(mode === 'more' ? `${r.questions.length} questions added` : `${r.questions.length} questions generated`, { description: 'Review and edit them before scheduling.' })
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not generate questions')
+    } finally {
+      setGenerating(false)
+    }
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -42,11 +68,17 @@ export function InterviewRoomPage() {
       setError('Enter a candidate name, a valid email and a job description.')
       return
     }
+    const problems = drafted ? questionProblems(drafted) : []
+    if (problems.length) {
+      setError(problems.join(' '))
+      return
+    }
     setBusy(true)
     setError(null)
     try {
-      const r = await api.createInterview({ candidate: { name: form.name.trim(), email: form.email.trim() }, jobDescriptionId, channel: form.channel, timezone: form.timezone, plannedDurationMin: Number(form.plannedDurationMin), deadlineHours: Number(form.deadlineHours), questionCount: Number(form.questionCount), sendInvite })
+      const r = await api.createInterview({ candidate: { name: form.name.trim(), email: form.email.trim() }, jobDescriptionId, channel: form.channel, timezone: form.timezone, plannedDurationMin: Number(form.plannedDurationMin), deadlineHours: Number(form.deadlineHours), questionCount: clampCount(form.questionCount), sendInvite, ...(drafted ? { questions: drafted } : {}) })
       setCreated(r)
+      setDrafted(null)
       void refresh()
       toast.success('Interview scheduled', { description: `${r.interview.questions.length} configured questions saved.` })
       inviteToast(r.invite, r.emailProvider)
@@ -100,7 +132,11 @@ export function InterviewRoomPage() {
                         + Create a job description
                       </Link>
                     </div>
-                    <Select id="c-jd" value={form.jobDescriptionId || list[0]?.jobDescriptionId || ''} onChange={(e) => set('jobDescriptionId', e.target.value)}>
+                    <Select id="c-jd" value={form.jobDescriptionId || list[0]?.jobDescriptionId || ''} onChange={(e) => {
+                        set('jobDescriptionId', e.target.value)
+                        // Questions are drafted from one job description: a different job starts over.
+                        setDrafted(null)
+                      }}>
                       {list.map((j) => (
                         <option key={j.jobDescriptionId} value={j.jobDescriptionId}>
                           {j.title} ({j.seniority}) — {j.requiredSkills.length} skills
@@ -125,11 +161,13 @@ export function InterviewRoomPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="c-qc">Questions</Label>
-                    <Select id="c-qc" value={form.questionCount} onChange={(e) => set('questionCount', Number(e.target.value))}>
-                      {[8, 9, 10].map((n) => (
-                        <option key={n}>{n}</option>
-                      ))}
-                    </Select>
+                    <div className="flex gap-2">
+                      <Input id="c-qc" type="number" min={1} max={20} value={drafted ? drafted.length : form.questionCount} disabled={!!drafted} onChange={(e) => set('questionCount', Number(e.target.value))} className="w-20" />
+                      <Button type="button" variant="secondary" disabled={generating || !list.length} onClick={() => void generate(clampCount(form.questionCount), 'replace')}>
+                        <ListChecks aria-hidden />
+                        {generating ? 'Generating…' : drafted ? 'Start over' : 'Generate to review'}
+                      </Button>
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
@@ -152,7 +190,7 @@ export function InterviewRoomPage() {
                   )}
                   <Button type="submit" className="sm:col-span-2" disabled={busy}>
                     <PlayCircle aria-hidden />
-                    {busy ? 'Generating questions…' : sendInvite ? 'Schedule & email invite' : 'Schedule interview'}
+                    {busy ? (drafted ? 'Scheduling…' : 'Generating questions…') : sendInvite ? 'Schedule & email invite' : 'Schedule interview'}
                   </Button>
                 </form>
               )}
@@ -163,11 +201,13 @@ export function InterviewRoomPage() {
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>{created ? 'Interview scheduled' : 'Configured questions'}</CardTitle>
+              <CardTitle>{created ? 'Interview scheduled' : drafted ? 'Review questions' : 'Configured questions'}</CardTitle>
               <CardDescription>
                 {created
                   ? `Plan source: ${created.interview.questionPlanSource.provider} (${created.interview.questionPlanSource.modelId}). Only these question IDs are ever asked or scored.`
-                  : 'Generated from the job description when you schedule. Fixed for the interview.'}
+                  : drafted
+                    ? 'Edit the wording, skill, weight and key points; delete, reorder or add your own. These exact questions are saved when you schedule.'
+                    : 'Press “Generate to review” to see and edit them first, or they are generated when you schedule. They can still be edited until the candidate starts.'}
               </CardDescription>
             </div>
           </CardHeader>
@@ -220,9 +260,11 @@ export function InterviewRoomPage() {
                   ))}
                 </ol>
               </>
+            ) : drafted ? (
+              <QuestionEditor questions={drafted} onChange={setDrafted} skills={skills} onGenerate={(n, mode) => void generate(n, mode)} busy={generating || busy} />
             ) : (
               <Notice tone="info" title="How it works">
-                The backend asks the configured LLM (Groq when enabled, otherwise a deterministic generator) for 8–10 questions, each with a competency, weight, open/closed type and rubric key points.
+                The AI writes the number of questions you choose (1–20) from the job description, each with a skill, weight, open/short answer type and scoring key points. Generate them first to edit, delete, reorder, add your own or generate more.
                 The candidate link carries a signed token scoped to that one interview.
               </Notice>
             )}

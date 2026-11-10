@@ -32,7 +32,9 @@ export class StubProvider implements LLMProvider {
 
   async generatePlan(ctx: PlanContext): Promise<LLMResult<unknown>> {
     const skills = ctx.jd.requiredSkills.length ? ctx.jd.requiredSkills : ['Problem solving']
-    const questions: PlanQuestion[] = Array.from({ length: ctx.count }, (_, i) => {
+    // With questions to avoid, start further along the templates and skip any exact repeat.
+    const avoid = new Set((ctx.avoid ?? []).map((q) => q.trim().toLowerCase()))
+    const make = (i: number): PlanQuestion => {
       const skill = skills[i % skills.length]!
       const words = skill.toLowerCase().split(/[^a-z0-9.+#]+/).filter((w) => w.length > 2)
       const closed = i % 4 === 3
@@ -49,7 +51,12 @@ export class StubProvider implements LLMProvider {
         answerType: closed ? 'closed' : 'open',
         keyPoints: [...new Set([...words, 'trade-off', 'failure', 'test'])].slice(0, 4),
       }
-    })
+    }
+    const questions: PlanQuestion[] = []
+    for (let i = avoid.size; questions.length < ctx.count && i < avoid.size + ctx.count * 10; i++) {
+      const q = make(i)
+      if (!avoid.has(q.text.toLowerCase()) && !questions.some((x) => x.text === q.text)) questions.push(q)
+    }
     const value = { questions }
     return { value, modelId: this.modelId, usage: usageFor(planPrompt(ctx), value), latencyMs: 0 }
   }

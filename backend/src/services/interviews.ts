@@ -1,5 +1,5 @@
 import type { AppContext, Principal } from '../app/context.ts'
-import { conflict, notFound } from '../app/errors.ts'
+import { AppError, conflict, notFound } from '../app/errors.ts'
 import { issueToken, requireInterviewAccess, requireUser } from '../auth/auth.ts'
 import { isDuplicateKeyError, withTransaction } from '../db/collections.ts'
 import { requireCredit, useCreditTx } from './billing.ts'
@@ -22,9 +22,12 @@ export interface CreateInterviewInput {
   plannedDurationMin: number
   deadlineHours: number
   questionCount: number
-  /** Explicit configured questions (simulator/question bank). Otherwise generated from the JD. */
-  questions?: PlanQuestion[]
+  /** Questions reviewed and edited before scheduling (or from the simulator). Otherwise generated from the JD. */
+  questions?: EditableQuestion[]
 }
+
+/** A question as a recruiter edits it: hand-written questions may have no key points yet. */
+export type EditableQuestion = Omit<PlanQuestion, 'keyPoints'> & { keyPoints: string[] }
 
 /**
  * Generate the configured question plan from the JD. The plan is fixed when
@@ -73,12 +76,12 @@ function normalisePlan(raw: unknown, skills: string[], count: number): unknown {
   }
 }
 
-async function buildPlan(ctx: AppContext, tenantId: string, interviewId: string, jd: { title: string; description: string; requiredSkills: string[]; seniority: 'junior' | 'mid' | 'senior' | 'staff' }, count: number) {
+async function buildPlan(ctx: AppContext, tenantId: string, interviewId: string | null, jd: { title: string; description: string; requiredSkills: string[]; seniority: 'junior' | 'mid' | 'senior' | 'staff' }, count: number, avoid: string[] = []) {
   const skills = new Set(jd.requiredSkills.map((s) => s.toLowerCase()))
   let reason = 'model unavailable'
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const r = await ctx.llm.generatePlan({ jd, count })
+      const r = await ctx.llm.generatePlan({ jd, count, avoid })
       await recordLlmCall(ctx, { tenantId, interviewId, purpose: 'question_plan', pricedModel: ctx.llm.chatModel }, r)
       const parsed = planSchema.safeParse(normalisePlan(r.value, jd.requiredSkills, count))
       if (!parsed.success) reason = `invalid plan: ${parsed.error.issues[0]?.path.join('.')} ${parsed.error.issues[0]?.message}`
@@ -90,8 +93,63 @@ async function buildPlan(ctx: AppContext, tenantId: string, interviewId: string,
     }
   }
   // Deterministic fallback so scheduling never fails; the reason is recorded on the interview.
-  const r = await new StubProvider().generatePlan({ jd, count })
+  const r = await new StubProvider().generatePlan({ jd, count, avoid })
   return { questions: planSchema.parse(r.value).questions, source: { provider: 'fallback', modelId: `${r.modelId} (${reason.slice(0, 120)})`, promptVersion: PLAN_PROMPT_VERSION } }
+}
+
+/** Numbered, configured questions for an interview: ids are fixed from here on; open answers share the planned time. */
+function configure(interviewId: string, list: EditableQuestion[], plannedDurationS: number): ConfiguredQuestion[] {
+  return list.map((q, i) => ({
+    questionId: `${interviewId}_q${i + 1}`,
+    ordinal: i + 1,
+    competency: q.competency.trim(),
+    weight: q.weight,
+    answerType: q.answerType,
+    text: q.text.trim(),
+    keyPoints: q.keyPoints.map((k) => k.trim()).filter(Boolean),
+    expectedSeconds: q.answerType === 'closed' ? 60 : Math.round(plannedDurationS / list.length),
+  }))
+}
+
+/**
+ * Generate questions for review before scheduling (or to add to an interview's list): nothing is scheduled and no
+ * credit is used. `avoid` holds the questions already in the list, so new ones never repeat them.
+ */
+export async function draftQuestions(ctx: AppContext, p: Principal, jobDescriptionId: string, input: { count: number; avoid: string[] }) {
+  requireUser(p, ['admin', 'recruiter'])
+  const jd = await ctx.cols.jobDescriptions.findOne({ tenantId: p.tenantId, jobDescriptionId }, hide)
+  if (!jd) throw notFound('Job description')
+  const plan = await buildPlan(ctx, p.tenantId, null, jd, input.count, input.avoid)
+  return { questions: plan.questions, source: plan.source, skills: jd.requiredSkills }
+}
+
+/**
+ * Edit, delete, add or reorder the questions of a scheduled interview. Allowed only until the candidate starts:
+ * after that the questions are fixed, so every answer is scored against the question that was asked.
+ */
+export async function updateInterviewQuestions(ctx: AppContext, p: Principal, correlationId: string, interviewId: string, list: EditableQuestion[]) {
+  requireUser(p, ['admin', 'recruiter'])
+  const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, hide)
+  if (!iv) throw notFound('Interview')
+  const locked = () => new AppError(409, 'questions_locked', 'The candidate has already started, so the questions can no longer be changed.')
+  if (iv.status !== 'scheduled' || iv.startedAt) throw locked()
+  const questions = configure(interviewId, list, iv.plannedDurationS)
+  const now = ctx.now()
+  const r = await ctx.cols.interviews.updateOne(
+    { tenantId: p.tenantId, interviewId, status: 'scheduled', startedAt: null },
+    {
+      $set: {
+        questions,
+        progress: questions.map((q) => ({ questionId: q.questionId, status: 'not_asked' as const, attempts: 0, audioCompleted: false, followUps: 0, answeredAt: null })),
+        questionPlanSource: { provider: 'reviewed', modelId: 'edited after scheduling', promptVersion: PLAN_PROMPT_VERSION },
+        updatedAt: now,
+      },
+    },
+  )
+  // The candidate started between the read and the write.
+  if (r.matchedCount === 0) throw locked()
+  await audit(ctx, p, correlationId, { action: 'interview.questions_updated', resourceType: 'interview', resourceId: interviewId, interviewId, metadata: { questions: questions.length } })
+  return { ...iv, questions, updatedAt: now }
 }
 
 export async function createInterview(ctx: AppContext, p: Principal, correlationId: string, input: CreateInterviewInput) {
@@ -117,18 +175,9 @@ export async function createInterview(ctx: AppContext, p: Principal, correlation
 
   const interviewId = newId('int')
   const plan = input.questions
-    ? { questions: input.questions, source: { provider: 'question_bank', modelId: 'configured', promptVersion: PLAN_PROMPT_VERSION } }
+    ? { questions: input.questions, source: { provider: 'reviewed', modelId: 'edited before scheduling', promptVersion: PLAN_PROMPT_VERSION } }
     : await buildPlan(ctx, p.tenantId, interviewId, jd, input.questionCount)
-  const questions: ConfiguredQuestion[] = plan.questions.map((q, i) => ({
-    questionId: `${interviewId}_q${i + 1}`,
-    ordinal: i + 1,
-    competency: q.competency,
-    weight: q.weight,
-    answerType: q.answerType,
-    text: q.text,
-    keyPoints: q.keyPoints,
-    expectedSeconds: q.answerType === 'closed' ? 60 : Math.round((input.plannedDurationMin * 60) / plan.questions.length),
-  }))
+  const questions = configure(interviewId, plan.questions, input.plannedDurationMin * 60)
   const doc: InterviewDoc = {
     interviewId,
     tenantId: p.tenantId,

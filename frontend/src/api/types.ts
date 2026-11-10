@@ -229,6 +229,15 @@ export interface JobDescription {
   createdAt: string
 }
 
+/** A question as a recruiter reviews and edits it before (or after) scheduling. Hand-written ones may have no key points. */
+export interface EditableQuestion {
+  text: string
+  competency: string
+  weight: number
+  answerType: 'open' | 'closed'
+  keyPoints: string[]
+}
+
 export interface ConfiguredQuestion {
   questionId: string
   ordinal: number
@@ -511,7 +520,7 @@ export interface FollowUpDecision {
   say: string | null
 }
 
-export type IntegrityKind = 'tab_hidden' | 'window_blur' | 'fullscreen_exited' | 'answer_pasted' | 'device_lost' | 'permission_revoked'
+export type IntegrityKind = 'tab_hidden' | 'window_blur' | 'fullscreen_exited' | 'answer_pasted' | 'device_lost' | 'permission_revoked' | 'phone_detected' | 'multiple_people' | 'candidate_absent'
 export interface IntegrityInput {
   kind: IntegrityKind
   questionId?: string | null
@@ -534,7 +543,7 @@ export type IntegrityVerdict = 'no_concerns' | 'some_concerns' | 'likely_cheatin
 export interface IntegrityReport {
   verdict: IntegrityVerdict
   reasons: string[]
-  counts: { leaves: number; awayMs: number; pastes: number; pastedChars: number; fullscreenExits: number; deviceIssues: number }
+  counts: { leaves: number; awayMs: number; pastes: number; pastedChars: number; fullscreenExits: number; deviceIssues: number; phones: number; otherPeople: number; absences: number }
   events: IntegrityEvent[]
 }
 

@@ -1,5 +1,6 @@
 import { env } from '@/config/env'
 import type {
+  EditableQuestion,
   FollowUpDecision,
   IntegrityInput,
   PersonalityReport,
@@ -166,8 +167,13 @@ export class ApiClient {
     for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v))
     return this.request<Paged<InterviewListItem>>('GET', `/interviews?${p}`)
   }
-  createInterview = (body: { candidate: { name: string; email: string }; jobDescriptionId: string; channel: string; timezone: string; plannedDurationMin: number; deadlineHours: number; questionCount: number; sendInvite?: boolean }) =>
+  createInterview = (body: { candidate: { name: string; email: string }; jobDescriptionId: string; channel: string; timezone: string; plannedDurationMin: number; deadlineHours: number; questionCount: number; sendInvite?: boolean; questions?: EditableQuestion[] }) =>
     this.request<{ interview: Interview; candidateLink: string; invite: InviteEmail | null; emailProvider: EmailProvider }>('POST', '/interviews', { body })
+  /** Generate questions to review (nothing is scheduled); `avoid` = questions already in the list. */
+  draftQuestions = (jobDescriptionId: string, body: { count: number; avoid: string[] }) =>
+    this.request<{ questions: EditableQuestion[]; skills: string[] }>('POST', `/job-descriptions/${encodeURIComponent(jobDescriptionId)}/questions/draft`, { body })
+  /** Replace the questions of a scheduled interview (refused once the candidate has started). */
+  updateQuestions = (interviewId: string, questions: EditableQuestion[]) => this.request<Interview>('PUT', `/interviews/${encodeURIComponent(interviewId)}/questions`, { body: { questions } })
   sendInvite = (id: string) => this.request<{ invite: InviteEmail | null; emails: InviteEmail[]; emailProvider: EmailProvider }>('POST', `/interviews/${encodeURIComponent(id)}/invite`)
   inviteEmails = (id: string) => this.request<{ emails: InviteEmail[]; emailProvider: EmailProvider }>('GET', `/interviews/${encodeURIComponent(id)}/emails`)
   interview = (id: string) => this.request<InterviewDetail>('GET', `/interviews/${encodeURIComponent(id)}`)

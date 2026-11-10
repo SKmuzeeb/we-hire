@@ -14,6 +14,9 @@ export const KIND_LABEL: Record<IntegrityKind, string> = {
   answer_pasted: 'Pasted text into an answer',
   device_lost: 'Camera or microphone disconnected',
   permission_revoked: 'Camera or microphone permission turned off',
+  phone_detected: 'Phone visible on camera',
+  multiple_people: 'Another person on camera',
+  candidate_absent: 'Nobody in front of the camera',
 }
 
 const VERDICT: Record<IntegrityVerdict, { label: string; tone: BadgeTone; icon: typeof ShieldCheck; note: string }> = {

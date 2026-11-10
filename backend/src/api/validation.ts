@@ -24,6 +24,19 @@ export const uploadResumeQuery = z
   .strict()
 export const screenResumeBody = z.object({ jobDescriptionId: idSchema, refresh: z.boolean().default(false) }).strict()
 
+/** One question as a recruiter edits it (hand-written questions may have no key points yet). */
+export const editedQuestion = z
+  .object({
+    text: z.string().trim().min(10, 'must be at least 10 characters').max(600),
+    competency: z.string().trim().min(1).max(80),
+    weight: z.number().int().min(1).max(3),
+    answerType: z.enum(['open', 'closed']),
+    keyPoints: z.array(z.string().trim().min(2).max(60)).max(5),
+  })
+  .strict()
+export const questionListBody = z.object({ questions: z.array(editedQuestion).min(1, 'add at least one question').max(30) }).strict()
+export const draftQuestionsBody = z.object({ count: z.number().int().min(1).max(20), avoid: z.array(z.string().max(600)).max(30).default([]) }).strict()
+
 export const createInterviewBody = z
   .object({
     candidate: z.object({ name: text(200), email: z.string().trim().email().max(320) }).strict(),
@@ -35,7 +48,9 @@ export const createInterviewBody = z
       .refine((tz) => DateTime.now().setZone(tz).isValid, 'must be a valid IANA timezone, e.g. Asia/Kolkata'),
     plannedDurationMin: z.number().int().min(5).max(120).default(30),
     deadlineHours: z.number().int().min(1).max(720).default(72),
-    questionCount: z.number().int().min(8).max(10).default(8),
+    questionCount: z.number().int().min(1).max(20).default(8),
+    /** Questions reviewed and edited before scheduling; when given, nothing is generated. */
+    questions: z.array(editedQuestion).min(1).max(30).optional(),
     /** Email the candidate their interview link once scheduled. */
     sendInvite: z.boolean().default(true),
   })

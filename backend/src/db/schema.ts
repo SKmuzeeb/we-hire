@@ -339,7 +339,7 @@ export const collections: CollectionDef[] = [
       integrityId: id,
       tenantId: id,
       interviewId: id,
-      kind: { enum: ['tab_hidden', 'window_blur', 'fullscreen_exited', 'answer_pasted', 'device_lost', 'permission_revoked'] },
+      kind: { enum: ['tab_hidden', 'window_blur', 'fullscreen_exited', 'answer_pasted', 'device_lost', 'permission_revoked', 'phone_detected', 'multiple_people', 'candidate_absent'] },
       occurredAt: date,
       receivedAt: date,
     }),

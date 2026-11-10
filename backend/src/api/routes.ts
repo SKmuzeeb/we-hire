@@ -14,7 +14,7 @@ import { interviewCost, tenantCosts } from '../services/costs.ts'
 import { dashboard } from '../services/dashboard.ts'
 import { getReport, listReports, rescoreInterview } from '../services/evaluation.ts'
 import { decide, getInboxItem, listInbox } from '../services/inbox.ts'
-import { candidateSession, createInterview, interviewDetail, issueCandidateLink, listInterviews, markPlatformFailure } from '../services/interviews.ts'
+import { candidateSession, createInterview, draftQuestions, interviewDetail, issueCandidateLink, listInterviews, markPlatformFailure, updateInterviewQuestions } from '../services/interviews.ts'
 import { checkInvariants } from '../services/invariants.ts'
 import { listInvites, queueInvite } from '../services/invites.ts'
 import { isOutageOpen } from '../services/outage.ts'
@@ -54,6 +54,8 @@ import { StubProvider } from '../llm/StubProvider.ts'
 import {
   changePasswordBody,
   createInterviewBody,
+  draftQuestionsBody,
+  questionListBody,
   createJobDescriptionBody,
   draftJobDescriptionBody,
   screenResumeBody,
@@ -178,6 +180,8 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/job-descriptions', async (req) => listJobDescriptions(ctx, principal(req)))
   app.post('/job-descriptions', async (req, reply) => reply.status(201).send(await createJobDescription(ctx, principal(req), req.correlationId, parse(createJobDescriptionBody, req.body))))
   app.get('/job-descriptions/:id', async (req) => getJobDescription(ctx, principal(req), param(req, 'id')))
+  // Generate questions to review before scheduling (nothing is scheduled, no credit is used).
+  app.post('/job-descriptions/:id/questions/draft', async (req) => draftQuestions(ctx, principal(req), param(req, 'id'), parse(draftQuestionsBody, req.body)))
   app.post('/job-descriptions/draft', async (req) => draftJobDescription(ctx, principal(req), parse(draftJobDescriptionBody, req.body)))
 
   // ---- Resume screening (ATS checks; ranking against a job description)
@@ -216,6 +220,8 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return listInterviews(ctx, principal(req), { status: q.status, search: q.q, page: q.page, pageSize: q.pageSize })
   })
   app.get('/interviews/:id', async (req) => interviewDetail(ctx, principal(req), param(req, 'id')))
+  // Edit, delete, add or reorder the questions, until the candidate starts.
+  app.put('/interviews/:id/questions', async (req) => updateInterviewQuestions(ctx, principal(req), req.correlationId, param(req, 'id'), parse(questionListBody, req.body).questions))
   app.post('/interviews/:id/candidate-link', async (req) => ({ url: (await issueCandidateLink(ctx, principal(req), param(req, 'id'))).url }))
   app.post('/interviews/:id/platform-failure', async (req) => markPlatformFailure(ctx, principal(req), req.correlationId, param(req, 'id'), parse(platformFailureBody, req.body).reason))
   app.get('/interviews/:id/cost', async (req) => {
@@ -262,7 +268,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = parse(
       z
         .object({
-          kind: z.enum(['tab_hidden', 'window_blur', 'fullscreen_exited', 'answer_pasted', 'device_lost', 'permission_revoked']),
+          kind: z.enum(['tab_hidden', 'window_blur', 'fullscreen_exited', 'answer_pasted', 'device_lost', 'permission_revoked', 'phone_detected', 'multiple_people', 'candidate_absent']),
           questionId: z.string().min(1).max(128).nullable().optional(),
           awayMs: z.number().int().min(0).max(24 * 3600 * 1000).nullable().optional(),
           chars: z.number().int().min(0).max(1_000_000).nullable().optional(),

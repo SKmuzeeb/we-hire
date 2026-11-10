@@ -496,7 +496,17 @@ export interface CreditGrantDoc {
  * Something in the interview room that may mean the candidate is getting outside help. Logged for a
  * human reviewer with a camera snapshot where useful; it never fails or scores the interview by itself.
  */
-export type IntegrityKind = 'tab_hidden' | 'window_blur' | 'fullscreen_exited' | 'answer_pasted' | 'device_lost' | 'permission_revoked'
+export type IntegrityKind =
+  | 'tab_hidden'
+  | 'window_blur'
+  | 'fullscreen_exited'
+  | 'answer_pasted'
+  | 'device_lost'
+  | 'permission_revoked'
+  // Seen in the camera picture by the in-browser detector (no video leaves the device).
+  | 'phone_detected'
+  | 'multiple_people'
+  | 'candidate_absent'
 
 /** Where a snapshot's bytes live: a Catalyst Stratus object, or (when Stratus is not set up) integrity_snapshots. */
 export interface SnapshotRef {
