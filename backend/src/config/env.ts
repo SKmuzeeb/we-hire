@@ -25,6 +25,13 @@ const schema = z.object({
   GROQ_EVAL_MODEL: z.string().default('openai/gpt-oss-120b'),
   GROQ_STT_MODEL: z.string().default('whisper-large-v3-turbo'),
   LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(20_000),
+  /**
+   * Google Gemini as the backup when Groq is rate-limited or down (same prompts). Optional: without a key
+   * everything runs on Groq. Gemini is slower (~2.5 s per call), so it is never the first choice.
+   */
+  GEMINI_API_KEY: z.string().default(''),
+  GEMINI_MODEL: z.string().default('gemini-flash-latest'),
+  GEMINI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(8_000),
   /** Signs session tokens and email-code hashes. 32+ random characters; changing it signs everyone out. */
   AUTH_SECRET: z.string().default(''),
   /** Comma-separated emails that become the product admin (cross-company view) when they register. */

@@ -518,6 +518,8 @@ export interface FollowUp {
 export interface FollowUpDecision {
   ask: boolean
   say: string | null
+  /** No follow-up: the interviewer's next line (the next question, or the closing) comes back with it. */
+  next?: InterviewerTurn & { kind: 'present_question' | 'closing' }
 }
 
 export type IntegrityKind = 'tab_hidden' | 'window_blur' | 'fullscreen_exited' | 'answer_pasted' | 'device_lost' | 'permission_revoked' | 'phone_detected' | 'multiple_people' | 'candidate_absent'

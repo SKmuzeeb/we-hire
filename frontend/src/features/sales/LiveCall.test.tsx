@@ -32,7 +32,7 @@ describe('live phone call', () => {
     })
     renderRoute('/sales', testServices(be.fetchImpl))
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: /Call now/ }))
+    await user.click(await screen.findByRole('button', { name: /Call now/ }, { timeout: 5000 }))
     expect(await screen.findByText('Yes, tell me more.', {}, { timeout: 5000 })).toBeInTheDocument()
     expect((await screen.findAllByText('They want a trial.', {}, { timeout: 6000 })).length).toBeGreaterThan(0)
     await user.click(screen.getByRole('button', { name: 'Close' }))

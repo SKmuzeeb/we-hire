@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '@/api/client'
-import type { CandidateSession, InterviewerTurn, Language } from '@/api/types'
+import type { CandidateSession, FollowUpDecision, InterviewerTurn, Language } from '@/api/types'
 import type { TextToSpeechProvider } from '@/services/speech/types'
 import { EventOutbox } from './eventOutbox'
 
@@ -101,16 +101,18 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
   )
 
   const present = useCallback(
-    async (i: number, afterAnswer = false) => {
+    async (i: number, afterAnswer = false, line?: InterviewerTurn) => {
       const q = session.questions[i]
       if (!q) return
       void outbox.send([{ type: 'question.asked', payload: { questionId: q.questionId } }]).catch(() => {})
       // After an answer the server reacts to it and links this question to it (or says "no worries" for a non-answer).
-      await speak({ kind: 'present_question', questionId: q.questionId, language, afterAnswer })
+      // The line may already have come back with the follow-up decision: then no extra request.
+      if (line?.questionId === q.questionId) await voice(line)
+      else await speak({ kind: 'present_question', questionId: q.questionId, language, afterAnswer })
       // Only once the question has been fully presented is it "heard" (else a drop makes it `unheard` and it is re-asked).
       void outbox.send([{ type: 'question.audio_completed', payload: { questionId: q.questionId } }]).catch(() => {})
     },
-    [language, outbox, session.questions, speak],
+    [language, outbox, session.questions, speak, voice],
   )
 
   // Start or continue once. The server decides whether this is a first start or a continuation.
@@ -173,6 +175,7 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
       if (!opts.nonAnswer && !text && !captured[key]) return false
       busy.current = true
       setSave({ kind: 'saving' })
+      let lineAfter: FollowUpDecision['next']
       try {
         const events: { type: string; payload: Record<string, unknown> }[] = []
         if (text || opts.nonAnswer) events.push({ type: 'answer.segment', payload: { questionId: q.questionId, transcript: opts.nonAnswer ? '' : text, final: true, kind: inFollowUp ? 'follow_up' : 'answer', language } })
@@ -183,8 +186,9 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
           writeDraft(draftKey(session.interviewId, key), '')
           setDraftState('')
           setThinking(true)
-          const d = await api.followUp({ questionId: q.questionId, language }).catch(() => ({ ask: false, say: null }))
+          const d: FollowUpDecision = await api.followUp({ questionId: q.questionId, language }).catch(() => ({ ask: false, say: null }))
           setThinking(false)
+          lineAfter = d.next
           if (d.ask && d.say) {
             const prev = followUpRef.current?.questionId === q.questionId ? followUpRef.current : null
             // The same question again means it is still waiting for its answer (a retry): not a new round.
@@ -197,21 +201,25 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
           }
         }
         events.push({ type: 'answer.completed', payload: { questionId: q.questionId } })
-        await outbox.send(events)
-        setSave({ kind: 'saved' })
+        // The next line arrives with the follow-up decision; skips and older servers fetch it as before.
+        const line = lineAfter
+        // Saving the completion and speaking the next question run side by side (the outbox keeps their order and
+        // retries until saved), instead of one after the other.
+        const saved = outbox.send(events).then(() => setSave({ kind: 'saved' }))
         writeDraft(draftKey(session.interviewId, key), '')
         setFollowUp(null)
         answered.current.add(q.questionId)
         setDraftState('')
         const next = firstOpen()
         if (next === -1) {
-          await speak({ kind: 'closing', language, afterAnswer: true })
+          await Promise.all([saved, line?.kind === 'closing' ? voice(line) : speak({ kind: 'closing', language, afterAnswer: true })])
           onFinished('completed')
           return true
         }
         setIndex(next)
         setDraftState(readDraft(draftKey(session.interviewId, session.questions[next]!.questionId)))
-        await present(next, true)
+        void saved.catch(() => {}) // a failure shows in the save banner; the outbox retries with the same event ids
+        await present(next, true, line)
         return true
       } catch (err) {
         setSave({ kind: 'failed', message: err instanceof Error ? err.message : 'Not saved' })

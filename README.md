@@ -129,7 +129,7 @@ Run these from the main folder.
 2. **Schedule:** choose how many questions (1–20). Press **Generate to review** to see them first: edit the wording, skill, weight, answer type and scoring key points; delete, reorder or add your own; **Generate N more** (never repeating ones already listed) or **Regenerate all**. Up to 30 questions. Or skip the review and they are generated when you schedule. On the interview page, **Edit questions** stays available until the candidate starts; after that the questions are locked so every answer is scored against the question that was asked.
 3. **Invite:** the candidate gets an email with a private link. The link is valid until the deadline (default 72 hours).
 4. **Email code:** to open the interview, the candidate types a 6-digit code sent to their email. The code works for 10 minutes and allows 5 tries.
-5. **Interview:** the AI asks each question, listens (or the candidate types), and reacts briefly before the next question. If the candidate says "I don't know", it says "No worries, let's continue with the next one."
+5. **Interview:** the AI asks each question and the candidate answers by voice (a text box appears only on browsers that cannot record speech); it reacts briefly before the next question. If the candidate says "I don't know", it says "No worries, let's continue with the next one."
 6. **Problems are handled:**
    - Internet drop under 30 seconds: a **pause**. The same question continues.
    - Longer drop, laptop off or tab closed: an **interruption**. The candidate can come back with the same link and continue from the next unanswered question. Answers are never lost and never asked twice.
@@ -235,6 +235,13 @@ After a new company's first sign-in, the admin sees a welcome screen with the de
 **With Razorpay (automatic).** When `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set, Buy opens the Razorpay window: scan the UPI QR, use a UPI app, card or net banking. The server checks the payment signature, looks the payment up at Razorpay (right order, full amount, captured) and adds the credits at once. A webhook (`order.paid` → `/api/billing/razorpay/webhook`) adds them even if the buyer closes the tab. Razorpay has no setup or monthly fee; it keeps a small percentage of each payment.
 
 **Without a gateway (manual UPI QR).** The company scans your UPI QR, types the 12-digit transaction number, and the product admin approves it on the **Companies** page.
+
+## AI providers and speed
+
+- **Groq first** (fastest, about 1 s per call). On the free plan each Groq model allows 8,000 tokens per minute; when one model is out of quota, a live call (the follow-up decision, the next question's wording) is answered by the other Groq model at once.
+- **Gemini as backup** (`GEMINI_API_KEY`, optional): when Groq is rate-limited or down, the same prompt goes to Google Gemini (about 2.5 s with thinking off) instead of the candidate waiting for Groq's quota to reset. Live calls give up on Gemini after 5 s rather than leaving the candidate in silence.
+- **One request per answer** in the room: the follow-up decision also returns the next question's line, and saving the completed answer runs while the next question is spoken.
+- Scoring, the personality report and question plans run in the background, never while the candidate waits.
 
 ## AI tracing (LangGraph + Langfuse)
 

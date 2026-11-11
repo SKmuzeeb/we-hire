@@ -49,6 +49,7 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
   const integrity = useIntegrityReporter({ api, stream: media.stream, questionId: s.current?.questionId ?? null, cameraOn, detector: services.cameraDetector })
   const monitor = useEnvironmentMonitor({ stream: media.stream, log: integrity.log })
   const [micOn, setMicOn] = useState(true)
+  // Answers are spoken. Typing is only the fallback when this browser cannot record speech (or the mic is lost).
   const [typing, setTyping] = useState(speechInputs.length === 0)
   const [exitOpen, setExitOpen] = useState(false)
   const [stopOpen, setStopOpen] = useState(false)
@@ -111,7 +112,7 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
   const submit = useCallback(
     async (nonAnswer = false) => {
       if (!nonAnswer && !s.draft.trim() && !s.captured) {
-        setAnswerError('Your answer is empty. Speak or type an answer, or use “Skip question”. Saying “I don’t know” is fine.')
+        setAnswerError(typing ? 'Your answer is empty. Type an answer, or use “Skip question”. Saying “I don’t know” is fine.' : 'Nothing recorded yet. Speak your answer, or use “Skip question”. Saying “I don’t know” is fine.')
         return
       }
       setAnswerError(null)
@@ -123,7 +124,7 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
     [s, silence],
   )
 
-  const handlers = { submit, toggleMic: () => setMicOn((v) => !v), toggleCam: () => setCameraOn((v) => !v), toggleType: () => setTyping((v) => !v) }
+  const handlers = { submit, toggleMic: () => setMicOn((v) => !v), toggleCam: () => setCameraOn((v) => !v) }
   const shortcuts = useRef(handlers)
   shortcuts.current = handlers
   useEffect(() => {
@@ -135,7 +136,6 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
         const k = e.key.toLowerCase()
         if (k === 'm') shortcuts.current.toggleMic()
         else if (k === 'v') shortcuts.current.toggleCam()
-        else if (k === 't') shortcuts.current.toggleType()
         else if (k === 'f') void enterFullscreen()
         else return
         e.preventDefault()
@@ -204,12 +204,10 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
         pending={s.pendingEvents}
         micOn={micOn}
         cameraOn={cameraOn}
-        typing={typing}
         interviewerVoice={s.interviewerVoice}
         submitting={submitting}
         onToggleMic={() => setMicOn((v) => !v)}
         onToggleCamera={() => setCameraOn((v) => !v)}
-        onToggleTyping={() => setTyping((v) => !v)}
         onToggleVoice={() => s.setInterviewerVoice(!s.interviewerVoice)}
         onSubmit={() => void submit()}
         onStop={() => setStopOpen(true)}

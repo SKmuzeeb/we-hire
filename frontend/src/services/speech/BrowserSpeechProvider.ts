@@ -100,31 +100,71 @@ export class BrowserSpeechRecognitionProvider implements SpeechToTextProvider {
 }
 
 /** Text-to-speech with speechSynthesis. Resolves when speaking ends (or a safety timeout elapses). */
+/**
+ * Ranks the browser's voices so the interviewer sounds human rather than robotic: natural/neural voices first
+ * (Edge's "Online (Natural)", Apple's enhanced ones), then Google's network voices, then the right accent.
+ * The older offline desktop voices are the last choice.
+ */
+export function rankVoice(v: Pick<SpeechSynthesisVoice, 'name' | 'lang' | 'localService'>, language: InterviewLanguage) {
+  const lang = v.lang.replace('_', '-').toLowerCase()
+  if (!lang.startsWith(language)) return -1
+  let score = 0
+  if (/natural|neural|online|enhanced|premium/i.test(v.name)) score += 100
+  if (/google/i.test(v.name)) score += 60
+  if (!v.localService) score += 20
+  if (lang === speechLocale[language].toLowerCase()) score += 15
+  else if (language === 'en' && /en-(gb|us|au)/.test(lang)) score += 8
+  if (/female|aria|jenny|neerja|heera|samantha|sonia|libby|ava/i.test(v.name)) score += 3
+  return score
+}
+
+/** Sentences are spoken one by one: natural pauses, and Chrome does not cut off long utterances. */
+/** A sentence ends at . ! ? followed by a space or the end, so "Node.js" or "React.memo" stays in one piece. */
+export const toSentences = (text: string) => (text.match(/[\s\S]*?(?:[.!?]+(?=\s|$)|$)/g) ?? [text]).map((s) => s.trim()).filter(Boolean)
+
 export class BrowserSpeechSynthesisProvider implements TextToSpeechProvider {
   isSupported() {
     return typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined'
+  }
+
+  /** The best voice for the language; voices load late in some browsers, so this is asked on every line. */
+  private voiceFor(language: InterviewLanguage): SpeechSynthesisVoice | undefined {
+    let best: SpeechSynthesisVoice | undefined
+    let bestScore = -1
+    for (const v of window.speechSynthesis.getVoices()) {
+      const s = rankVoice(v, language)
+      if (s > bestScore) [best, bestScore] = [v, s]
+    }
+    return best
   }
 
   speak(text: string, language: InterviewLanguage) {
     if (!this.isSupported()) return Promise.resolve()
     const synth = window.speechSynthesis
     synth.cancel()
+    const voice = this.voiceFor(language)
+    const parts = toSentences(text)
     return new Promise<void>((resolve) => {
-      const u = new SpeechSynthesisUtterance(text)
-      const locale = speechLocale[language]
-      u.lang = locale
-      const voice = synth.getVoices().find((v) => v.lang === locale) ?? synth.getVoices().find((v) => v.lang.startsWith(language))
-      if (voice) u.voice = voice
-      u.rate = 1
+      let finished = false
       const done = () => {
+        if (finished) return
+        finished = true
         clearTimeout(safety)
         resolve()
       }
       // Some browsers never fire `end`; never block the interview on TTS.
       const safety = setTimeout(done, Math.max(4_000, text.length * 90))
-      u.onend = done
-      u.onerror = done
-      synth.speak(u)
+      parts.forEach((part, i) => {
+        const u = new SpeechSynthesisUtterance(part)
+        u.lang = voice?.lang ?? speechLocale[language]
+        if (voice) u.voice = voice
+        // Natural voices sound best at their own pace; the robotic ones a touch slower.
+        u.rate = voice && /natural|neural|online|google/i.test(voice.name) ? 1 : 0.95
+        u.pitch = 1
+        if (i === parts.length - 1) u.onend = done
+        u.onerror = done
+        synth.speak(u)
+      })
     })
   }
 

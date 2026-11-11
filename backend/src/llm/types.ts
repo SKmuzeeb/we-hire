@@ -230,7 +230,7 @@ export class LLMError extends Error {
 
 /** Backend-only LLM interface. It phrases, plans and scores; it never makes a hire/reject decision. */
 export interface LLMProvider {
-  readonly id: 'stub' | 'groq'
+  readonly id: 'stub' | 'groq' | 'gemini'
   readonly chatModel: string
   readonly evalModel: string
   generatePlan(ctx: PlanContext): Promise<LLMResult<unknown>>

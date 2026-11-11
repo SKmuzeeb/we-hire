@@ -5,7 +5,7 @@ import type { AppContext, Principal } from '../app/context.ts'
 import { AppError, notFound } from '../app/errors.ts'
 import { requireUser } from '../auth/auth.ts'
 import { checkDatabase } from '../db/setup.ts'
-import { interviewerTurn, transcribe } from '../services/ai.ts'
+import { interviewerTurn, nextTurn, transcribe } from '../services/ai.ts'
 import { changePassword, inviteTeammate, listTeam, logoutEverywhere, resendTeamInvite, updateTeammate } from '../services/accounts.ts'
 import { listAudit } from '../services/audit.ts'
 import { createJobDescription, getJobDescription, listJobDescriptions } from '../services/catalog.ts'
@@ -260,7 +260,10 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   // Live follow-up (LangGraph): called after an answer is saved and before it is completed.
   app.post('/candidate/followup', async (req) => {
     const p = candidateOnly(principal(req))
-    return decideFollowUp(ctx, p, p.interviewId, parse(z.object({ questionId: z.string().min(1).max(128), language: z.enum(['en', 'hi', 'te']).default('en') }).strict(), req.body))
+    const body = parse(z.object({ questionId: z.string().min(1).max(128), language: z.enum(['en', 'hi', 'te']).default('en') }).strict(), req.body)
+    const d = await decideFollowUp(ctx, p, p.interviewId, body)
+    // No follow-up: the next question's line comes back in the same response (one request fewer per answer).
+    return d.ask ? d : { ...d, next: await nextTurn(ctx, p, p.interviewId, body.questionId, body.language) }
   })
   // Integrity signals from the room; `snapshot: true` asks the room to upload one camera frame.
   app.post('/candidate/integrity', async (req, reply) => {

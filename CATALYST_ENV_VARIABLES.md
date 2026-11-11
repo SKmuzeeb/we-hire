@@ -43,6 +43,8 @@ Set in the Catalyst console (AppSail → Configuration → Environment Variables
 | `LANGFUSE_PUBLIC_KEY` | Langfuse tracing | no | |
 | `LANGFUSE_SECRET_KEY` | Langfuse tracing | **yes** | |
 | `LANGFUSE_BASE_URL` | Langfuse region | no | `https://us.cloud.langfuse.com` |
+| `GEMINI_API_KEY` | Google Gemini key: backup AI when Groq is rate-limited or down (optional) | **yes** | |
+| `GEMINI_MODEL` | Gemini model for the backup | no | `gemini-flash-latest` |
 | `BILLING_UNIT_AMOUNT` / `BILLING_CURRENCY` | Internal usage meter | no | as on Vercel |
 
 **Do not set** `PORT` or `HOST`. AppSail provides `X_ZOHO_CATALYST_LISTEN_PORT`; the app reads it and listens on `0.0.0.0`.
