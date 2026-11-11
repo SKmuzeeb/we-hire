@@ -9,6 +9,8 @@ export interface GroqConfig {
   evalModel: string
   sttModel: string
   timeoutMs: number
+  /** A backup provider takes over when Groq is rate-limited, so live calls hand over instead of retrying. */
+  hasBackup?: boolean
   fetchImpl?: typeof fetch
 }
 
@@ -55,11 +57,14 @@ export class GroqProvider implements LLMProvider {
    * json_validate_failed (the model occasionally emits malformed JSON; a retry usually succeeds).
    * Groq's error code is kept in the message so a fallback records the real reason.
    */
-  private async request(path: string, init: RequestInit): Promise<Response> {
+  private async request(path: string, init: RequestInit, live = false): Promise<Response> {
     let last: LLMError | null = null
     let waitMs = 0
-    for (let attempt = 0; attempt < 4; attempt++) {
-      if (attempt > 0) await sleep(Math.max(waitMs, 500 * 2 ** (attempt - 1)) + Math.floor(Math.random() * 250))
+    // Live calls (the candidate is waiting): no long waits. With a backup provider a rate limit hands over at once;
+    // without one, a single short retry.
+    const attempts = live ? (this.cfg.hasBackup ? 1 : 2) : 4
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      if (attempt > 0) await sleep(live ? Math.min(waitMs || 800, 1500) : Math.max(waitMs, 500 * 2 ** (attempt - 1)) + Math.floor(Math.random() * 250))
       waitMs = 0
       let res: Response
       try {
@@ -97,7 +102,7 @@ export class GroqProvider implements LLMProvider {
    * `maxTokens` covers the model's reasoning AND the JSON answer (gpt-oss reasons before answering);
    * too small a budget truncates the JSON and Groq rejects the response with HTTP 400.
    */
-  private async chat(model: string, messages: ChatMessage[], temperature: number, maxTokens = 2000, seed = 7): Promise<LLMResult<unknown>> {
+  private async chat(model: string, messages: ChatMessage[], temperature: number, maxTokens = 2000, seed = 7, live = false): Promise<LLMResult<unknown>> {
     const started = performance.now()
     const res = await this.request('/chat/completions', {
       method: 'POST',
@@ -111,7 +116,7 @@ export class GroqProvider implements LLMProvider {
         response_format: { type: 'json_object' },
         ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
       }),
-    })
+    }, live)
     const data = (await res.json()) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } }
     const content = data.choices?.[0]?.message?.content
     if (!content) throw new LLMError('invalid_output', 'Groq returned an empty message')
@@ -135,14 +140,29 @@ export class GroqProvider implements LLMProvider {
     return this.chat(this.cfg.evalModel, evaluationPrompt(ctx), 0)
   }
 
+  /**
+   * Live call on `model`; when that model's per-minute quota is used up, the other Groq model (its own quota,
+   * still ~1 s) answers before anything slower is tried.
+   */
+  private async live(model: string, other: string, messages: ChatMessage[], temperature: number, maxTokens: number) {
+    try {
+      return await this.chat(model, messages, temperature, maxTokens, 7, true)
+    } catch (err) {
+      if (!(err instanceof LLMError) || err.code !== 'rate_limited' || other === model) throw err
+      return this.chat(other, messages, temperature, maxTokens, 7, true)
+    }
+  }
+
   interviewerTurn(ctx: TurnContext) {
-    return this.chat(this.cfg.chatModel, turnPrompt(ctx), 0.3)
+    // Live: a smaller budget (also counts less against the free 8,000 tokens/minute) and no long retries.
+    return this.live(this.cfg.chatModel, this.cfg.evalModel, turnPrompt(ctx), 0.3, 1000)
   }
 
   followUp(ctx: FollowUpContext) {
     // The scoring model: judging an answer against its key points across rounds needs its accuracy (the fast
     // chat model missed corrections). Temperature 0 so the same answers lead to the same decision.
-    return this.chat(this.cfg.evalModel, followUpPrompt(ctx), 0, 2000)
+    // Live: the candidate waits for this, so a smaller budget and no long retries.
+    return this.live(this.cfg.evalModel, this.cfg.chatModel, followUpPrompt(ctx), 0, 1200)
   }
 
   personality(ctx: PersonalityContext) {

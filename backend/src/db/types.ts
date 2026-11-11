@@ -696,7 +696,7 @@ export interface LlmCallDoc {
   tenantId: string
   interviewId: string | null
   purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription' | 'jd_draft' | 'resume_screening' | 'sales' | 'follow_up' | 'personality'
-  provider: 'stub' | 'groq'
+  provider: 'stub' | 'groq' | 'gemini'
   model: string
   inputTokens: number
   outputTokens: number

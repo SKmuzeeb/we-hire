@@ -46,22 +46,22 @@ describe('live follow-up questions (LangGraph, state checkpointed per question)'
     expect(a.body).not.toContain('partial')
     expect((await followUp(cand, q1!.questionId)).json()).toEqual(a.json())
 
-    // Round 1: the follow-up answer completes it → finish, no second follow-up.
+    // Round 1: the follow-up answer completes it → finish, no second follow-up; the next question comes back too.
     await send(t, cand, [ev('followup.asked', { questionId: q1!.questionId }), seg(ev, q1!.questionId, 'At my last job our payment emails failed during an outage, so I added a retry queue with backoff.', 'follow_up')])
-    expect((await followUp(cand, q1!.questionId)).json()).toEqual({ ask: false, say: null })
+    expect((await followUp(cand, q1!.questionId)).json()).toMatchObject({ ask: false, say: null, next: { kind: 'present_question', questionId: q2!.questionId, say: expect.any(String) } })
     await send(t, cand, [ev('answer.completed', { questionId: q1!.questionId })])
     // Completed answers are never re-opened.
-    expect((await followUp(cand, q1!.questionId)).json()).toEqual({ ask: false, say: null })
+    expect((await followUp(cand, q1!.questionId)).json()).toMatchObject({ ask: false, say: null })
 
     // A complete main answer: no follow-up at all.
     const long = 'I would first reproduce the issue with logs and metrics, then isolate the failing service, add a failing test, fix the root cause, and finally add monitoring so the same problem is caught early next time.'
     await send(t, cand, [ev('question.asked', { questionId: q2!.questionId }), seg(ev, q2!.questionId, long)])
-    expect((await followUp(cand, q2!.questionId)).json()).toEqual({ ask: false, say: null })
+    expect((await followUp(cand, q2!.questionId)).json()).toMatchObject({ ask: false, say: null })
     await send(t, cand, [ev('answer.completed', { questionId: q2!.questionId })])
 
     // A non-answer: never probed.
     await send(t, cand, [ev('question.asked', { questionId: q3!.questionId }), seg(ev, q3!.questionId, "I don't know")])
-    expect((await followUp(cand, q3!.questionId)).json()).toEqual({ ask: false, say: null })
+    expect((await followUp(cand, q3!.questionId)).json()).toMatchObject({ ask: false, say: null })
     await send(t, cand, [ev('answer.completed', { questionId: q3!.questionId })])
     for (const q of rest) await send(t, cand, [ev('question.asked', { questionId: q.questionId }), seg(ev, q.questionId, long), ev('answer.completed', { questionId: q.questionId })])
     await drainAll(t.ctx)
@@ -92,7 +92,7 @@ describe('live follow-up questions (LangGraph, state checkpointed per question)'
     await send(t, cand, [ev('interview.started'), ev('question.asked', { questionId: q1!.questionId }), seg(ev, q1!.questionId, 'I would retry the failed jobs later.')])
     expect((await followUp(cand, q1!.questionId)).json().ask).toBe(true)
     await send(t, cand, [ev('followup.asked', { questionId: q1!.questionId }), seg(ev, q1!.questionId, 'It depends on the case.', 'follow_up')])
-    expect((await followUp(cand, q1!.questionId)).json()).toEqual({ ask: false, say: null })
+    expect((await followUp(cand, q1!.questionId)).json()).toMatchObject({ ask: false, say: null })
     const fu1 = await t.ctx.cols.followUps.findOne({ interviewId: id, questionId: q1!.questionId })
     expect(fu1!.rounds!.at(-1)).toMatchObject({ round: 1, progress: 'no_change', stop: 'no_progress' })
     await send(t, cand, [ev('answer.completed', { questionId: q1!.questionId })])
@@ -106,7 +106,7 @@ describe('live follow-up questions (LangGraph, state checkpointed per question)'
     expect(second.ask).toBe(true)
     expect(second.say).not.toBe(first.say)
     await send(t, cand, [ev('followup.asked', { questionId: q2!.questionId }), seg(ev, q2!.questionId, 'Next time I would alert earlier and add tests.', 'follow_up')])
-    expect((await followUp(cand, q2!.questionId)).json()).toEqual({ ask: false, say: null })
+    expect((await followUp(cand, q2!.questionId)).json()).toMatchObject({ ask: false, say: null })
     const fu2 = await t.ctx.cols.followUps.findOne({ interviewId: id, questionId: q2!.questionId })
     expect(fu2!.rounds!.map((r) => [r.round, r.stop])).toEqual([
       [0, null],

@@ -16,17 +16,20 @@ export async function recordLlmCall(
   result: Pick<LLMResult<unknown>, 'usage' | 'latencyMs' | 'modelId'>,
   session?: ClientSession,
 ) {
+  // The backup provider may have answered instead of Groq: record who did, at that model's price.
+  const byGemini = result.modelId.startsWith('gemini:')
+  const model = byGemini ? result.modelId.slice('gemini:'.length) : call.pricedModel
   const doc: LlmCallDoc = {
     callId: newId('llm'),
     tenantId: call.tenantId,
     interviewId: call.interviewId,
     purpose: call.purpose,
-    provider: ctx.llm.id,
-    model: call.pricedModel,
+    provider: byGemini ? 'gemini' : ctx.llm.id,
+    model,
     inputTokens: result.usage.inputTokens,
     outputTokens: result.usage.outputTokens,
     audioSeconds: result.usage.audioSeconds,
-    costUsd: costUsd(call.pricedModel, result.usage),
+    costUsd: costUsd(model, result.usage),
     estimated: result.usage.estimated,
     latencyMs: result.latencyMs,
     createdAt: ctx.now(),

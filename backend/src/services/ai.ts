@@ -51,6 +51,19 @@ export async function interviewerTurn(ctx: AppContext, p: Principal, interviewId
   }
 }
 
+/**
+ * What the interviewer says after the current answer when there is no follow-up: the next unanswered question
+ * (reacting to the answer just given), or the closing line after the last one.
+ */
+export async function nextTurn(ctx: AppContext, p: Principal, interviewId: string, currentQuestionId: string, language: 'en' | 'hi' | 'te') {
+  const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, { projection: { _id: 0, questions: 1, progress: 1 } })
+  if (!iv) throw notFound('Interview')
+  const answered = new Set(iv.progress.filter((x) => x.status === 'answered').map((x) => x.questionId))
+  const next = [...iv.questions].sort((a, b) => a.ordinal - b.ordinal).find((q) => q.questionId !== currentQuestionId && !answered.has(q.questionId))
+  const t = await interviewerTurn(ctx, p, interviewId, next ? { kind: 'present_question', questionId: next.questionId, language, afterAnswer: true } : { kind: 'closing', language, afterAnswer: true })
+  return { ...t, kind: next ? ('present_question' as const) : ('closing' as const) }
+}
+
 export const JUDGING = /\b(great|good|excellent|correct|incorrect|right|wrong|impressive|perfect|nice|well done|interesting|awesome|strong|weak)\b/i
 
 const contentWords = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9.+#]+/).filter((w) => w.length > 3))

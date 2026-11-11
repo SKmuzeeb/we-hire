@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CheckCircle2, CircleAlert, Hand, Keyboard, Loader2, LogOut, Mic, MicOff, Send, Video, VideoOff, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Hand, Loader2, LogOut, Mic, MicOff, Send, Video, VideoOff, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import type { CandidateSession } from '@/api/types'
 import { cn } from '@/utils/cn'
 import type { SaveState } from './useInterviewSession'
@@ -61,12 +61,10 @@ export function BottomBar(props: {
   pending: number
   micOn: boolean
   cameraOn: boolean
-  typing: boolean
   interviewerVoice: boolean
   submitting: boolean
   onToggleMic: () => void
   onToggleCamera: () => void
-  onToggleTyping: () => void
   onToggleVoice: () => void
   onSubmit: () => void
   onStop: () => void
@@ -97,9 +95,6 @@ export function BottomBar(props: {
         </ControlButton>
         <ControlButton label={props.cameraOn ? 'Camera off' : 'Camera on'} shortcut="Alt+V" pressed={!props.cameraOn} onClick={props.onToggleCamera}>
           {props.cameraOn ? <Video aria-hidden /> : <VideoOff aria-hidden className="text-danger" />}
-        </ControlButton>
-        <ControlButton label={props.typing ? 'Use voice' : 'Type answer instead'} shortcut="Alt+T" pressed={props.typing} onClick={props.onToggleTyping}>
-          {props.typing ? <Mic aria-hidden /> : <Keyboard aria-hidden />}
         </ControlButton>
         <ControlButton label={props.interviewerVoice ? 'Mute interviewer' : 'Unmute interviewer'} pressed={!props.interviewerVoice} onClick={props.onToggleVoice}>
           {props.interviewerVoice ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}

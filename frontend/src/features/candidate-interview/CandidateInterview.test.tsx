@@ -1,9 +1,10 @@
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { installFakeMedia } from '@/test/fakeMedia'
 import { mockBackend, testServices } from '@/test/mockBackend'
 import { renderRoute } from '@/test/renderRoute'
+import type { SpeechToTextProvider } from '@/services/speech/types'
 
 const ID = 'int_cand'
 const session = (over: Record<string, unknown> = {}) => ({
@@ -216,6 +217,45 @@ describe('candidate interview room (server-backed)', () => {
     const timer = await screen.findByRole('timer')
     expect(timer).toHaveTextContent(/12:3\d/)
     expect(timer).toHaveTextContent('30 min')
+  })
+
+  it('answers by voice only: no text box, the recorded words are shown and saved, and Submit completes them', async () => {
+    // A fake speech recogniser the test can "speak" into.
+    let say: ((t: string) => void) | null = null
+    const recogniser: SpeechToTextProvider = { id: 'browser', label: 'Test mic', privacyNote: 'test', isSupported: () => true, start: (o) => (say = (t) => o.onFinal(t, 0.9)), stop: () => {} }
+    const be = backend()
+    const user = userEvent.setup()
+    renderRoute(path, { ...testServices(be.fetchImpl), speechInputs: () => [recogniser] }, { signedIn: false })
+    await start(user)
+    await screen.findByText(`Phrased ${ID}_q1`)
+    expect(screen.queryByRole('textbox', { name: /your answer/i })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Recorded answer')).toHaveTextContent(/start speaking/i)
+    await waitFor(() => expect(say).not.toBeNull())
+    act(() => say!('I would use an idempotency key under a unique index.'))
+    expect(await screen.findByText('I would use an idempotency key under a unique index.')).toBeInTheDocument()
+    await waitFor(() => expect(be.received.some((e) => e.type === 'answer.segment' && e.payload.transcript === 'I would use an idempotency key under a unique index.')).toBe(true))
+    await user.click(screen.getByRole('button', { name: /submit answer/i }))
+    expect(await screen.findByText(`Phrased ${ID}_q2`)).toBeInTheDocument()
+    expect(be.received.some((e) => e.type === 'answer.completed' && e.payload.questionId === `${ID}_q1`)).toBe(true)
+  })
+
+  it('uses the next question that comes back with the follow-up decision, without asking the server again', async () => {
+    const be = backend()
+    const original = be.fetchImpl.getMockImplementation()!
+    be.fetchImpl.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/candidate/followup')) return new Response(JSON.stringify({ ask: false, say: null, next: { say: 'Thanks. Question 2 of 2. Configured question 2?', questionId: `${ID}_q2`, source: 'groq', kind: 'present_question' } }), { status: 200 })
+      return original(input, init)
+    })
+    const user = userEvent.setup()
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    await start(user)
+    await screen.findByText(`Phrased ${ID}_q1`)
+    await user.type(screen.getByRole('textbox', { name: /your answer/i }), 'Use an idempotency key under a unique index.')
+    await user.click(screen.getByRole('button', { name: /submit answer/i }))
+    expect(await screen.findByText('Thanks. Question 2 of 2. Configured question 2?')).toBeInTheDocument()
+    const turnsForQ2 = be.calls.filter((c) => c.path === '/candidate/turn' && (c.body as { questionId?: string }).questionId === `${ID}_q2`)
+    expect(turnsForQ2).toHaveLength(0)
+    await waitFor(() => expect(be.received.some((e) => e.type === 'question.asked' && e.payload.questionId === `${ID}_q2`)).toBe(true))
   })
 
   it('rejects an empty answer without sending anything', async () => {
