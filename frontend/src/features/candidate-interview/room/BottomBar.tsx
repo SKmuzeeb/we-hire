@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CheckCircle2, CircleAlert, Hand, Loader2, LogOut, Mic, MicOff, Send, Video, VideoOff, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Hand, Loader2, MessagesSquare, LogOut, Mic, MicOff, Send, Video, VideoOff, Volume2, VolumeX, Wifi, WifiOff } from 'lucide-react'
 import type { CandidateSession } from '@/api/types'
 import { cn } from '@/utils/cn'
 import type { SaveState } from './useInterviewSession'
@@ -69,6 +69,10 @@ export function BottomBar(props: {
   onSubmit: () => void
   onStop: () => void
   onExit: () => void
+  /** The conversation panel (questions asked and answers given so far). */
+  chatOpen: boolean
+  chatCount: number
+  onToggleChat: () => void
 }) {
   const { question } = props
   const remaining = question.expectedSeconds - props.questionSeconds
@@ -95,6 +99,12 @@ export function BottomBar(props: {
         </ControlButton>
         <ControlButton label={props.cameraOn ? 'Camera off' : 'Camera on'} shortcut="Alt+V" pressed={!props.cameraOn} onClick={props.onToggleCamera}>
           {props.cameraOn ? <Video aria-hidden /> : <VideoOff aria-hidden className="text-danger" />}
+        </ControlButton>
+        <ControlButton label={props.chatOpen ? 'Hide conversation' : 'Conversation'} pressed={props.chatOpen} onClick={props.onToggleChat}>
+          <span className="relative">
+            <MessagesSquare aria-hidden />
+            {props.chatCount > 0 && <span aria-hidden className="absolute -top-1.5 -right-2 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 font-semibold text-white">{props.chatCount}</span>}
+          </span>
         </ControlButton>
         <ControlButton label={props.interviewerVoice ? 'Mute interviewer' : 'Unmute interviewer'} pressed={!props.interviewerVoice} onClick={props.onToggleVoice}>
           {props.interviewerVoice ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}

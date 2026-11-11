@@ -2,7 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '@/api/client'
 import type { CandidateSession, FollowUpDecision, InterviewerTurn, Language } from '@/api/types'
 import type { TextToSpeechProvider } from '@/services/speech/types'
+import { isEcho } from './echo'
 import { EventOutbox } from './eventOutbox'
+
+/** One line of the conversation shown in the chat panel. */
+export interface ChatLine {
+  role: 'interviewer' | 'candidate'
+  text: string
+  questionId: string | null
+}
+
+const greetingFor = (s: CandidateSession) =>
+  s.status === 'interrupted' || s.status === 'paused' || s.status === 'in_progress'
+    ? 'Welcome back. Your earlier answers are kept, so let us continue where you left off.'
+    : `Welcome to the ${s.title} interview. There are ${s.questions.length} questions. Take your time, and it is fine to say you don't know.`
 
 export type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved' } | { kind: 'failed'; message: string }
 export type Finish = 'completed' | 'withdrawn' | 'interrupted'
@@ -48,6 +61,9 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
   voiceRef.current = interviewerVoice
   const busy = useRef(false)
   const started = useRef(false)
+  // The conversation so far, for the chat panel: what the interviewer said and what the candidate answered.
+  const [history, setHistory] = useState<ChatLine[]>([])
+  const lastSaid = useRef<string | null>(null)
   // Set while the candidate answers a follow-up to the current question (`round` 1, 2: the server's graph decides how many).
   const [followUp, setFollowUpState] = useState<{ questionId: string; say: string; round: number } | null>(null)
   const followUpRef = useRef(followUp)
@@ -75,6 +91,8 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
   const voice = useCallback(
     async (t: InterviewerTurn) => {
       setTurn(t)
+      lastSaid.current = t.say
+      setHistory((h) => [...h, { role: 'interviewer', text: t.say, questionId: t.questionId }])
       if (voiceRef.current && tts.isSupported()) {
         setSpeaking(true)
         await tts.speak(t.say, language)
@@ -121,12 +139,20 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
     started.current = true
     void (async () => {
       await outbox.send([{ type: 'interview.started' }]).catch(() => {})
-      await speak({ kind: 'greeting', language })
-      if (firstOpen() === -1) {
+      // The first question is fetched while the greeting plays, so it follows straight away.
+      const first = firstOpen() === -1 ? undefined : session.questions[index]
+      const firstLine = first ? api.turn({ kind: 'present_question', questionId: first.questionId, language }).catch(() => undefined) : Promise.resolve(undefined)
+      // English greeting is fixed text (no AI call, nothing to wait for); other languages are phrased by the server.
+      if (language === 'en') await voice({ say: greetingFor(session), questionId: null, source: 'configured_text' })
+      else await speak({ kind: 'greeting', language })
+      if (!first) {
         onFinished('completed')
         return
       }
-      await present(index)
+      setThinking(true)
+      const line = await firstLine
+      setThinking(false)
+      await present(index, false, line)
     })()
     return () => tts.cancel()
     // run once per mount
@@ -147,6 +173,8 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
   const captureSpeech = useCallback(
     (text: string, confidence: number | null = null) => {
       if (!current || !text.trim()) return
+      // The interviewer's own voice coming back through the speakers is not an answer.
+      if (isEcho(text, lastSaid.current)) return
       const key = partKey(current.questionId)
       const kind = key === current.questionId ? 'answer' : 'follow_up'
       setCaptured((c) => ({ ...c, [key]: `${c[key] ?? ''} ${text}`.trim() }))
@@ -175,6 +203,8 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
       if (!opts.nonAnswer && !text && !captured[key]) return false
       busy.current = true
       setSave({ kind: 'saving' })
+      const said = opts.nonAnswer ? '(skipped)' : `${captured[key] ?? ''} ${text}`.trim()
+      setHistory((h) => [...h, { role: 'candidate', text: said, questionId: q.questionId }])
       let lineAfter: FollowUpDecision['next']
       try {
         const events: { type: string; payload: Record<string, unknown> }[] = []
@@ -272,6 +302,7 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
     captured: current ? (captured[partKey(current.questionId)] ?? '') : '',
     /** The follow-up question being answered, if any (shown above the answer box). */
     followUp: followUp && current && followUp.questionId === current.questionId ? { say: followUp.say } : null,
+    history,
     captureSpeech,
     turn,
     thinking,

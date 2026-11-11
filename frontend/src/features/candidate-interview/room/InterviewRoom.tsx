@@ -8,7 +8,8 @@ import { env } from '@/config/env'
 import { enterFullscreen } from '../media/fullscreen'
 import { useAudioLevel } from '../media/useAudioLevel'
 import type { MediaSession } from '../media/useMediaSession'
-import { AnswerPanel } from './AnswerPanel'
+import { ChatPanel } from './ChatPanel'
+import { LiveCaptions } from './LiveCaptions'
 import { BottomBar } from './BottomBar'
 import { withAvatarLips, type AvatarDriver } from './avatar3d/talkingAvatar'
 import { InterviewClock, useInterviewClock } from './InterviewClock'
@@ -49,8 +50,7 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
   const integrity = useIntegrityReporter({ api, stream: media.stream, questionId: s.current?.questionId ?? null, cameraOn, detector: services.cameraDetector })
   const monitor = useEnvironmentMonitor({ stream: media.stream, log: integrity.log })
   const [micOn, setMicOn] = useState(true)
-  // Answers are spoken. Typing is only the fallback when this browser cannot record speech (or the mic is lost).
-  const [typing, setTyping] = useState(speechInputs.length === 0)
+  const [chatOpen, setChatOpen] = useState(false)
   const [exitOpen, setExitOpen] = useState(false)
   const [stopOpen, setStopOpen] = useState(false)
   const [answerError, setAnswerError] = useState<string | null>(null)
@@ -97,11 +97,16 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
   }, [api, monitor.online])
 
   const silence = useSilenceTimer({ seconds: env.silenceSeconds, enabled: !s.speaking && !s.thinking && !submitting && !exitOpen, resetKey: questionId, onSilenceRecorded: () => {} })
-  const speech = useSpeechInput({ providers: speechInputs, stream: media.stream, language, enabled: !typing && micOn && !s.speaking && !submitting && !exitOpen, onFinal: s.captureSpeech, onActivity: silence.activity })
-
+  // Never listen while the interviewer is preparing or speaking, and wait a moment after it stops: otherwise its
+  // voice coming out of the speakers is recorded as the answer.
+  const interviewerBusy = s.speaking || s.thinking
+  const [settled, setSettled] = useState(false)
   useEffect(() => {
-    if (speech.unavailable && !typing) setTyping(true)
-  }, [speech.unavailable, typing])
+    if (interviewerBusy) return setSettled(false)
+    const t = setTimeout(() => setSettled(true), 700)
+    return () => clearTimeout(t)
+  }, [interviewerBusy])
+  const speech = useSpeechInput({ providers: speechInputs, stream: media.stream, language, enabled: settled && micOn && !submitting && !exitOpen, onFinal: s.captureSpeech, onActivity: silence.activity })
   useEffect(() => setTracksEnabled(media.stream, 'audio', micOn), [media.stream, micOn])
   useEffect(() => setTracksEnabled(media.stream, 'video', cameraOn), [media.stream, cameraOn])
   useEffect(() => setAnswerError(null), [questionId])
@@ -111,8 +116,8 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
 
   const submit = useCallback(
     async (nonAnswer = false) => {
-      if (!nonAnswer && !s.draft.trim() && !s.captured) {
-        setAnswerError(typing ? 'Your answer is empty. Type an answer, or use “Skip question”. Saying “I don’t know” is fine.' : 'Nothing recorded yet. Speak your answer, or use “Skip question”. Saying “I don’t know” is fine.')
+      if (!nonAnswer && !s.captured) {
+        setAnswerError('Nothing recorded yet. Speak your answer, or use “Skip question”. Saying “I don’t know” is fine.')
         return
       }
       setAnswerError(null)
@@ -149,10 +154,9 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
   if (!monitor.online) banners.push({ id: 'offline', tone: 'warning', text: 'You are offline. Keep going — your answers are queued in this browser and sent automatically when you reconnect.' })
   if (s.save.kind === 'failed') banners.push({ id: 'save', tone: 'danger', text: `Not saved yet (${s.save.message}). Your answer is kept and will be retried.`, action: { label: 'Retry now', onClick: s.retrySave, icon: 'retry' } })
   if (monitor.deviceLost)
-    banners.push({ id: 'device', tone: 'danger', text: `${monitor.deviceLost} disconnected or permission was revoked. You can keep answering by typing.`, action: { label: 'Reconnect devices', onClick: () => void media.request().then((x) => x && monitor.clearDeviceLost()), icon: 'retry' } })
+    banners.push({ id: 'device', tone: 'danger', text: `${monitor.deviceLost} disconnected or permission was revoked. Reconnect it to keep answering.`, action: { label: 'Reconnect devices', onClick: () => void media.request().then((x) => x && monitor.clearDeviceLost()), icon: 'retry' } })
   if (monitor.leftFullscreen) banners.push({ id: 'fullscreen', tone: 'info', text: 'You left full screen. The interview is still running.', action: { label: 'Return to full screen', onClick: () => void enterFullscreen(), icon: 'fullscreen' } })
   if (monitor.wasHidden && !hiddenDismissed) banners.push({ id: 'hidden', tone: 'info', text: 'Welcome back. Please keep this window in focus during the interview.', onDismiss: () => setHiddenDismissed(true) })
-  if (speech.unavailable && speechInputs.length > 0 && speech.lastError) banners.push({ id: 'speech', tone: 'warning', text: `Voice input stopped (${speech.lastError.message}). Type your answer instead.` })
 
   if (!s.current) return null
 
@@ -171,29 +175,25 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
           <SelfViewTile stream={media.stream} cameraOn={cameraOn} micOn={micOn} level={level} />
           <InterviewerPanel turn={s.turn} question={s.current} total={s.total} thinking={s.thinking} speaking={s.speaking} onReplay={s.replay} channel={session.channel} onAvatarDriver={(d) => (avatarDriver.current = d)} />
         </div>
-        <AnswerPanel
-          captured={s.captured}
-          draft={s.draft}
-          onDraftChange={(t) => {
-            s.setDraft(t)
-            silence.activity()
-            if (answerError) setAnswerError(null)
-          }}
-          interim={speech.interim}
-          typing={typing}
-          micOn={micOn}
-          listeningWith={speech.activeProvider?.label ?? null}
-          voiceUnavailable={speech.unavailable}
-          silence={silence.phase}
-          onKeepThinking={silence.dismiss}
-          onMoveOn={() => void submit(true)}
-          onSkip={() => void submit(true)}
-          error={answerError}
-          disabled={submitting}
-          onPaste={integrity.reportPaste}
-          followUp={s.followUp}
-        />
+        <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} history={s.history} />
       </div>
+      <LiveCaptions
+        captured={s.captured}
+        interim={speech.interim}
+        micOn={micOn}
+        listening={Boolean(speech.activeProvider) && settled}
+        waitingForInterviewer={!settled}
+        unavailable={speech.unavailable}
+        problem={speech.lastError?.message ?? null}
+        onRetryVoice={speech.retry}
+        silence={silence.phase}
+        onKeepThinking={silence.dismiss}
+        onMoveOn={() => void submit(true)}
+        onSkip={() => void submit(true)}
+        error={answerError}
+        disabled={submitting}
+        followUp={Boolean(s.followUp)}
+      />
       <BottomBar
         question={s.current}
         total={s.total}
@@ -212,6 +212,9 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
         onSubmit={() => void submit()}
         onStop={() => setStopOpen(true)}
         onExit={() => setExitOpen(true)}
+        chatOpen={chatOpen}
+        chatCount={s.history.length}
+        onToggleChat={() => setChatOpen((v) => !v)}
       />
       <Dialog open={exitOpen} onOpenChange={setExitOpen}>
         <DialogContent>

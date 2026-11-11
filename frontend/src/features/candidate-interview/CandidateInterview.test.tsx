@@ -1,10 +1,11 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { installFakeMedia } from '@/test/fakeMedia'
 import { mockBackend, testServices } from '@/test/mockBackend'
 import { renderRoute } from '@/test/renderRoute'
 import type { SpeechToTextProvider } from '@/services/speech/types'
+import { createFakeMic } from '@/test/fakeMic'
 
 const ID = 'int_cand'
 const session = (over: Record<string, unknown> = {}) => ({
@@ -66,6 +67,7 @@ function backend(opts: { session?: Record<string, unknown>; failFirstEvents?: nu
 }
 
 beforeEach(() => {
+  mic = createFakeMic()
   installFakeMedia()
   window.location.hash = ''
 })
@@ -79,6 +81,16 @@ async function start(user: ReturnType<typeof userEvent.setup>) {
 }
 
 const path = `/interview/${ID}#token=cand-token`
+
+// Answers are spoken: every room test gets a fake microphone, and "speak" says an answer into it once the room
+// is listening (never while the interviewer is talking).
+let mic = createFakeMic()
+const services = (be: { fetchImpl: typeof fetch }) => ({ ...testServices(be.fetchImpl), speechInputs: () => [mic.provider] })
+async function speak(text: string) {
+  await waitFor(() => expect(mic.listening).toBe(true), { timeout: 4000 })
+  act(() => mic.say(text))
+  await screen.findByText(text)
+}
 
 describe('candidate interview room (server-backed)', () => {
   it('rejects a link without a token', async () => {
@@ -97,7 +109,7 @@ describe('candidate interview room (server-backed)', () => {
       'GET /health/llm': () => ({ provider: 'stub', ok: true, detail: 'stub' }),
     })
     const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    renderRoute(path, services(be), { signedIn: false })
     expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument()
     expect(screen.getByText('sk••••66@gmail.com')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Send code' }))
@@ -130,7 +142,7 @@ describe('candidate interview room (server-backed)', () => {
   it('avatar interviews use the 3D interviewer, falling back to the voice view without WebGL; voice interviews have no avatar', async () => {
     const user = userEvent.setup()
     const be = backend({ session: { channel: 'avatar' } })
-    const { unmount } = renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    const { unmount } = renderRoute(path, services(be), { signedIn: false })
     await start(user)
     // jsdom has no WebGL, so the interview continues with the voice view instead of waiting for 3D.
     const avatar = await screen.findByTestId('avatar-interviewer')
@@ -148,11 +160,11 @@ describe('candidate interview room (server-backed)', () => {
     const be = backend()
     const user = userEvent.setup()
     window.history.replaceState(null, '', path)
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    renderRoute(path, services(be), { signedIn: false })
     await start(user)
     expect(await screen.findByText(`Phrased ${ID}_q1`)).toBeInTheDocument()
     await waitFor(() => expect(be.received.map((e) => e.type)).toEqual(expect.arrayContaining(['interview.started', 'question.asked', 'question.audio_completed'])))
-    await user.type(screen.getByRole('textbox', { name: /your answer/i }), 'Use an idempotency key under a unique index.')
+    await speak('Use an idempotency key under a unique index.')
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
     expect(await screen.findByText(`Phrased ${ID}_q2`)).toBeInTheDocument()
     expect(screen.getByText('Saved to server')).toBeInTheDocument()
@@ -169,25 +181,25 @@ describe('candidate interview room (server-backed)', () => {
   it('sends every answer through the follow-up graph and keeps asking until it finishes, then completes the question', async () => {
     const be = backend({ followUps: ['Could you give a specific example from your own work?', 'What would you do differently next time?'] })
     const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    renderRoute(path, services(be), { signedIn: false })
     await start(user)
     await screen.findByText(`Phrased ${ID}_q1`)
-    await user.type(screen.getByRole('textbox', { name: /your answer/i }), 'I would retry it.')
+    await speak('I would retry it.')
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
     expect(await screen.findByText('Could you give a specific example from your own work?')).toBeInTheDocument()
     // Still on question 1: the main answer is saved but not completed while the graph is asking.
-    expect(screen.getByRole('textbox', { name: /your answer to the follow-up/i })).toHaveValue('')
+    expect(screen.getByRole('region', { name: 'Your answer to the follow-up' })).toHaveTextContent(/speak your answer/i)
     expect(be.received.some((e) => e.type === 'answer.completed')).toBe(false)
 
     // The answer to follow-up 1 goes back to the graph, which asks a second, different question.
-    await user.type(screen.getByRole('textbox', { name: /your answer to the follow-up/i }), 'Our payment emails failed, so I added a retry queue.')
+    await speak('Our payment emails failed, so I added a retry queue.')
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
     expect(await screen.findByText('What would you do differently next time?')).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: /your answer to the follow-up/i })).toHaveValue('')
+    expect(screen.getByRole('region', { name: 'Your answer to the follow-up' })).toHaveTextContent(/speak your answer/i)
     expect(be.received.some((e) => e.type === 'answer.completed')).toBe(false)
 
     // The graph finishes after the second answer: the question is completed and the interview moves on.
-    await user.type(screen.getByRole('textbox', { name: /your answer to the follow-up/i }), 'I would add an alert so we hear about it sooner.')
+    await speak('I would add an alert so we hear about it sooner.')
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
     expect(await screen.findByText(`Phrased ${ID}_q2`)).toBeInTheDocument()
     const segs = be.received.filter((e) => e.type === 'answer.segment' && e.payload.questionId === `${ID}_q1`)
@@ -198,21 +210,10 @@ describe('candidate interview room (server-backed)', () => {
     expect(be.calls.filter((c) => c.path === '/candidate/followup' && (c.body as { questionId: string }).questionId === `${ID}_q1`)).toHaveLength(3)
   })
 
-  it('reports text pasted into the answer box as an integrity signal', async () => {
-    const be = backend()
-    const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
-    await start(user)
-    await screen.findByText(`Phrased ${ID}_q1`)
-    screen.getByRole('textbox', { name: /your answer/i }).focus()
-    await user.paste('An idempotency key is stored with a unique index so a retried request returns the first response.')
-    await waitFor(() => expect(be.integrity).toEqual([expect.objectContaining({ kind: 'answer_pasted', chars: 97, questionId: `${ID}_q1` })]))
-  })
-
   it('the interview timer continues from the time already used when the candidate resumes', async () => {
     const be = backend({ session: { status: 'interrupted', timeUsedS: 754, plannedDurationS: 1800 } })
     const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    renderRoute(path, services(be), { signedIn: false })
     await start(user)
     const timer = await screen.findByRole('timer')
     expect(timer).toHaveTextContent(/12:3\d/)
@@ -229,7 +230,7 @@ describe('candidate interview room (server-backed)', () => {
     await start(user)
     await screen.findByText(`Phrased ${ID}_q1`)
     expect(screen.queryByRole('textbox', { name: /your answer/i })).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Recorded answer')).toHaveTextContent(/start speaking/i)
+    expect(screen.getByLabelText('Recorded answer')).toHaveTextContent(/speak your answer/i)
     await waitFor(() => expect(say).not.toBeNull())
     act(() => say!('I would use an idempotency key under a unique index.'))
     expect(await screen.findByText('I would use an idempotency key under a unique index.')).toBeInTheDocument()
@@ -247,10 +248,10 @@ describe('candidate interview room (server-backed)', () => {
       return original(input, init)
     })
     const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    renderRoute(path, services(be), { signedIn: false })
     await start(user)
     await screen.findByText(`Phrased ${ID}_q1`)
-    await user.type(screen.getByRole('textbox', { name: /your answer/i }), 'Use an idempotency key under a unique index.')
+    await speak('Use an idempotency key under a unique index.')
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
     expect(await screen.findByText('Thanks. Question 2 of 2. Configured question 2?')).toBeInTheDocument()
     const turnsForQ2 = be.calls.filter((c) => c.path === '/candidate/turn' && (c.body as { questionId?: string }).questionId === `${ID}_q2`)
@@ -258,21 +259,44 @@ describe('candidate interview room (server-backed)', () => {
     await waitFor(() => expect(be.received.some((e) => e.type === 'question.asked' && e.payload.questionId === `${ID}_q2`)).toBe(true))
   })
 
+  it('greets without an AI call, never records while the interviewer speaks, and the chat shows the questions and answers', async () => {
+    const be = backend()
+    const user = userEvent.setup()
+    renderRoute(path, services(be), { signedIn: false })
+    await start(user)
+    await screen.findByText(`Phrased ${ID}_q1`)
+    // English greeting is fixed text: no greeting request to the AI.
+    expect(be.calls.some((c) => c.path === '/candidate/turn' && (c.body as { kind: string }).kind === 'greeting')).toBe(false)
+    // The interviewer's own words coming back through the speakers are not recorded as the answer.
+    await waitFor(() => expect(mic.listening).toBe(true), { timeout: 4000 })
+    act(() => mic.say(`Phrased ${ID}_q1`))
+    expect(be.received.some((e) => e.type === 'answer.segment')).toBe(false)
+    await speak('I would use an idempotency key.')
+    await user.click(screen.getByRole('button', { name: /submit answer/i }))
+    await screen.findByText(`Phrased ${ID}_q2`)
+    await user.click(screen.getByRole('button', { name: /conversation/i }))
+    const chat = screen.getByRole('complementary', { name: 'Conversation' })
+    const lines = within(chat).getAllByRole('listitem').map((li) => li.textContent)
+    expect(lines.some((l) => l?.includes(`Phrased ${ID}_q1`))).toBe(true)
+    expect(lines.some((l) => l?.includes('I would use an idempotency key.'))).toBe(true)
+    expect(lines.some((l) => l?.includes(`Phrased ${ID}_q2`))).toBe(true)
+  })
+
   it('rejects an empty answer without sending anything', async () => {
     const be = backend()
     const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    renderRoute(path, services(be), { signedIn: false })
     await start(user)
     await screen.findByText(`Phrased ${ID}_q1`)
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
-    expect(screen.getByRole('alert')).toHaveTextContent(/your answer is empty/i)
+    expect(screen.getByRole('alert')).toHaveTextContent(/nothing recorded yet/i)
     expect(be.received.some((e) => e.type === 'answer.completed')).toBe(false)
   })
 
   it('when the server is unavailable, keeps the answer queued and retries with the SAME event ids', async () => {
     const be = backend()
     const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    renderRoute(path, services(be), { signedIn: false })
     await start(user)
     await screen.findByText(`Phrased ${ID}_q1`)
     await waitFor(() => expect(be.received.length).toBeGreaterThanOrEqual(3))
@@ -286,20 +310,21 @@ describe('candidate interview room (server-backed)', () => {
       }
       return original(input, init)
     })
-    await user.type(screen.getByRole('textbox', { name: /your answer/i }), 'Answer during an outage.')
-    await user.click(screen.getByRole('button', { name: /submit answer/i }))
+    // Spoken words are saved at once; with the server down they stay on screen and are retried.
+    await speak('Answer during an outage.')
     expect((await screen.findAllByText(/Not saved yet/)).length).toBeGreaterThan(0)
-    // The typed answer stays on screen while it is not saved.
-    expect(screen.getByRole('textbox', { name: /your answer/i })).toHaveValue('Answer during an outage.')
+    expect(screen.getByText('Answer during an outage.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /submit answer/i }))
     await waitFor(() => expect(screen.getByText(`Phrased ${ID}_q2`)).toBeInTheDocument(), { timeout: 4000 })
-    expect(attempts[0]).toBe(attempts[1]) // the retry resent exactly the same events (same ids)
+    // The retry resends the same events with the same ids (a newer event may ride along in the same batch).
+    expect(attempts[1]!.split(',')).toEqual(expect.arrayContaining(attempts[0]!.split(',')))
     expect(be.received.filter((e) => e.type === 'answer.segment')).toHaveLength(1)
   })
 
   it('resumes after a reload: continues seq from the server and shows the already-saved answer count', async () => {
     const be = backend({ session: { status: 'interrupted', lastSeq: 9, progress: [{ questionId: `${ID}_q1`, status: 'answered' }, { questionId: `${ID}_q2`, status: 'partially_answered' }], drafts: { [`${ID}_q2`]: 'half of my answer' } } })
     const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    renderRoute(path, services(be), { signedIn: false })
     expect(await screen.findByText(/1 of 2 answers are saved/)).toBeInTheDocument()
     await start(user)
     expect(await screen.findByText(`Phrased ${ID}_q2`)).toBeInTheDocument()
@@ -311,7 +336,7 @@ describe('candidate interview room (server-backed)', () => {
   it('exiting sends an interruption (not a completion) and stopping sends a withdrawal', async () => {
     const be = backend()
     const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    renderRoute(path, services(be), { signedIn: false })
     await start(user)
     await screen.findByText(`Phrased ${ID}_q1`)
     await user.click(screen.getByRole('button', { name: /exit interview/i }))
@@ -323,7 +348,7 @@ describe('candidate interview room (server-backed)', () => {
   it('"I want to stop" withdraws and explains it is not a rejection', async () => {
     const be = backend()
     const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    renderRoute(path, services(be), { signedIn: false })
     await start(user)
     await screen.findByText(`Phrased ${ID}_q1`)
     await user.click(screen.getByRole('button', { name: /i want to stop/i }))
@@ -335,7 +360,7 @@ describe('candidate interview room (server-backed)', () => {
   it('completes after the last answer with the human-decision message', async () => {
     const be = backend({ session: { progress: [{ questionId: `${ID}_q1`, status: 'answered' }, { questionId: `${ID}_q2`, status: 'not_asked' }], status: 'in_progress', lastSeq: 5 } })
     const user = userEvent.setup()
-    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    renderRoute(path, services(be), { signedIn: false })
     await start(user)
     await screen.findByText(`Phrased ${ID}_q2`)
     await user.click(screen.getByRole('button', { name: /skip question/i }))

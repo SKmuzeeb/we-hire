@@ -77,11 +77,18 @@ export class BrowserSpeechRecognitionProvider implements SpeechToTextProvider {
     }
     this.recognition = rec
     this.active = true
-    try {
-      rec.start()
-    } catch {
-      opts.onError(new SpeechError('service', 'Could not start speech recognition'))
+    // Right after a stop the browser can still be shutting the previous session down ("already started"):
+    // try again shortly instead of reporting voice as broken.
+    const begin = (triesLeft: number) => {
+      if (!this.active || this.recognition !== rec) return
+      try {
+        rec.start()
+      } catch {
+        if (triesLeft > 0) setTimeout(() => begin(triesLeft - 1), 300)
+        else opts.onError(new SpeechError('service', 'Could not start speech recognition'))
+      }
     }
+    begin(5)
   }
 
   stop() {

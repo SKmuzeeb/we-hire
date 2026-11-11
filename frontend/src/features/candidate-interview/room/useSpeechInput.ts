@@ -1,11 +1,16 @@
-﻿import { useEffect, useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SpeechError, SpeechToTextProvider } from '@/services/speech/types'
 import type { Language as InterviewLanguage } from '@/api/types'
 
+/** Errors that another try (or another provider) can fix; permission and missing-microphone problems cannot. */
+const PERMANENT = new Set<SpeechError['code']>(['permission_denied', 'no_microphone', 'unsupported'])
+/** Short-lived errors (network blips, a busy recogniser) are retried this many times before moving on. */
+const RETRIES = 3
+
 /**
- * Runs the first supported speech-to-text provider while `enabled`. On a
- * provider failure it falls back to the next one; when none work it reports
- * `unavailable` so the room switches to typed answers.
+ * Runs the first supported speech-to-text provider while `enabled`. Short-lived failures are retried; a provider
+ * that keeps failing hands over to the next one. `unavailable` means no provider can record (no permission, no
+ * microphone, unsupported browser): the room shows how to fix it and `retry()` starts again.
  */
 export function useSpeechInput({
   providers,
@@ -24,8 +29,10 @@ export function useSpeechInput({
 }) {
   const supported = providers.filter((p) => p.isSupported())
   const [providerIndex, setProviderIndex] = useState(0)
+  const [attempt, setAttempt] = useState(0)
   const [interim, setInterim] = useState('')
   const [lastError, setLastError] = useState<SpeechError | null>(null)
+  const failures = useRef(0)
   const callbacks = useRef({ onFinal, onActivity })
   callbacks.current = { onFinal, onActivity }
 
@@ -43,17 +50,29 @@ export function useSpeechInput({
       onInterim: setInterim,
       onFinal: (text, confidence) => {
         setInterim('')
+        failures.current = 0
         if (text) callbacks.current.onFinal(text, confidence ?? null)
       },
       onActivity: () => callbacks.current.onActivity(),
       onError: (err) => {
         setLastError(err)
-        // Permission problems will not be fixed by another provider; others might.
-        setProviderIndex((i) => (err.code === 'permission_denied' ? supported.length : i + 1))
+        if (PERMANENT.has(err.code)) return setProviderIndex(supported.length)
+        if (++failures.current <= RETRIES) setTimeout(() => setAttempt((n) => n + 1), 500 * failures.current)
+        else {
+          failures.current = 0
+          setProviderIndex((i) => i + 1)
+        }
       },
     })
     return () => active.stop()
-  }, [enabled, active, stream, language, supported.length])
+  }, [enabled, active, stream, language, supported.length, attempt])
 
-  return { activeProvider: unavailable ? null : active, interim, unavailable, lastError }
+  const retry = useCallback(() => {
+    failures.current = 0
+    setLastError(null)
+    setProviderIndex(0)
+    setAttempt((n) => n + 1)
+  }, [])
+
+  return { activeProvider: unavailable ? null : active, interim, unavailable, lastError, retry }
 }
