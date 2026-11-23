@@ -101,4 +101,22 @@ describe('technical coding round (round 2)', () => {
     const shared = second.questions.filter((q) => first.questions.some((f) => f.text === q.text))
     expect(shared).toEqual([])
   })
+
+  it('never repeats the questions of recent interviews for the same job, even when scheduled one at a time', async () => {
+    const a = await schedule(null)
+    const b = await schedule(null)
+    const c = await schedule(null)
+    const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+    const all = [...a.questions, ...b.questions, ...c.questions].map((q) => norm(q.text))
+    expect(new Set(all).size).toBe(all.length)
+  })
+
+  it('refuses a second open interview for the same candidate and job (re-uploaded sheet), without using a credit', async () => {
+    const email = `dup-${randomUUID().slice(0, 8)}@candidate.example.test`
+    const body = { candidate: { name: 'Dup Synthetic', email }, jobDescriptionId: SEED.jd.acme, sendInvite: false, questionCount: 2 }
+    expect((await t.app.inject({ method: 'POST', url: '/interviews', headers: recruiter(), payload: body })).statusCode).toBe(201)
+    const again = await t.app.inject({ method: 'POST', url: '/interviews', headers: recruiter(), payload: { ...body, candidate: { name: 'Dup', email: email.toUpperCase() } } })
+    expect(again.statusCode).toBe(409)
+    expect(again.json().code).toBe('already_scheduled')
+  })
 })

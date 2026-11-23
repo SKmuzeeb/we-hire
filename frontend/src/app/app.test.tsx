@@ -290,7 +290,7 @@ describe('recruiter workspace (live API, no demo data)', () => {
     expect(screen.getByLabelText('Name for rahul.verma@candidate.example.test')).toHaveValue('Rahul Verma')
     expect(screen.getByRole('alert')).toHaveTextContent('Not an email address: not-an-email')
     await user.clear(box)
-    expect(screen.getByRole('checkbox', { name: /different questions for every candidate/i })).toBeChecked()
+    expect(screen.getByTestId('unique-questions')).toHaveTextContent('Different questions for every candidate')
     await user.click(screen.getByRole('button', { name: /schedule 2 interviews/i }))
     expect(await screen.findByText('2 of 2 interviews scheduled')).toBeInTheDocument()
     const posts = be.calls.filter((c) => c.method === 'POST' && c.path === '/interviews').map((c) => c.body as { candidate: { name: string; email: string }; avoid?: string[] })
@@ -301,6 +301,20 @@ describe('recruiter workspace (live API, no demo data)', () => {
     // The second candidate's questions are generated avoiding the first candidate's.
     expect(posts[0]!.avoid).toBeUndefined()
     expect(posts[1]!.avoid).toEqual(['Unique question for candidate 1?'])
+  })
+
+  it('adds candidates from an uploaded CSV sheet', async () => {
+    const be = mockBackend({ ...base, 'GET /job-descriptions': () => [{ jobDescriptionId: 'jd_1', title: 'Backend', seniority: 'senior', requiredSkills: ['node'] }] })
+    const user = userEvent.setup()
+    renderRoute('/interview-room', testServices(be.fetchImpl))
+    await screen.findByLabelText('Candidate emails')
+    const file = new File(['Name,Email,Phone\nPriya Sharma,priya@candidate.example.test,99\nNo Mail,,1\n"Verma, Rahul",rahul@candidate.example.test,2\n'], 'candidates.csv', { type: 'text/csv' })
+    // The template button downloads a sheet with the expected headers.
+    expect(screen.getByRole('button', { name: /download template/i })).toBeInTheDocument()
+    await user.upload(screen.getByLabelText('Upload an Excel or CSV list of candidates'), file)
+    expect(await screen.findByText(/Added 2 candidates from candidates.csv · 1 row without a valid email skipped/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Name for rahul@candidate.example.test')).toHaveValue('Verma, Rahul')
+    expect(screen.getByRole('button', { name: /schedule 2 interviews/i })).toBeInTheDocument()
   })
 
   it('does not schedule a list with an empty question, and says which one', async () => {
@@ -655,5 +669,37 @@ describe('resume screening', () => {
     const last = be.calls.filter((c) => c.path === '/job-descriptions/draft').at(-1)!.body as { previous: string[]; requiredSkills: string[] }
     expect(last.previous).toEqual([drafts[0]])
     expect(last.requiredSkills).toEqual(['Node.js', 'MongoDB'])
+  })
+})
+
+describe('team invites', () => {
+  it('invites several teammates at once with one role, and keeps the ones that failed to retry', async () => {
+    const invited: { name: string; email: string; role: string }[] = []
+    const be = mockBackend({
+      ...base,
+      'GET /me': () => ADMIN,
+      'GET /team': () => [],
+      'POST /team': ({ body }) => {
+        const b = body as { name: string; email: string; role: string }
+        if (b.email.startsWith('taken')) return { status: 409, body: { title: 'That email already has an account.' } }
+        invited.push(b)
+        return { status: 201, body: { member: { userId: `usr_${invited.length}`, displayName: b.name, email: b.email, role: b.role, status: 'active', invitePending: true, emailVerified: false, lastLoginAt: null, createdAt: new Date().toISOString() }, sentTo: b.email } }
+      },
+    })
+    const user = userEvent.setup()
+    renderRoute('/team', testServices(be.fetchImpl))
+    const box = await screen.findByLabelText('Work emails')
+    await user.click(box)
+    await user.paste('Asha Rao <asha@company.example.test>, vikram.n@company.example.test; taken@company.example.test')
+    await user.selectOptions(screen.getByLabelText('Role'), 'reviewer')
+    expect(screen.getByRole('button', { name: /download template/i })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Send 3 invites' }))
+    await waitFor(() => expect(invited).toHaveLength(2))
+    expect(invited).toEqual([
+      { name: 'Asha Rao', email: 'asha@company.example.test', role: 'reviewer' },
+      { name: 'Vikram N', email: 'vikram.n@company.example.test', role: 'reviewer' },
+    ])
+    expect(await screen.findByText(/That email already has an account/)).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Teammates to add' })).getAllByRole('listitem')).toHaveLength(1)
   })
 })

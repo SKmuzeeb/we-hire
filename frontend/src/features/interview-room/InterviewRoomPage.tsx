@@ -33,7 +33,6 @@ interface BatchResult {
   error?: string
 }
 
-const asEditable = (iv: Interview): EditableQuestion[] => iv.questions.map((q) => ({ text: q.text, competency: q.competency, weight: q.weight, answerType: q.answerType, keyPoints: q.keyPoints }))
 const errorText = (err: unknown) =>
   err instanceof ApiError ? `${err.message}${Array.isArray(err.body.issues) ? `: ${(err.body.issues as { path: string; message: string }[]).map((i) => `${i.path} ${i.message}`).join('; ')}` : ''}` : 'Could not schedule the interview'
 
@@ -51,7 +50,6 @@ export function InterviewRoomPage() {
   // Candidates handed over from Resume Screening (the ATS shortlist).
   const handoff = (useLocation().state ?? null) as { candidates?: CandidateEntry[]; jobDescriptionId?: string } | null
   const [candidates, setCandidates] = useState<CandidateEntry[]>(() => mergeCandidates([], handoff?.candidates ?? []))
-  const [unique, setUnique] = useState(true)
   // Round 2: an optional technical coding round after the voice interview (needs the code runner).
   const codingInfo = useAsync(() => api.codingAvailability().catch(() => null), [])
   const [coding, setCoding] = useState({ enabled: false, questionCount: 2, visibleTests: 2 })
@@ -117,11 +115,10 @@ export function InterviewRoomPage() {
     setProgress({ done: 0, total: list.length })
     const out: BatchResult[] = []
     const used: string[] = (drafted ?? []).map((q) => q.text)
-    let shared: EditableQuestion[] | null = drafted
     for (const [i, candidate] of list.entries()) {
-      // Unique: the reviewed list goes to the first candidate; everyone after gets a fresh set avoiding all earlier ones.
-      // Shared: everyone gets the reviewed list (or the first candidate's generated one).
-      const questions = unique ? (i === 0 ? drafted : null) : shared
+      // Every candidate gets different questions: the reviewed list goes to the first candidate; everyone after gets
+      // a fresh set that repeats none of the earlier ones (the server also checks, and avoids recent interviews).
+      const questions = i === 0 ? drafted : null
       try {
         const r = await api.createInterview({
           candidate: { name: candidate.name.trim(), email: candidate.email.trim() },
@@ -133,10 +130,9 @@ export function InterviewRoomPage() {
           questionCount: clampCount(form.questionCount),
           sendInvite,
           coding: coding.enabled ? { questionCount: coding.questionCount, visibleTests: coding.visibleTests } : null,
-          ...(questions ? { questions } : used.length ? { avoid: used.slice(-60) } : {}),
+          ...(questions ? { questions } : used.length ? { avoid: used.slice(-400) } : {}),
         })
         used.push(...r.interview.questions.map((q) => q.text))
-        if (!shared) shared = asEditable(r.interview)
         out.push({ candidate, interview: r.interview, candidateLink: r.candidateLink, invite: r.invite })
         if (list.length === 1) inviteToast(r.invite, r.emailProvider as EmailProvider)
       } catch (err) {
@@ -161,7 +157,7 @@ export function InterviewRoomPage() {
       setCandidates(list.filter((c) => out.some((r) => r.candidate.email === c.email && r.error)))
     }
     if (list.length === 1 && ok) toast.success('Interview scheduled', { description: `${out[0]!.interview!.questions.length} configured questions saved.` })
-    else if (ok === list.length) toast.success(`${ok} interviews scheduled`, { description: unique ? 'Every candidate has their own questions.' : 'All candidates share the same questions.' })
+    else if (ok === list.length) toast.success(`${ok} interviews scheduled`, { description: 'Every candidate has their own, different questions.' })
     else if (ok) toast.warning(`${ok} of ${list.length} interviews scheduled`, { description: 'The failed ones stay in the list: fix and try again.' })
     else setError(out[0]?.error ?? 'Could not schedule the interview')
   }
@@ -303,17 +299,16 @@ export function InterviewRoomPage() {
                     )}
                   </div>
                   {candidates.length > 1 && (
-                    <label className="flex items-start gap-2 rounded-md border border-primary/20 bg-primary-soft/60 p-3 text-sm text-ink sm:col-span-2">
-                      <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-primary)]" checked={unique} onChange={(e) => setUnique(e.target.checked)} />
+                    <p className="flex items-start gap-2 rounded-md border border-primary/20 bg-primary-soft/60 p-3 text-sm text-ink sm:col-span-2" data-testid="unique-questions">
+                      <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
                       <span>
                         <span className="font-medium">Different questions for every candidate</span>
                         <span className="block text-xs text-ink-secondary">
-                          {unique
-                            ? `Each of the ${candidates.length} candidates gets a fresh set from the job description that repeats no one else’s, so answers can’t be shared.${drafted ? ' Your reviewed list goes to the first candidate.' : ''}`
-                            : `All ${candidates.length} candidates get the same questions${drafted ? ' (your reviewed list)' : ''}.`}
+                          Each of the {candidates.length} candidates gets their own set from the job description that repeats no one else’s, so answers can’t be shared.
+                          {drafted ? ' Your reviewed list goes to the first candidate.' : ''}
                         </span>
                       </span>
-                    </label>
+                    </p>
                   )}
                   <label className="flex items-center gap-2 text-sm text-ink sm:col-span-2">
                     <input type="checkbox" className="size-4 accent-[var(--color-primary)]" checked={sendInvite} onChange={(e) => setSendInvite(e.target.checked)} />

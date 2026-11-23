@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input, Label, Select } from '@/components/ui/input'
+import { Label, Select } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Paginated } from '@/components/ui/pagination'
 import { QueryState } from '@/components/feedback/QueryState'
@@ -15,6 +15,7 @@ import { useAsync } from '@/hooks/useAsync'
 import { ApiError } from '@/api/client'
 import type { TeamMember } from '@/api/types'
 import { formatDateTime } from '@/utils/format'
+import { CandidateEmails, mergeCandidates, parseCandidates, type CandidateEntry } from '@/features/interview-room/CandidateEmails'
 
 type TeamRole = 'admin' | 'recruiter' | 'reviewer'
 const ROLES: { value: TeamRole; label: string; what: string }[] = [
@@ -22,14 +23,16 @@ const ROLES: { value: TeamRole; label: string; what: string }[] = [
   { value: 'reviewer', label: 'Reviewer', what: 'reads reports and decides in the Review Inbox' },
   { value: 'admin', label: 'Admin', what: 'everything, including the team and settings' },
 ]
-const empty = { name: '', email: '', role: 'recruiter' as TeamRole }
 
 /** The company's staff accounts. Admins invite people (they set their own password from the email) and can turn access off. */
 export function TeamPage() {
   const { api } = useServices()
   const { me } = useAuth()
   const team = useAsync(() => api.team(), [])
-  const [form, setForm] = useState(empty)
+  // One or many people (type, paste, or upload an Excel / CSV sheet); they all get the chosen role.
+  const [people, setPeople] = useState<CandidateEntry[]>([])
+  const [role, setRole] = useState<TeamRole>('recruiter')
+  const [failed, setFailed] = useState<{ email: string; reason: string }[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [working, setWorking] = useState<string | null>(null)
@@ -37,18 +40,38 @@ export function TeamPage() {
 
   const invite = async (e: FormEvent) => {
     e.preventDefault()
+    const typed = (document.getElementById('tm-emails') as HTMLInputElement | null)?.value ?? ''
+    const list = typed.trim() ? mergeCandidates(people, parseCandidates(typed).found) : people
+    if (!list.length) {
+      setError('Add at least one work email.')
+      return
+    }
+    if (list.some((p) => !p.name.trim())) {
+      setError('Every person needs a name.')
+      return
+    }
     setBusy(true)
     setError(null)
-    try {
-      const r = await api.inviteTeammate({ name: form.name.trim(), email: form.email.trim(), role: form.role })
-      toast.success('Invite sent', { description: `${r.member.displayName} gets an email at ${r.sentTo} to set a password.${r.devCode ? ` Dev code: ${r.devCode}` : ''}` })
-      setForm(empty)
-      await team.reload()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not send the invite')
-    } finally {
-      setBusy(false)
+    setFailed([])
+    const bad: { email: string; reason: string }[] = []
+    let sent = 0
+    let devCodes = ''
+    for (const p of list) {
+      try {
+        const r = await api.inviteTeammate({ name: p.name.trim(), email: p.email.trim(), role })
+        sent++
+        if (r.devCode) devCodes += ` ${r.sentTo}: ${r.devCode}`
+      } catch (err) {
+        bad.push({ email: p.email, reason: err instanceof ApiError ? err.message : 'Could not send the invite' })
+      }
     }
+    setBusy(false)
+    // Whoever could not be invited stays in the list to fix and retry.
+    setPeople(list.filter((p) => bad.some((b) => b.email === p.email)))
+    setFailed(bad)
+    if (sent) toast.success(sent === 1 ? 'Invite sent' : `${sent} invites sent`, { description: `Each person gets an email to set a password.${devCodes ? ` Dev codes:${devCodes}` : ''}` })
+    if (bad.length && !sent) setError(bad[0]!.reason)
+    await team.reload()
   }
 
   const act = async (m: TeamMember, fn: () => Promise<unknown>, done: string) => {
@@ -72,23 +95,19 @@ export function TeamPage() {
           <Card className="lg:col-span-2">
             <CardHeader>
               <div>
-                <CardTitle>Invite a teammate</CardTitle>
+                <CardTitle>Invite teammates</CardTitle>
                 <CardDescription>They get an email with a code to set their own password. The code works for 3 days.</CardDescription>
               </div>
             </CardHeader>
             <CardContent>
               <form className="space-y-4" onSubmit={invite}>
                 <div className="space-y-1.5">
-                  <Label htmlFor="tm-name">Name</Label>
-                  <Input id="tm-name" required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="tm-email">Work email</Label>
-                  <Input id="tm-email" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+                  <Label htmlFor="tm-emails">Work emails</Label>
+                  <CandidateEmails value={people} onChange={setPeople} disabled={busy} inputId="tm-emails" people="teammates" templateName="hirenzo-team-template.csv" />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="tm-role">Role</Label>
-                  <Select id="tm-role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as TeamRole })}>
+                  <Select id="tm-role" value={role} onChange={(e) => setRole(e.target.value as TeamRole)}>
                     {ROLES.map((r) => (
                       <option key={r.value} value={r.value}>
                         {r.label} — {r.what}
@@ -96,6 +115,15 @@ export function TeamPage() {
                     ))}
                   </Select>
                 </div>
+                {failed.length > 0 && (
+                  <ul role="alert" className="space-y-1 rounded-md border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
+                    {failed.map((f) => (
+                      <li key={f.email}>
+                        <b className="font-semibold">{f.email}</b>: {f.reason}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {error && (
                   <p role="alert" className="text-sm text-danger">
                     {error}
@@ -103,7 +131,7 @@ export function TeamPage() {
                 )}
                 <Button type="submit" className="w-full" disabled={busy}>
                   <UserPlus aria-hidden />
-                  {busy ? 'Sending…' : 'Send invite'}
+                  {busy ? 'Sending…' : people.length > 1 ? `Send ${people.length} invites` : 'Send invite'}
                 </Button>
               </form>
             </CardContent>

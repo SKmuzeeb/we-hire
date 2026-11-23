@@ -81,10 +81,14 @@ function normalisePlan(raw: unknown, skills: string[], count: number): unknown {
   }
 }
 
+/** Question text compared without case, punctuation or extra spaces. */
+const sameText = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
 async function buildPlan(ctx: AppContext, tenantId: string, interviewId: string | null, jd: { title: string; description: string; requiredSkills: string[]; seniority: 'junior' | 'mid' | 'senior' | 'staff' }, count: number, avoid: string[] = []) {
   const skills = new Set(jd.requiredSkills.map((s) => s.toLowerCase()))
+  const used = new Set(avoid.map(sameText))
   let reason = 'model unavailable'
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const r = await ctx.llm.generatePlan({ jd, count, avoid })
       await recordLlmCall(ctx, { tenantId, interviewId, purpose: 'question_plan', pricedModel: ctx.llm.chatModel }, r)
@@ -92,14 +96,21 @@ async function buildPlan(ctx: AppContext, tenantId: string, interviewId: string 
       if (!parsed.success) reason = `invalid plan: ${parsed.error.issues[0]?.path.join('.')} ${parsed.error.issues[0]?.message}`
       else if (parsed.data.questions.length !== count) reason = `expected ${count} questions, got ${parsed.data.questions.length}`
       else if (!parsed.data.questions.every((q) => skills.has(q.competency.toLowerCase()))) reason = 'competency outside the job description'
+      // Every candidate gets different questions: nothing already used (or repeated inside the set) is accepted.
+      else if (parsed.data.questions.some((q, i, all) => used.has(sameText(q.text)) || all.findIndex((x) => sameText(x.text) === sameText(q.text)) !== i)) reason = 'repeated a question another candidate already has'
       else return { questions: parsed.data.questions, source: { provider: ctx.llm.id, modelId: r.modelId, promptVersion: PLAN_PROMPT_VERSION } }
     } catch (err) {
       reason = err instanceof Error ? err.message : 'model error'
     }
   }
   // Deterministic fallback so scheduling never fails; the reason is recorded on the interview.
-  const r = await new StubProvider().generatePlan({ jd, count, avoid })
-  return { questions: planSchema.parse(r.value).questions, source: { provider: 'fallback', modelId: `${r.modelId} (${reason.slice(0, 120)})`, promptVersion: PLAN_PROMPT_VERSION } }
+  // Avoid the used questions when the offline templates still have enough new ones; otherwise accept repeats
+  // rather than fail to schedule (the recruiter can still edit the questions before the candidate starts).
+  const stub = new StubProvider()
+  const fresh = planSchema.safeParse((await stub.generatePlan({ jd, count, avoid })).value)
+  const plan = fresh.success && fresh.data.questions.length === count ? fresh.data : planSchema.parse((await stub.generatePlan({ jd, count, avoid: [] })).value)
+  const note = fresh.success && fresh.data.questions.length === count ? reason : `${reason}; offline questions may repeat earlier ones`
+  return { questions: plan.questions, source: { provider: 'fallback', modelId: `${stub.modelId} (${note.slice(0, 160)})`, promptVersion: PLAN_PROMPT_VERSION } }
 }
 
 /** Numbered, configured questions for an interview: ids are fixed from here on; open answers share the planned time. */
@@ -157,6 +168,12 @@ export async function updateInterviewQuestions(ctx: AppContext, p: Principal, co
   return { ...iv, questions, updatedAt: now }
 }
 
+/** Questions of the latest interviews for the same job: new candidates never get them again. */
+async function recentQuestions(ctx: AppContext, tenantId: string, jobDescriptionId: string) {
+  const recent = await ctx.cols.interviews.find({ tenantId, jobDescriptionId }, { projection: { _id: 0, 'questions.text': 1 } }).sort({ createdAt: -1 }).limit(10).toArray()
+  return recent.flatMap((iv) => iv.questions.map((q) => q.text))
+}
+
 export async function createInterview(ctx: AppContext, p: Principal, correlationId: string, input: CreateInterviewInput) {
   requireUser(p, ['admin', 'recruiter'])
   const jd = await ctx.cols.jobDescriptions.findOne({ tenantId: p.tenantId, jobDescriptionId: input.jobDescriptionId }, hide)
@@ -178,11 +195,17 @@ export async function createInterview(ctx: AppContext, p: Principal, correlation
     }
   }
   if (!candidate) throw conflict('Candidate could not be created')
+  // One open interview per candidate per job: re-uploading the same sheet must not double-book (or double-charge).
+  const open = await ctx.cols.interviews.findOne(
+    { tenantId: p.tenantId, candidateId: candidate.candidateId, jobDescriptionId: jd.jobDescriptionId, status: { $in: ['scheduled', 'in_progress', 'paused', 'interrupted'] } },
+    { projection: { _id: 0, interviewId: 1 } },
+  )
+  if (open) throw new AppError(409, 'already_scheduled', `${input.candidate.email} already has an open interview for this job (${open.interviewId}). Resend its invite instead.`)
 
   const interviewId = newId('int')
   const plan = input.questions
     ? { questions: input.questions, source: { provider: 'reviewed', modelId: 'edited before scheduling', promptVersion: PLAN_PROMPT_VERSION } }
-    : await buildPlan(ctx, p.tenantId, interviewId, jd, input.questionCount, input.avoid ?? [])
+    : await buildPlan(ctx, p.tenantId, interviewId, jd, input.questionCount, [...(await recentQuestions(ctx, p.tenantId, jd.jobDescriptionId)), ...(input.avoid ?? [])])
   const questions = configure(interviewId, plan.questions, input.plannedDurationMin * 60)
   const doc: InterviewDoc = {
     interviewId,

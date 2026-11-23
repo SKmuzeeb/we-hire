@@ -60,7 +60,7 @@ const workerLoops = Array.from({ length: WORKERS }, async () => {
 let created = 0
 async function candidate(n: number) {
   const r = await createInterview(ctx, recruiter, 'load', {
-    candidate: { name: `Load synthetic ${n}`, email: `load-${n}@candidate.example.test` },
+    candidate: { name: `Load synthetic ${n}`, email: `load-${process.pid}-${Date.now().toString(36)}-${n}@candidate.example.test` },
     jobDescriptionId: SEED.jd.acme,
     channel: 'voice',
     timezone: 'Asia/Kolkata',

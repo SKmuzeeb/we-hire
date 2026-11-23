@@ -38,7 +38,7 @@ log(`creating ${N} synthetic interviews on ${env.where}`)
 const ids: string[] = []
 for (let i = 0; i < N; i++) {
   const r = await createInterview(ctx, recruiter, 'crash-demo', {
-    candidate: { name: `Crash demo ${i}`, email: `crash-${i}@candidate.example.test` },
+    candidate: { name: `Crash demo ${i}`, email: `crash-${Date.now().toString(36)}-${i}@candidate.example.test` },
     jobDescriptionId: SEED.jd.acme,
     channel: 'voice',
     timezone: 'Asia/Kolkata',

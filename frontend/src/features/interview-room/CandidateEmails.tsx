@@ -1,6 +1,8 @@
-import { useState, type ClipboardEvent, type KeyboardEvent } from 'react'
-import { Mail, X } from 'lucide-react'
+import { useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { Download, FileSpreadsheet, Loader2, Mail, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { candidatesFromRows, readCandidateFile, TEMPLATE_CSV } from './candidateSheet'
 
 export interface CandidateEntry {
   name: string
@@ -57,9 +59,65 @@ export function mergeCandidates(list: CandidateEntry[], add: CandidateEntry[]): 
  * Multi-email entry for scheduling: type or paste one or many addresses (Enter, comma or paste adds them),
  * each becomes an editable row with a name. Every candidate gets their own interview, link and questions.
  */
-export function CandidateEmails({ value, onChange, disabled }: { value: CandidateEntry[]; onChange: (next: CandidateEntry[]) => void; disabled?: boolean }) {
+export function CandidateEmails({
+  value,
+  onChange,
+  disabled,
+  inputId = 'c-emails',
+  people = 'candidates',
+  templateName = 'hirenzo-candidates-template.csv',
+}: {
+  value: CandidateEntry[]
+  onChange: (next: CandidateEntry[]) => void
+  disabled?: boolean
+  /** The text box's id (a page may have its own label for it). */
+  inputId?: string
+  /** Who is being added, for labels: "candidates", "teammates". */
+  people?: string
+  templateName?: string
+}) {
   const [draft, setDraft] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [reading, setReading] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  /** An Excel (.xlsx) or CSV list of candidates: Name + Email columns (or any column of email addresses). */
+  const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setReading(true)
+    setProblem(null)
+    setNotice(null)
+    try {
+      const { found, skipped } = candidatesFromRows(await readCandidateFile(file))
+      if (!found.length) {
+        setProblem(`No email addresses found in ${file.name}. Put them in a column headed “Email” (and names under “Name”).`)
+        return
+      }
+      const next = mergeCandidates(value, found)
+      const added = next.length - value.length
+      const left = found.length - added
+      onChange(next)
+      setNotice(
+        `Added ${added} ${added === 1 ? people.replace(/s$/, '') : people} from ${file.name}` +
+          (left > 0 ? (next.length >= MAX_CANDIDATES ? ` · ${left} not added (limit ${MAX_CANDIDATES} per batch)` : ` · ${left} already in the list`) : '') +
+          (skipped ? ` · ${skipped} row${skipped === 1 ? '' : 's'} without a valid email skipped` : '') +
+          '.',
+      )
+    } catch (err) {
+      setProblem(err instanceof Error && /xlsx|CSV|5 MB/.test(err.message) ? err.message : `Could not read ${file.name}. Save it as .xlsx or .csv and try again.`)
+    } finally {
+      setReading(false)
+    }
+  }
+  const downloadTemplate = () => {
+    const url = URL.createObjectURL(new Blob([TEMPLATE_CSV], { type: 'text/csv' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: templateName })
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
 
   const add = (text: string) => {
     const { found, invalid } = parseCandidates(text)
@@ -71,7 +129,7 @@ export function CandidateEmails({ value, onChange, disabled }: { value: Candidat
         ? `Not an email address: ${invalid.slice(0, 3).join(', ')}${invalid.length > 3 ? '…' : ''}`
         : skipped > 0
           ? next.length >= MAX_CANDIDATES
-            ? `Up to ${MAX_CANDIDATES} candidates at a time.`
+            ? `Up to ${MAX_CANDIDATES} ${people} at a time.`
             : `${skipped} already in the list.`
           : null,
     )
@@ -100,7 +158,7 @@ export function CandidateEmails({ value, onChange, disabled }: { value: Candidat
     <div className="space-y-2">
       <div className="flex gap-2">
         <Input
-          id="c-emails"
+          id={inputId}
           value={draft}
           disabled={disabled || value.length >= MAX_CANDIDATES}
           onChange={(e) => setDraft(e.target.value)}
@@ -108,15 +166,29 @@ export function CandidateEmails({ value, onChange, disabled }: { value: Candidat
           onPaste={onPaste}
           onBlur={() => draft.trim() && add(draft)}
           placeholder={value.length ? 'Add another email…' : 'name@example.com, or paste a list'}
-          aria-describedby="c-emails-hint"
+          aria-describedby={`${inputId}-hint`}
           aria-invalid={problem?.startsWith('Not') || undefined}
         />
+        <input ref={fileInput} type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" aria-label={`Upload an Excel or CSV list of ${people}`} onChange={(e) => void onFile(e)} />
+        <Button type="button" variant="secondary" disabled={disabled || reading || value.length >= MAX_CANDIDATES} onClick={() => fileInput.current?.click()} title="Upload an Excel (.xlsx) or CSV file with Name and Email columns">
+          {reading ? <Loader2 aria-hidden className="animate-spin" /> : <FileSpreadsheet aria-hidden />}
+          <span className="hidden sm:inline">Upload Excel</span>
+        </Button>
+        <Button type="button" variant="ghost" onClick={downloadTemplate} aria-label="Download template" title="Download the sheet with the Name and Email headers, fill it in, then upload it">
+          <Download aria-hidden />
+          <span className="hidden sm:inline">Download template</span>
+        </Button>
       </div>
-      <p id="c-emails-hint" className={problem ? 'text-xs text-danger' : 'text-xs text-ink-muted'} role={problem ? 'alert' : undefined}>
-        {problem ?? `Press Enter or comma to add. Paste many at once (one per line or comma-separated, “Name <email>” works). Up to ${MAX_CANDIDATES}.`}
+      {notice && !problem && (
+        <p className="text-xs text-success" role="status">
+          {notice}
+        </p>
+      )}
+      <p id={`${inputId}-hint`} className={problem ? 'text-xs text-danger' : 'text-xs text-ink-muted'} role={problem ? 'alert' : undefined}>
+        {problem ?? `Press Enter or comma to add, paste a list (“Name <email>” works), or upload an Excel / CSV sheet with Name and Email columns. Up to ${MAX_CANDIDATES}.`}
       </p>
       {value.length > 0 && (
-        <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border" aria-label="Candidates to schedule">
+        <ul className="max-h-64 divide-y divide-border overflow-y-auto rounded-md border border-border" aria-label={people === 'candidates' ? 'Candidates to schedule' : `${people[0]!.toUpperCase()}${people.slice(1)} to add`}>
           {value.map((c, i) => (
             <li key={c.email} className="flex items-center gap-2 px-2.5 py-1.5">
               <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
