@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, CircleDollarSign, ClipboardCheck, FileClock, ListChecks, PauseCircle, PlayCircle, type LucideIcon } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CircleDollarSign, ClipboardCheck, Crown, FileClock, FileSearch, ListChecks, PauseCircle, PlayCircle, type LucideIcon } from 'lucide-react'
+import { useAuth } from '@/app/providers/AuthContext'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -16,10 +17,12 @@ import { formatRelative, formatUsd } from '@/utils/format'
 
 function Stat({ label, value, hint, to, icon: Icon }: { label: string; value: ReactNode; hint: string; to: string; icon: LucideIcon }) {
   return (
-    <Link to={to} className="group flex flex-col rounded-lg border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition-colors hover:border-primary/40">
+    <Link to={to} className="group flex flex-col rounded-lg border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-[var(--shadow-elevated)]">
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-2 text-xs font-medium text-ink-secondary">
-          <Icon aria-hidden className="size-4 text-ink-muted" />
+          <span className="flex size-7 items-center justify-center rounded-md bg-primary-soft text-primary">
+            <Icon aria-hidden className="size-3.5" />
+          </span>
           {label}
         </span>
         <ArrowUpRight aria-hidden className="size-4 text-ink-muted opacity-0 transition-opacity group-hover:opacity-100" />
@@ -27,6 +30,68 @@ function Stat({ label, value, hint, to, icon: Icon }: { label: string; value: Re
       <span className="mt-3 text-2xl font-semibold tracking-tight text-ink tabular-nums">{value}</span>
       <span className="mt-1 text-xs text-ink-muted">{hint}</span>
     </Link>
+  )
+}
+
+const greeting = () => {
+  const h = new Date().getHours()
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+}
+
+/** The one thing to do next, most important first: decisions waiting, then the first interview, then more candidates. */
+function nextStep(d: { total: number; pendingInbox: number }) {
+  if (d.pendingInbox > 0)
+    return { title: `${d.pendingInbox} candidate decision${d.pendingInbox === 1 ? '' : 's'} waiting for you`, text: 'The AI has evaluated these interviews. Read the evidence, then advance, hold or reject.', cta: 'Open Review Inbox', to: '/inbox', icon: ClipboardCheck }
+  if (d.total === 0) return { title: 'Schedule your first AI interview', text: 'Pick a job description and add one or many candidate emails: every candidate gets their own questions and link.', cta: 'Schedule interviews', to: '/interview-room', icon: PlayCircle }
+  return { title: 'Keep your pipeline moving', text: 'Shortlist resumes with the ATS check, then invite the best candidates in one go. Each gets a unique question set.', cta: 'Schedule interviews', to: '/interview-room', icon: PlayCircle }
+}
+
+function NextStep({ d }: { d: { total: number; pendingInbox: number } }) {
+  const { me } = useAuth()
+  const step = nextStep(d)
+  const credits = me?.credits ?? 0
+  const first = me?.displayName?.split(' ')[0]
+  return (
+    <section className="mb-6 grid gap-4 lg:grid-cols-3" aria-label="Your next step">
+      <div className="relative overflow-hidden rounded-xl bg-gradient-brand px-5 py-5 text-white sm:px-6 sm:py-6 lg:col-span-2" data-testid="next-step">
+        <div aria-hidden className="pointer-events-none absolute -top-24 -right-16 size-64 rounded-full bg-accent-blue/40 blur-3xl" />
+        <div className="relative">
+          <p className="text-xs text-blue-200">
+            {greeting()}
+            {first ? `, ${first}` : ''}
+            {me?.tenantName ? ` · ${me.tenantName}` : ''}
+          </p>
+          <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold tracking-wide text-blue-100 uppercase">
+            <step.icon aria-hidden className="size-3.5" /> Your next step
+          </p>
+          <h2 className="mt-2 text-xl font-semibold tracking-tight sm:text-2xl">{step.title}</h2>
+          <p className="mt-1 max-w-xl text-sm text-blue-100/85">{step.text}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <Button asChild size="lg" className="bg-white bg-none text-primary-ink shadow-none hover:bg-blue-50 max-sm:w-full">
+              <Link to={step.to}>
+                {step.cta} <ArrowRight aria-hidden />
+              </Link>
+            </Button>
+            <Link to="/resume-screening" className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-100 underline-offset-4 hover:text-white hover:underline max-sm:w-full max-sm:justify-center">
+              <FileSearch aria-hidden className="size-4" /> or shortlist resumes (ATS)
+            </Link>
+          </div>
+        </div>
+      </div>
+      <Link to="/billing" className="flex flex-col rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-card)] transition-colors hover:border-primary/40">
+        <span className="flex items-center gap-2 text-xs font-medium text-ink-secondary">
+          <span className="flex size-7 items-center justify-center rounded-md bg-primary-soft text-primary">
+            <Crown aria-hidden className="size-3.5" />
+          </span>
+          Interview credits
+        </span>
+        <span className="mt-4 text-3xl font-semibold tracking-tight text-ink tabular-nums">{me?.creditsRequired ? credits : '∞'}</span>
+        <span className="mt-1 text-xs text-ink-muted">{me?.creditsRequired ? (credits > 0 ? 'One credit per scheduled candidate' : 'Buy a plan to schedule candidates') : 'No credit limit on this workspace'}</span>
+        <span className="mt-auto inline-flex items-center gap-1 pt-4 text-sm font-semibold text-link">
+          Plans & billing <ArrowRight aria-hidden className="size-3.5" />
+        </span>
+      </Link>
+    </section>
   )
 }
 
@@ -51,6 +116,7 @@ export function OverviewPage() {
       <QueryState state={dash} rows={6}>
         {(d) => (
           <>
+            <NextStep d={d} />
             <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
               <Stat label="Total interviews" value={d.total} hint="All states" to="/interviews" icon={ListChecks} />
               <Stat label="In progress" value={(d.counts.in_progress ?? 0) + (d.counts.paused ?? 0)} hint="Answering now or paused" to="/interviews?status=in_progress" icon={PlayCircle} />

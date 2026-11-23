@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { cn } from '@/utils/cn'
 import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/app/providers/AuthContext'
 import { LoginPage } from '@/features/auth/LoginPage'
@@ -27,6 +28,7 @@ export function AppShell() {
   const { me, loading } = useAuth()
   const { pathname } = useLocation()
   const navigate = useNavigate()
+  const [sidebarOpen, setSidebarOpen] = useState(true)
   // A new company's admin sees the welcome screen (demo video + plans) once, after the first sign-in.
   useEffect(() => {
     if (me?.role === 'admin' && me.creditsRequired && !me.credits && firstVisit(me.tenantId)) navigate('/billing?welcome=1', { replace: true })
@@ -42,9 +44,9 @@ export function AppShell() {
       <a href="#main" className="sr-only z-50 rounded-md bg-surface px-3 py-2 text-sm focus:not-sr-only focus:fixed focus:top-2 focus:left-2">
         Skip to content
       </a>
-      <Sidebar />
-      <div className="lg:pl-60">
-        <Topbar />
+      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <div className={cn('transition-[padding] duration-200 ease-out', sidebarOpen && 'lg:pl-60')}>
+        <Topbar sidebarOpen={sidebarOpen} onOpenSidebar={() => setSidebarOpen(true)} />
         <main id="main" className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8">
           <Outlet />
         </main>

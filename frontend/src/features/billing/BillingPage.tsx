@@ -147,11 +147,11 @@ export function BillingPage() {
           <div aria-hidden className="pointer-events-none absolute -bottom-24 left-10 size-72 rounded-full bg-accent/40 blur-3xl" />
           <div className="relative grid items-center gap-8 lg:grid-cols-2">
             <div>
-              <Badge tone="primary" className="border-white/20 bg-white/10 text-indigo-100">
+              <Badge tone="primary" className="border-white/20 bg-white/10 text-blue-100">
                 <Sparkles aria-hidden className="size-3.5" /> Welcome
               </Badge>
               <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome to HIRENZO{me?.tenantName ? `, ${me.tenantName}` : ''}.</h1>
-              <p className="mt-3 max-w-md text-indigo-100/80">Watch the 2-minute walkthrough to see how an AI interview runs, then pick a plan to schedule your first candidate.</p>
+              <p className="mt-3 max-w-md text-blue-100/80">Watch the 2-minute walkthrough to see how an AI interview runs, then pick a plan to schedule your first candidate.</p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <Button size="lg" onClick={() => document.getElementById('plans')?.scrollIntoView({ behavior: 'smooth' })}>
                   See plans

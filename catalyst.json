@@ -1,8 +1,7 @@
 {
   "appsail": [
-    {
-      "source": "catalyst/appsail",
-      "name": "vivaxai"
-    }
+    { "source": "catalyst/appsail", "name": "hirenzo-dev" },
+    { "source": "catalyst/appsail", "name": "hirenzo-qa" },
+    { "source": "catalyst/appsail", "name": "hirenzo" }
   ]
 }

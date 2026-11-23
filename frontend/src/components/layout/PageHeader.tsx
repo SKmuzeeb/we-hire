@@ -45,7 +45,7 @@ export function PageHeader({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight text-ink">{title}</h1>
+            <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">{title}</h1>
             {meta}
           </div>
           {description && <p className="mt-1 max-w-3xl text-sm text-ink-secondary">{description}</p>}

@@ -2,14 +2,14 @@ import { useId } from 'react'
 import { cn } from '@/utils/cn'
 
 /**
- * HIRENZO brand mark, "the bridge": two forward-leaning pillars — the employer (indigo) and the candidate
- * (violet, set a step higher: career progression) — linked by a rising band that passes over the first and
+ * HIRENZO brand mark, "the bridge": two forward-leaning pillars — the employer (deep blue) and the candidate
+ * (bright blue, set a step higher: career progression) — linked by a rising band that passes over the first and
  * under the second, so the two are woven together (the match). Same geometry as src/assets/brand/*.svg.
  * `tone="inverse"` uses lighter tints for dark surfaces; `animated` draws the band in.
  */
 export function LogoMark({ className, animated = false, tone = 'default' }: { className?: string; animated?: boolean; tone?: 'default' | 'inverse' }) {
   const id = useId()
-  const [employer, candidate] = tone === 'inverse' ? ['#818cf8', '#a78bfa'] : ['var(--color-primary)', 'var(--color-accent)']
+  const [employer, candidate] = tone === 'inverse' ? ['#a8c9ff', '#4288f5'] : ['var(--color-primary)', 'var(--color-accent-blue)']
   return (
     <svg viewBox="0 0 40 40" aria-hidden className={cn('size-7 shrink-0', className)}>
       <defs>
@@ -61,7 +61,7 @@ export function Logo({
       <div className={cn('flex flex-col items-center gap-3 text-center', className)}>
         <LogoMark tone={tone} className="size-14" />
         <Wordmark tone={tone} className="text-xl" />
-        {subtitle && <p className={cn('text-xs tracking-wide', tone === 'inverse' ? 'text-indigo-200' : 'text-ink-muted')}>{subtitle}</p>}
+        {subtitle && <p className={cn('text-xs tracking-wide', tone === 'inverse' ? 'text-blue-200' : 'text-ink-muted')}>{subtitle}</p>}
       </div>
     )
   return (
@@ -69,7 +69,7 @@ export function Logo({
       <LogoMark tone={tone} />
       <div className="leading-tight">
         <Wordmark tone={tone} className="block text-[13px]" />
-        {subtitle && <p className={cn('mt-0.5 text-[11px]', tone === 'inverse' ? 'text-indigo-200' : 'text-ink-muted')}>{subtitle}</p>}
+        {subtitle && <p className={cn('mt-0.5 text-[11px]', tone === 'inverse' ? 'text-blue-200' : 'text-ink-muted')}>{subtitle}</p>}
       </div>
     </div>
   )

@@ -368,3 +368,60 @@ describe('candidate interview room (server-backed)', () => {
     expect(be.received.find((e) => e.type === 'answer.segment')?.payload.transcript).toBe('')
   })
 })
+
+describe('technical coding round (round 2)', () => {
+  const q = { questionId: `${ID}_c1`, position: 1, title: 'Sum of Even Numbers', difficulty: 'easy', topic: 'Arrays', statement: 'Print the sum of the **even** numbers.', inputFormat: 'n, then n integers', outputFormat: 'One integer', constraints: '1 ≤ n ≤ 10^5', examples: [{ input: '3\n1 2 4', expected: '6', explanation: '2 + 4 = 6.' }], hiddenTests: 4, best: null }
+  const round = (status: string, over: Record<string, unknown> = {}) => ({
+    status, error: null, questionCount: 1, visibleTests: 1, startedAt: null, completedAt: null, score: null, timeLimitS: 3,
+    availability: { available: true, runner: 'local', languages: ['javascript'], allLanguages: [] },
+    starters: { python: '', javascript: '// read stdin\n', java: '', cpp: '', c: '' },
+    questions: [q],
+    ...over,
+  })
+
+  it('goes on to the coding round after the voice round, runs and submits code, and finishes without showing a score', async () => {
+    let state = 'ready'
+    const calls: string[] = []
+    const be = mockBackend({
+      'GET /candidate/session': () => session({ status: 'completed', finalised: true, coding: { status: state, questionCount: 1 } }),
+      'GET /candidate/coding': () => round(state),
+      'POST /candidate/coding/start': () => {
+        state = 'in_progress'
+        return round(state, { startedAt: new Date().toISOString() })
+      },
+      [`POST /candidate/coding/${ID}_c1/run`]: ({ body }) => {
+        calls.push(`run:${(body as { language: string }).language}`)
+        return { kind: 'run', passed: 1, total: 1, status: 'accepted', compileError: null, results: [{ index: 1, visible: true, status: 'passed', input: '3\n1 2 4', expected: '6', output: '6\n', stderr: '', ms: 12 }], custom: null }
+      },
+      [`POST /candidate/coding/${ID}_c1/submit`]: () => {
+        calls.push('submit')
+        return { kind: 'submit', passed: 5, total: 5, status: 'accepted', compileError: null, results: [{ index: 1, visible: true, status: 'passed', ms: 10 }, { index: 2, visible: false, status: 'passed', ms: 9 }], custom: null }
+      },
+      'POST /candidate/coding/finish': () => {
+        calls.push('finish')
+        state = 'completed'
+        return round(state, { score: 100, questions: [{ ...q, best: { language: 'javascript', code: 'x', passed: 5, total: 5, status: 'accepted' } }] })
+      },
+    })
+    const user = userEvent.setup()
+    renderRoute(path, testServices(be.fetchImpl), { signedIn: false })
+    expect(await screen.findByRole('heading', { name: 'Technical coding round' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /start coding round/i }))
+    expect(await screen.findByRole('heading', { name: '1. Sum of Even Numbers' })).toBeInTheDocument()
+    expect(screen.getByText('even')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^run$/i }))
+    expect(await screen.findByText('1/1 test cases passed')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^submit$/i }))
+    expect(await screen.findByText('5/5 test cases passed')).toBeInTheDocument()
+    expect(screen.getByText('hidden test')).toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('button', { name: /finish round/i })[0]!)
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /finish round/i }))
+    expect(await screen.findByRole('heading', { name: 'Your code is submitted' })).toBeInTheDocument()
+    expect(screen.queryByText(/100/)).toBeNull()
+    expect(calls).toEqual(['run:javascript', 'submit', 'finish'])
+    await user.click(screen.getByRole('button', { name: /^finish$/i }))
+    expect(await screen.findByText('Interview complete. A human reviewer will make the decision.')).toBeInTheDocument()
+  })
+})

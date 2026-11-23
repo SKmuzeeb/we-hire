@@ -55,6 +55,10 @@ export const testConfig = {
   ZOHO_CLIENT_SECRET: '',
   ZOHO_REFRESH_TOKEN: '',
   ZOHO_ACCOUNTS_URL: 'https://accounts.zoho.in',
+  // Coding round: candidates' JavaScript runs on this machine in tests (other languages need Piston).
+  CODE_RUNNER: 'local',
+  PISTON_URL: '',
+  PISTON_TOKEN: '',
   // Off for the general suites; tests/api/billing.test.ts turns it on.
   CREDITS_REQUIRED: false,
   BILLING_UNIT_AMOUNT: 5,

@@ -1,3 +1,4 @@
+import { CodingCard } from '@/features/evaluation/CodingCard'
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -94,6 +95,7 @@ export function InterviewDetailPage() {
             />
             <div className="grid gap-6 lg:grid-cols-3">
               <div className="space-y-6 lg:col-span-2">
+                <CodingCard interviewId={interviewId} />
                 <Card>
                   <CardHeader>
                     <div>

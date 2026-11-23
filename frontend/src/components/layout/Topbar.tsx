@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Bell, Building2, LogOut, Menu, Settings } from 'lucide-react'
+import { Bell, Building2, LogOut, Menu, PanelLeftOpen, Settings } from 'lucide-react'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, SheetContent } from '@/components/ui/dialog'
@@ -81,7 +81,7 @@ function ProfileMenu() {
   )
 }
 
-export function Topbar() {
+export function Topbar({ sidebarOpen = true, onOpenSidebar }: { sidebarOpen?: boolean; onOpenSidebar?: () => void } = {}) {
   const { pathname } = useLocation()
   const { me } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -96,6 +96,11 @@ export function Topbar() {
           <SidebarContent onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Dialog>
+      {!sidebarOpen && onOpenSidebar && (
+        <Button variant="ghost" size="icon" className="hidden lg:inline-flex" aria-label="Open menu" onClick={onOpenSidebar}>
+          <PanelLeftOpen aria-hidden />
+        </Button>
+      )}
       <p className="truncate text-sm font-semibold text-ink">{titleForPath(pathname)}</p>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <Badge className="hidden sm:inline-flex" title={me?.role === 'platform_admin' ? 'Product admin: aggregate views across companies only' : 'Tenant isolation: every request is scoped to this workspace by your signed token'}>

@@ -667,6 +667,86 @@ export interface CandidateSession {
   linkExpired?: boolean
   /** Interrupted more times than allowed: a person at the company must decide before the candidate can continue. */
   awaitingReview?: boolean
+  /** Round 2 (technical coding), when the recruiter added one. */
+  coding?: { status: CodingStatus; questionCount: number } | null
+}
+
+// ---- Round 2: technical coding round
+export type CodeLanguage = 'python' | 'javascript' | 'java' | 'cpp' | 'c'
+export type CodingStatus = 'pending' | 'generating' | 'ready' | 'in_progress' | 'completed' | 'failed'
+export type TestStatus = 'passed' | 'wrong_answer' | 'runtime_error' | 'time_limit' | 'compile_error'
+export type SubmissionStatus = 'accepted' | Exclude<TestStatus, 'passed'>
+export interface CodingAvailability {
+  available: boolean
+  runner: 'piston' | 'local' | null
+  languages: CodeLanguage[]
+  allLanguages: { id: CodeLanguage; label: string; runnable: boolean }[]
+}
+export interface CodingBest {
+  language: CodeLanguage
+  code: string
+  passed: number
+  total: number
+  status: SubmissionStatus
+}
+export interface CodingQuestionView {
+  questionId: string
+  position: number
+  title: string
+  difficulty: 'easy' | 'medium'
+  topic: string
+  statement: string
+  inputFormat: string
+  outputFormat: string
+  constraints: string
+  examples: { input: string; expected: string; explanation: string }[]
+  hiddenTests: number
+  best: CodingBest | null
+}
+export interface CodingRound {
+  status: CodingStatus
+  error: string | null
+  questionCount: number
+  visibleTests: number
+  startedAt: string | null
+  completedAt: string | null
+  score: number | null
+  timeLimitS: number
+  availability: CodingAvailability
+  starters: Record<CodeLanguage, string>
+  questions: CodingQuestionView[]
+}
+export interface CodingTestResult {
+  index: number
+  visible: boolean
+  status: TestStatus
+  input?: string
+  expected?: string
+  output?: string
+  stderr?: string
+  ms: number
+}
+export interface CodingRunResult {
+  kind: 'run' | 'submit'
+  passed: number
+  total: number
+  status: SubmissionStatus
+  compileError: string | null
+  results: CodingTestResult[]
+  custom: { stdout: string; stderr: string; exitCode: number | null; timedOut: boolean; ms: number } | null
+}
+export interface CodingReview {
+  summary: string
+  problems: { title: string; verdict: string; timeComplexity: string; spaceComplexity: string; strengths: string[]; improvements: string[] }[]
+}
+export interface CodingResult {
+  status: CodingStatus
+  score: number | null
+  review: CodingReview | null
+  startedAt: string | null
+  completedAt: string | null
+  attempts: number
+  questions: { questionId: string; position: number; title: string; difficulty: 'easy' | 'medium'; topic: string; statement: string; totalTests: number; best: CodingBest | null }[]
 }
 
 export interface InterviewerTurn {

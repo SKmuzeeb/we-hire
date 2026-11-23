@@ -1,3 +1,4 @@
+import type { CodingTask } from './coding.ts'
 import { LLMError, type EvaluationContext, type FollowUpContext, type JdDraftContext, type LLMProvider, type LLMResult, type PersonalityContext, type PlanContext, type SalesTask, type ScreenContext, type TurnContext } from './types.ts'
 
 /** Errors where another provider can still answer: rate limits, outages, timeouts, malformed output. */
@@ -55,6 +56,9 @@ export class FallbackProvider implements LLMProvider {
   }
   sales(task: SalesTask) {
     return this.run('sales', () => this.primary.sales(task), () => this.backup.sales(task))
+  }
+  coding(task: CodingTask) {
+    return this.run(`coding-${task.kind}`, () => this.primary.coding(task), () => this.backup.coding(task))
   }
   /** Speech-to-text stays on the primary (Groq Whisper); the backup has none. */
   transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te') {

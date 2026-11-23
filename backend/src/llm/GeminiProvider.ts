@@ -1,3 +1,4 @@
+import { codingPrompt, type CodingTask } from './coding.ts'
 import { evaluationPrompt, followUpPrompt, jdDraftPrompt, personalityPrompt, planPrompt, screenPrompt, turnPrompt, type ChatMessage } from './prompts.ts'
 import { salesPrompt } from './salesPrompts.ts'
 import {
@@ -100,6 +101,9 @@ export class GeminiProvider implements LLMProvider {
   }
   sales(task: SalesTask) {
     return this.chat(salesPrompt(task), task.kind === 'call_feedback' || task.kind === 'practice_score' ? 0 : 0.6, 3000)
+  }
+  coding(task: CodingTask) {
+    return this.chat(codingPrompt(task), task.kind === 'problems' ? 0.6 : 0.2, task.kind === 'problems' ? 9000 : 4000)
   }
   async transcribe(): Promise<LLMResult<{ text: string; confidence: number | null }>> {
     throw new LLMError('unsupported', 'Gemini is not used for speech-to-text')

@@ -22,6 +22,8 @@ import { ingestEvents } from '../services/pipeline.ts'
 import { decideFollowUp } from '../services/followUpGraph.ts'
 import { readSnapshot, recordIntegrity, storeSnapshot } from '../services/integrity.ts'
 import { regeneratePersonality } from '../services/personality.ts'
+import { codingAvailability, finishCodingRound, getCodingResult, getCodingRound, runCodingAttempt, startCodingRound, submitCodingAttempt } from '../services/coding.ts'
+import { LANGUAGES } from '../services/codeRunner.ts'
 import { grantCredits, platformCompanyInterviews, platformOverview, recordPayment } from '../services/platform.ts'
 import { approvePurchase, confirmCashfreePayment, confirmRazorpayPayment, createPurchase, getBilling, listPurchasesForReview, rejectPurchase, submitPayment } from '../services/billing.ts'
 import { heartbeat } from '../services/presence.ts'
@@ -224,6 +226,9 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.put('/interviews/:id/questions', async (req) => updateInterviewQuestions(ctx, principal(req), req.correlationId, param(req, 'id'), parse(questionListBody, req.body).questions))
   app.post('/interviews/:id/candidate-link', async (req) => ({ url: (await issueCandidateLink(ctx, principal(req), param(req, 'id'))).url }))
   app.post('/interviews/:id/platform-failure', async (req) => markPlatformFailure(ctx, principal(req), req.correlationId, param(req, 'id'), parse(platformFailureBody, req.body).reason))
+  // Coding round: whether it can be offered (code runner set up), and the result for the recruiter.
+  app.get('/coding/availability', async () => codingAvailability(ctx))
+  app.get('/interviews/:id/coding', async (req) => ({ coding: await getCodingResult(ctx, principal(req), param(req, 'id')) }))
   app.get('/interviews/:id/cost', async (req) => {
     const p = principal(req)
     requireUser(p, ['admin', 'recruiter', 'reviewer'])
@@ -287,6 +292,29 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const p = candidateOnly(principal(req))
     if (!Buffer.isBuffer(req.body)) throw new AppError(400, 'bad_request', 'Expected an image/jpeg, image/png or image/webp body')
     return reply.status(201).send(await storeSnapshot(ctx, p, p.interviewId, param(req, 'id'), req.body, String(req.headers['content-type']).split(';')[0]!))
+  })
+  // ---- Round 2: technical coding round (candidate)
+  const codeBody = z.object({ language: z.enum(LANGUAGES), code: z.string().min(1).max(50_000) }).strict()
+  app.get('/candidate/coding', async (req) => {
+    const p = candidateOnly(principal(req))
+    return getCodingRound(ctx, p, p.interviewId)
+  })
+  app.post('/candidate/coding/start', async (req) => {
+    const p = candidateOnly(principal(req))
+    return startCodingRound(ctx, p, p.interviewId)
+  })
+  app.post('/candidate/coding/:questionId/run', async (req) => {
+    const p = candidateOnly(principal(req))
+    const body = parse(codeBody.extend({ customInput: z.string().max(20_000).nullable().optional() }).strict(), req.body)
+    return runCodingAttempt(ctx, p, p.interviewId, param(req, 'questionId'), body)
+  })
+  app.post('/candidate/coding/:questionId/submit', async (req) => {
+    const p = candidateOnly(principal(req))
+    return submitCodingAttempt(ctx, p, p.interviewId, param(req, 'questionId'), parse(codeBody, req.body))
+  })
+  app.post('/candidate/coding/finish', async (req) => {
+    const p = candidateOnly(principal(req))
+    return finishCodingRound(ctx, p, p.interviewId)
   })
   app.post('/candidate/transcribe', { bodyLimit: 10 * 1024 * 1024 }, async (req) => {
     const p = candidateOnly(principal(req))

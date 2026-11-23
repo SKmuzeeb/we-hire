@@ -1,5 +1,6 @@
 import { evaluationPrompt, followUpPrompt, jdDraftPrompt, personalityPrompt, planPrompt, screenPrompt, turnPrompt } from './prompts.ts'
 import { salesPrompt } from './salesPrompts.ts'
+import { codingPrompt, STUB_CODING_PROBLEMS, type CodingTask } from './coding.ts'
 import { estimateTokens, LLMError, MAX_SCORE, type EvaluationContext, type FollowUpContext, type JdDraftContext, type LLMProvider, type LLMResult, type PersonalityContext, type PlanContext, type PlanQuestion, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
 
 const usageFor = (messages: { content: string }[], output: unknown): Usage => ({
@@ -179,6 +180,29 @@ export class StubProvider implements LLMProvider {
       yearsOfExperience: null,
     }
     return { value, modelId: this.modelId, usage: usageFor(screenPrompt(ctx), value), latencyMs: 0 }
+  }
+
+  async coding(task: CodingTask): Promise<LLMResult<unknown>> {
+    let value: unknown
+    if (task.kind === 'problems') {
+      // Rotated by the candidate's number for this job, so consecutive (and simultaneous) rounds differ.
+      const n = STUB_CODING_PROBLEMS.length
+      const pool = STUB_CODING_PROBLEMS.map((_, i) => STUB_CODING_PROBLEMS[(i + task.variant) % n]!)
+      value = { problems: pool.slice(0, task.count).map((p) => ({ ...p, tests: p.tests.slice(0, Math.max(3, task.testsPerProblem)) })) }
+    } else {
+      value = {
+        summary: `${task.work.filter((w) => w.total && w.passed === w.total).length} of ${task.work.length} problems pass every test.`,
+        problems: task.work.map((w) => ({
+          title: w.title,
+          verdict: !w.code ? 'Not attempted' : w.passed === w.total ? 'Correct on all tests' : `Passes ${w.passed} of ${w.total} tests`,
+          timeComplexity: w.code ? 'O(n)' : '—',
+          spaceComplexity: w.code ? 'O(n)' : '—',
+          strengths: w.code && w.passed ? ['Produces correct output on the passing tests'] : [],
+          improvements: w.passed === w.total ? [] : ['Check the edge cases in the failing tests'],
+        })),
+      }
+    }
+    return { value, modelId: this.modelId, usage: usageFor(codingPrompt(task), value), latencyMs: 0 }
   }
 
   async sales(task: SalesTask): Promise<LLMResult<unknown>> {

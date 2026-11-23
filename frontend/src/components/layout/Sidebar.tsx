@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom'
+import { PanelLeftClose } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/app/providers/AuthContext'
 import { useServices } from '@/app/providers/ServicesContext'
@@ -37,7 +38,7 @@ function NavGroup({ items, label, pending, onNavigate }: { items: NavItem[]; lab
   )
 }
 
-export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+export function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => void; onClose?: () => void }) {
   const { api } = useServices()
   const { me } = useAuth()
   const isPlatform = me?.role === 'platform_admin'
@@ -48,6 +49,11 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center border-b border-border px-4">
         <Logo subtitle={isPlatform ? 'Product admin' : (me?.tenantName ?? 'Workspace')} />
+        {onClose && (
+          <button type="button" onClick={onClose} className="ml-auto rounded-md p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink" aria-label="Close menu">
+            <PanelLeftClose aria-hidden className="size-4" />
+          </button>
+        )}
       </div>
       <nav aria-label="Main" className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
         {isPlatform ? (
@@ -67,10 +73,16 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-export function Sidebar() {
+/** Desktop sidebar: open by default; its close icon hides it and the top bar's menu button brings it back. */
+export function Sidebar({ open = true, onClose }: { open?: boolean; onClose?: () => void }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-border bg-surface lg:block">
-      <SidebarContent />
+    <aside
+      className={cn('fixed inset-y-0 left-0 z-30 hidden w-60 border-r border-border bg-surface transition-transform duration-200 ease-out lg:block', !open && '-translate-x-full')}
+      inert={!open}
+      aria-hidden={!open}
+      data-open={open}
+    >
+      <SidebarContent onClose={onClose} />
     </aside>
   )
 }

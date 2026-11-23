@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { JobDescriptionDoc } from '../db/types.ts'
+import type { CodingTask } from './coding.ts'
 
 export const PLAN_PROMPT_VERSION = 'plan@3.0.0'
 export const EVAL_PROMPT_VERSION = 'eval@3.1.0'
@@ -248,6 +249,8 @@ export interface LLMProvider {
   screenResume(ctx: ScreenContext): Promise<LLMResult<unknown>>
   /** B2B sales room: call turns, call feedback, proposal drafts, pitch practice. Raw JSON; the caller validates it. */
   sales(task: SalesTask): Promise<LLMResult<unknown>>
+  /** Technical coding round: write DSA problems for a job, or review the candidate's final code. Raw JSON. */
+  coding(task: CodingTask): Promise<LLMResult<unknown>>
   health(): Promise<{ ok: boolean; detail: string }>
 }
 

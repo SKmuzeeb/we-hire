@@ -51,6 +51,10 @@ export const createInterviewBody = z
     questionCount: z.number().int().min(1).max(20).default(8),
     /** Questions reviewed and edited before scheduling; when given, nothing is generated. */
     questions: z.array(editedQuestion).min(1).max(30).optional(),
+    /** Questions given to other candidates in the same batch: generated questions never repeat them. */
+    avoid: z.array(z.string().trim().max(600)).max(400).default([]),
+    /** Round 2: a technical coding round after the voice interview (1–3 problems, 1–3 visible tests each). */
+    coding: z.object({ questionCount: z.number().int().min(1).max(3), visibleTests: z.number().int().min(1).max(3).default(2) }).strict().nullable().default(null),
     /** Email the candidate their interview link once scheduled. */
     sendInvite: z.boolean().default(true),
   })

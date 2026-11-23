@@ -208,8 +208,7 @@ describe('recruiter workspace (live API, no demo data)', () => {
     })
     const user = userEvent.setup()
     renderRoute('/interview-room', testServices(be.fetchImpl))
-    await user.type(await screen.findByLabelText('Candidate name'), 'Sam Synthetic')
-    await user.type(screen.getByLabelText('Candidate email'), 'sam@candidate.example.test')
+    await user.type(await screen.findByLabelText('Candidate emails'), 'sam@candidate.example.test{Enter}')
     expect(screen.getByRole('checkbox', { name: /email the interview link/i })).toBeChecked()
     await user.click(screen.getByRole('button', { name: /schedule & email invite/i }))
     expect(await screen.findByText('sent')).toBeInTheDocument()
@@ -234,8 +233,7 @@ describe('recruiter workspace (live API, no demo data)', () => {
     })
     const user = userEvent.setup()
     renderRoute('/interview-room', testServices(be.fetchImpl))
-    await user.type(await screen.findByLabelText('Candidate name'), 'Sam Synthetic')
-    await user.type(screen.getByLabelText('Candidate email'), 'sam@candidate.example.test')
+    await user.type(await screen.findByLabelText('Candidate emails'), 'sam@candidate.example.test{Enter}')
     const count = screen.getByLabelText('Questions')
     await user.clear(count)
     await user.type(count, '3')
@@ -265,6 +263,46 @@ describe('recruiter workspace (live API, no demo data)', () => {
     expect(sent.questions[2]).toMatchObject({ competency: 'sql', keyPoints: [] })
   })
 
+  it('schedules many pasted emails, each candidate with different questions', async () => {
+    let n = 0
+    const be = mockBackend({
+      ...base,
+      'GET /job-descriptions': () => [{ jobDescriptionId: 'jd_1', title: 'Backend', seniority: 'senior', requiredSkills: ['node'] }],
+      'POST /interviews': () => {
+        n++
+        return {
+          status: 201,
+          body: {
+            interview: { interviewId: `int_${n}`, questions: [{ questionId: `int_${n}_q1`, ordinal: 1, competency: 'node', weight: 2, answerType: 'open', text: `Unique question for candidate ${n}?`, keyPoints: ['a'], expectedSeconds: 60 }], questionPlanSource: { provider: 'groq', modelId: 'm' } },
+            candidateLink: `http://x/interview/int_${n}#token=t`,
+            invite: null,
+            emailProvider: 'log',
+          },
+        }
+      },
+    })
+    const user = userEvent.setup()
+    renderRoute('/interview-room', testServices(be.fetchImpl))
+    const box = await screen.findByLabelText('Candidate emails')
+    await user.click(box)
+    await user.paste('Priya Sharma <priya@candidate.example.test>, rahul.verma@candidate.example.test\nnot-an-email')
+    expect(within(screen.getByRole('list', { name: 'Candidates to schedule' })).getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByLabelText('Name for rahul.verma@candidate.example.test')).toHaveValue('Rahul Verma')
+    expect(screen.getByRole('alert')).toHaveTextContent('Not an email address: not-an-email')
+    await user.clear(box)
+    expect(screen.getByRole('checkbox', { name: /different questions for every candidate/i })).toBeChecked()
+    await user.click(screen.getByRole('button', { name: /schedule 2 interviews/i }))
+    expect(await screen.findByText('2 of 2 interviews scheduled')).toBeInTheDocument()
+    const posts = be.calls.filter((c) => c.method === 'POST' && c.path === '/interviews').map((c) => c.body as { candidate: { name: string; email: string }; avoid?: string[] })
+    expect(posts.map((p) => p.candidate)).toEqual([
+      { name: 'Priya Sharma', email: 'priya@candidate.example.test' },
+      { name: 'Rahul Verma', email: 'rahul.verma@candidate.example.test' },
+    ])
+    // The second candidate's questions are generated avoiding the first candidate's.
+    expect(posts[0]!.avoid).toBeUndefined()
+    expect(posts[1]!.avoid).toEqual(['Unique question for candidate 1?'])
+  })
+
   it('does not schedule a list with an empty question, and says which one', async () => {
     const be = mockBackend({
       ...base,
@@ -273,8 +311,7 @@ describe('recruiter workspace (live API, no demo data)', () => {
     })
     const user = userEvent.setup()
     renderRoute('/interview-room', testServices(be.fetchImpl))
-    await user.type(await screen.findByLabelText('Candidate name'), 'Sam Synthetic')
-    await user.type(screen.getByLabelText('Candidate email'), 'sam@candidate.example.test')
+    await user.type(await screen.findByLabelText('Candidate emails'), 'sam@candidate.example.test{Enter}')
     await user.click(screen.getByRole('button', { name: /generate to review/i }))
     await user.click(await screen.findByRole('button', { name: /add question/i }))
     await user.click(screen.getByRole('button', { name: /schedule & email invite/i }))

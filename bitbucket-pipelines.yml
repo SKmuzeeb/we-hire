@@ -74,7 +74,7 @@ definitions:
           - npm ci --prefix frontend --no-audit --no-fund
           - npm install -g zcatalyst-cli@1.29.1 --no-audit --no-fund
           - echo "$BACKEND_ENV_B64" | base64 -d > backend/.env
-          - node scripts/catalyst-deploy.mjs --url "$CATALYST_APP_URL"
+          - node scripts/catalyst-deploy.mjs --env dev
           - rm -f backend/.env catalyst/appsail/app-config.json
           - curl -fsS --retry 6 --retry-delay 10 --retry-all-errors "$CATALYST_APP_URL/api/health" > /dev/null && echo "Catalyst is up - $CATALYST_APP_URL"
 

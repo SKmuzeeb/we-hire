@@ -374,6 +374,41 @@ export const collections: CollectionDef[] = [
     indexes: [{ name: 'uniq_tenant_interview', key: { tenantId: 1, interviewId: 1 }, options: unique }],
   },
   {
+    name: 'coding_rounds',
+    validator: schema(['tenantId', 'interviewId', 'questionCount', 'visibleTests', 'status', 'questions', 'createdAt'], {
+      tenantId: id,
+      interviewId: id,
+      questionCount: { bsonType: ['int', 'long'], minimum: 1, maximum: 3 },
+      visibleTests: { bsonType: ['int', 'long'], minimum: 1, maximum: 3 },
+      status: { enum: ['pending', 'generating', 'ready', 'in_progress', 'completed', 'failed'] },
+      questions: { bsonType: 'array' },
+      createdAt: date,
+    }),
+    indexes: [
+      { name: 'uniq_tenant_interview', key: { tenantId: 1, interviewId: 1 }, options: unique },
+      { name: 'tenant_job', key: { tenantId: 1, jobDescriptionId: 1, createdAt: -1 } },
+    ],
+  },
+  {
+    name: 'coding_submissions',
+    validator: schema(['submissionId', 'tenantId', 'interviewId', 'questionId', 'kind', 'language', 'code', 'passed', 'total', 'status', 'createdAt'], {
+      submissionId: id,
+      tenantId: id,
+      interviewId: id,
+      questionId: id,
+      kind: { enum: ['run', 'submit'] },
+      language: { enum: ['c', 'cpp', 'python', 'java', 'javascript'] },
+      code: str,
+      passed: num,
+      total: num,
+      createdAt: date,
+    }),
+    indexes: [
+      { name: 'uniq_submissionId', key: { submissionId: 1 }, options: unique },
+      { name: 'tenant_interview_question', key: { tenantId: 1, interviewId: 1, questionId: 1, createdAt: -1 } },
+    ],
+  },
+  {
     name: 'credit_grants',
     validator: schema(['grantId', 'tenantId', 'credits', 'note', 'grantedBy', 'createdAt'], { grantId: str, tenantId: id, credits: { bsonType: ['int', 'long'], minimum: 1 }, note: str, grantedBy: str, createdAt: date }),
     indexes: [
@@ -427,7 +462,7 @@ export const collections: CollectionDef[] = [
   {
     name: 'llm_calls',
     validator: schema(['callId', 'tenantId', 'purpose', 'provider', 'model', 'costUsd', 'createdAt'], {
-      purpose: { enum: ['question_plan', 'interviewer_turn', 'evaluation', 'transcription', 'jd_draft', 'resume_screening', 'sales', 'follow_up', 'personality'] },
+      purpose: { enum: ['question_plan', 'interviewer_turn', 'evaluation', 'transcription', 'jd_draft', 'resume_screening', 'sales', 'follow_up', 'personality', 'coding'] },
       costUsd: num,
     }),
     indexes: [

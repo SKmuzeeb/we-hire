@@ -603,6 +603,67 @@ export type HonestyLevel = 'high' | 'moderate' | 'low' | 'unclear'
  * Personality and work-style observations from one interview's answers, with honesty. AI observations
  * backed by verbatim quotes, for a human reviewer: not a psychometric test, never part of the score.
  */
+/** One test case of a coding problem. Hidden tests are never sent to the candidate's browser before Submit. */
+export interface CodingTestCase {
+  input: string
+  expected: string
+  visible: boolean
+  explanation: string
+}
+export interface CodingQuestion {
+  questionId: string
+  position: number
+  title: string
+  difficulty: 'easy' | 'medium'
+  topic: string
+  statement: string
+  inputFormat: string
+  outputFormat: string
+  constraints: string
+  tests: CodingTestCase[]
+  /** The JavaScript solution that produced the expected outputs; never shown to candidates. */
+  referenceCode: string
+}
+export type CodingRoundStatus = 'pending' | 'generating' | 'ready' | 'in_progress' | 'completed' | 'failed'
+export interface CodingReviewDoc {
+  summary: string
+  problems: { title: string; verdict: string; timeComplexity: string; spaceComplexity: string; strengths: string[]; improvements: string[] }[]
+}
+/** Round 2 of an interview: a technical coding round, set when the recruiter schedules the interview. */
+export interface CodingRoundDoc {
+  tenantId: string
+  interviewId: string
+  jobDescriptionId: string
+  questionCount: number
+  visibleTests: number
+  status: CodingRoundStatus
+  error: string | null
+  questions: CodingQuestion[]
+  /** When question writing was claimed: a claim older than 5 minutes (server restart) may be taken over. */
+  claimedAt: Date | null
+  startedAt: Date | null
+  completedAt: Date | null
+  /** 0–100: the average share of tests passed by each problem's best submission. */
+  score: number | null
+  review: CodingReviewDoc | null
+  modelId: string | null
+  createdAt: Date
+  updatedAt: Date
+}
+export interface CodingSubmissionDoc {
+  submissionId: string
+  tenantId: string
+  interviewId: string
+  questionId: string
+  kind: 'run' | 'submit'
+  language: 'c' | 'cpp' | 'python' | 'java' | 'javascript'
+  code: string
+  passed: number
+  total: number
+  status: 'accepted' | 'wrong_answer' | 'compile_error' | 'runtime_error' | 'time_limit'
+  createdAt: Date
+}
+
 export interface PersonalityReportDoc {
   tenantId: string
   interviewId: string
@@ -695,7 +756,7 @@ export interface LlmCallDoc {
   callId: string
   tenantId: string
   interviewId: string | null
-  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription' | 'jd_draft' | 'resume_screening' | 'sales' | 'follow_up' | 'personality'
+  purpose: 'question_plan' | 'interviewer_turn' | 'evaluation' | 'transcription' | 'jd_draft' | 'resume_screening' | 'sales' | 'follow_up' | 'personality' | 'coding'
   provider: 'stub' | 'groq' | 'gemini'
   model: string
   inputTokens: number

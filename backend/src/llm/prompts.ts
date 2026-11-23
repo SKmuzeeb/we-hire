@@ -25,7 +25,7 @@ Respond ONLY with JSON: {"questions":[{"text":string,"competency":string,"weight
     },
     {
       role: 'user',
-      content: `Job: ${ctx.jd.title} (${ctx.jd.seniority})\nRequired skills: ${ctx.jd.requiredSkills.join(', ')}\nDescription:\n${ctx.jd.description.slice(0, 6000)}${ctx.avoid?.length ? `\n\nThe interview already has these questions. Do NOT repeat or rephrase any of them; cover different angles or skills:\n${ctx.avoid.slice(0, 30).map((q) => `- ${q.slice(0, 300)}`).join('\n')}` : ''}`,
+      content: `Job: ${ctx.jd.title} (${ctx.jd.seniority})\nRequired skills: ${ctx.jd.requiredSkills.join(', ')}\nDescription:\n${ctx.jd.description.slice(0, 6000)}${ctx.avoid?.length ? `\n\nThese questions are already in use (in this interview or for other candidates for the same job). Do NOT repeat or rephrase any of them; cover different angles or skills:\n${ctx.avoid.slice(-30).map((q) => `- ${q.slice(0, 300)}`).join('\n')}` : ''}`,
     },
   ]
 }

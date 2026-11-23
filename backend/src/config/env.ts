@@ -39,6 +39,15 @@ const schema = z.object({
   /** Vercel Cron sends it as a Bearer token to /internal/tick. */
   CRON_SECRET: z.string().default(''),
   /** Langfuse tracing of every AI call and LangGraph step. Off when the keys are empty. */
+  /**
+   * Technical coding round: candidates' code runs in Piston (open source, sandboxed). `local` runs JavaScript on
+   * this machine with no sandbox, for development only. Empty = piston when PISTON_URL is set, local outside
+   * production, otherwise the coding round is unavailable.
+   */
+  CODE_RUNNER: z.enum(['', 'piston', 'local', 'off']).default(''),
+  PISTON_URL: z.string().default(''),
+  /** Sent as the Authorization header (e.g. "Bearer …") when the runner sits behind a proxy. */
+  PISTON_TOKEN: z.string().default(''),
   LANGFUSE_PUBLIC_KEY: z.string().default(''),
   LANGFUSE_SECRET_KEY: z.string().default(''),
   LANGFUSE_BASE_URL: z.string().url().default('https://cloud.langfuse.com'),

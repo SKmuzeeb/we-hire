@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'sonner'
-import { AlertTriangle, CheckCircle2, ChevronDown, Copy, Download, FileUp, Loader2, Mail, MinusCircle, RefreshCw, ShieldAlert, Trash2, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, Copy, Download, FileUp, Loader2, Mail, MinusCircle, PlayCircle, RefreshCw, ShieldAlert, Trash2, XCircle } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge, type BadgeTone } from '@/components/ui/badge'
@@ -84,6 +84,9 @@ export function ResumeScreeningPage() {
   const [filter, setFilter] = useState<Filter>('all')
   const [open, setOpen] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  // Candidates ticked for scheduling (resume ids); only resumes with an email can be ticked.
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const navigate = useNavigate()
   const input = useRef<HTMLInputElement>(null)
   const canUpload = me?.role === 'admin' || me?.role === 'recruiter'
   const jd: JobDescription | undefined = jds.data?.find((j) => j.jobDescriptionId === jobDescriptionId)
@@ -154,6 +157,20 @@ export function ResumeScreeningPage() {
 
   const rows = useMemo(() => (list.data?.resumes ?? []).filter((r) => filter === 'all' || r.match?.tier === filter), [list.data, filter])
   const emails = rows.map((r) => r.email).filter((e): e is string => Boolean(e))
+  const pickable = rows.filter((r) => r.email)
+  const pickedRows = pickable.filter((r) => picked.has(r.resumeId))
+  const togglePick = (id: string) => setPicked((p) => {
+    const n = new Set(p)
+    if (n.has(id)) n.delete(id)
+    else n.add(id)
+    return n
+  })
+  const allPicked = pickable.length > 0 && pickedRows.length === pickable.length
+  /** Send the ticked candidates to the scheduler, with this job selected. */
+  const scheduleSelected = () =>
+    navigate('/interview-room', {
+      state: { jobDescriptionId: jd?.jobDescriptionId, candidates: pickedRows.map((r) => ({ name: r.candidateName ?? r.email!.split('@')[0], email: r.email! })) },
+    })
 
   const copyEmails = async () => {
     try {
@@ -296,6 +313,15 @@ export function ResumeScreeningPage() {
             <CardDescription>{jd ? 'Ranked by match score. A person reviews and decides who moves forward.' : 'Newest first. Choose a job above to rank them.'}</CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
+            {pickable.length > 0 && (
+              <label className="flex items-center gap-2 px-1 text-xs font-medium text-ink-secondary">
+                <input type="checkbox" className="size-4 accent-[var(--color-primary)]" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(pickable.map((r) => r.resumeId)))} />
+                Select all
+              </label>
+            )}
+            <Button size="sm" onClick={scheduleSelected} disabled={!pickedRows.length}>
+              <PlayCircle aria-hidden /> Schedule interviews ({pickedRows.length})
+            </Button>
             <Button variant="secondary" size="sm" onClick={copyEmails} disabled={!emails.length}>
               <Copy aria-hidden /> Copy emails ({emails.length})
             </Button>
@@ -340,6 +366,15 @@ export function ResumeScreeningPage() {
                         return (
                           <li key={r.resumeId} className="rounded-lg border border-border p-4">
                             <div className="flex flex-wrap items-start gap-4">
+                              <input
+                                type="checkbox"
+                                className="mt-1 size-4 shrink-0 accent-[var(--color-primary)] disabled:opacity-40"
+                                aria-label={`Select ${r.candidateName ?? r.fileName} for an interview`}
+                                title={r.email ? 'Select for an interview' : 'No email found in this resume'}
+                                disabled={!r.email}
+                                checked={picked.has(r.resumeId)}
+                                onChange={() => togglePick(r.resumeId)}
+                              />
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <p className="font-medium text-ink">{r.candidateName ?? r.fileName}</p>

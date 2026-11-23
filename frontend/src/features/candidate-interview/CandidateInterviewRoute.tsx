@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, Clock, Hand, PauseCircle, RotateCcw } from 'lucide-react'
 import { useServices } from '@/app/providers/ServicesContext'
@@ -14,6 +14,9 @@ import { AVATAR_URL, supportsWebGL } from './room/avatar3d/talkingAvatar'
 import { InterviewRoom } from './room/InterviewRoom'
 import type { Finish } from './room/useInterviewSession'
 
+// Round 2 (technical coding): its editor is large, so it loads only for interviews that have the round.
+const CodingRound = lazy(() => import('./coding/CodingRound'))
+
 type Stage =
   | { kind: 'loading' }
   | { kind: 'error'; message: string }
@@ -22,7 +25,7 @@ type Stage =
   | { kind: 'unavailable' }
   | { kind: 'review' }
   | { kind: 'closed' }
-  | { kind: 'preflight'; session: CandidateSession } | { kind: 'interview'; session: CandidateSession } | { kind: 'done'; finish: Finish }
+  | { kind: 'preflight'; session: CandidateSession } | { kind: 'interview'; session: CandidateSession } | { kind: 'done'; finish: Finish } | { kind: 'coding' }
 
 function Centered({ icon: Icon, tone, title, children }: { icon: typeof CheckCircle2; tone: string; title: string; children?: ReactNode }) {
   return (
@@ -80,6 +83,8 @@ export function CandidateInterviewRoute() {
   const [stage, setStage] = useState<Stage>({ kind: 'loading' })
   const [language, setLanguage] = useState<Language>('en')
   const [starting, setStarting] = useState(false)
+  // Whether this interview has a coding round still to do (from the session).
+  const codingPending = useRef(false)
 
   const load = useCallback(async () => {
     if (!token) {
@@ -90,11 +95,14 @@ export function CandidateInterviewRoute() {
     try {
       const session = await api.candidateSession()
       if (session.interviewId !== sessionId) throw new Error('This link does not match the interview')
+      codingPending.current = Boolean(session.coding && session.coding.status !== 'completed')
       // G2: each final state gets its own honest message (an expired link is not "complete").
       if (session.linkExpired) setStage({ kind: 'expired', deadlineAt: session.deadlineAt })
       else if (session.status === 'platform_failed') setStage({ kind: 'unavailable' })
       else if (session.awaitingReview) setStage({ kind: 'review' })
       else if (session.status === 'decided') setStage({ kind: 'closed' })
+      // Voice round done and a coding round still to do: go on to round 2.
+      else if (session.finalised && session.status !== 'withdrawn' && codingPending.current && !session.awaitingReview) setStage({ kind: 'coding' })
       else if (session.finalised) setStage({ kind: 'done', finish: session.status === 'withdrawn' ? 'withdrawn' : 'completed' })
       else setStage({ kind: 'preflight', session })
     } catch (err) {
@@ -122,6 +130,11 @@ export function CandidateInterviewRoute() {
   const finish = useCallback(
     (f: Finish) => {
       media.stop()
+      if (f === 'completed' && codingPending.current) {
+        // Round 2 starts from its own screen (full screen again from a click there).
+        setStage({ kind: 'coding' })
+        return
+      }
       void exitFullscreen()
       setStage({ kind: 'done', finish: f })
     },
@@ -209,6 +222,19 @@ export function CandidateInterviewRoute() {
             void load()
           }}
         />
+      )
+    case 'coding':
+      return (
+        <Suspense fallback={<p className="p-8 text-center text-sm text-ink-muted" role="status">Loading the coding round…</p>}>
+          <CodingRound
+            api={api}
+            interviewId={sessionId}
+            onDone={() => {
+              codingPending.current = false
+              setStage({ kind: 'done', finish: 'completed' })
+            }}
+          />
+        </Suspense>
       )
     case 'done':
       return stage.finish === 'completed' ? (

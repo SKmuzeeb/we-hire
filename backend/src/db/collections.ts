@@ -8,6 +8,8 @@ import type {
   CreditGrantDoc,
   FollowUpDoc,
   PersonalityReportDoc,
+  CodingRoundDoc,
+  CodingSubmissionDoc,
   IntegrityEventDoc,
   IntegritySnapshotDoc,
   PitchSessionDoc,
@@ -59,6 +61,8 @@ export interface Collections {
   integritySnapshots: Collection<IntegritySnapshotDoc>
   followUps: Collection<FollowUpDoc>
   personalityReports: Collection<PersonalityReportDoc>
+  codingRounds: Collection<CodingRoundDoc>
+  codingSubmissions: Collection<CodingSubmissionDoc>
   salesProspects: Collection<SalesProspectDoc>
   salesCalls: Collection<SalesCallDoc>
   pitchSessions: Collection<PitchSessionDoc>
@@ -95,6 +99,8 @@ export function getCollections(db: Db): Collections {
     integritySnapshots: db.collection('integrity_snapshots'),
     followUps: db.collection('follow_ups'),
     personalityReports: db.collection('personality_reports'),
+    codingRounds: db.collection('coding_rounds'),
+    codingSubmissions: db.collection('coding_submissions'),
     salesProspects: db.collection('sales_prospects'),
     salesCalls: db.collection('sales_calls'),
     pitchSessions: db.collection('pitch_sessions'),

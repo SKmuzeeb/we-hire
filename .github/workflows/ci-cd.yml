@@ -1,23 +1,23 @@
-# VivaXAI CI/CD on GitHub Actions: the only place Catalyst is deployed from (Bitbucket runs tests only).
+# HIRENZO CI/CD on GitHub Actions: the only place Catalyst is deployed from (Bitbucket runs tests only).
+# Three environments in the HIRENZO Catalyst project, one AppSail each:
 #
-#   push to dev    -> tests -> deploy to Catalyst Development    (environment "development")
-#   PR dev -> main -> tests only, shown as checks on the pull request
-#   merge the PR   -> tests -> deploy main's build to Catalyst, then promote it to Production in the
-#                     Catalyst console (Catalyst only allows AppSail production from there)
-#                     (environment "production"; Vercel keeps deploying main on its own)
-#   Run workflow   -> tests, plus the slow scenario, crash-recovery and load tests
+#   push to dev   -> tests -> AppSail hirenzo-dev   (GitHub environment "development")
+#   push to qa    -> tests -> AppSail hirenzo-qa    (GitHub environment "qa")
+#   push to main  -> tests -> AppSail hirenzo       (GitHub environment "production"; Vercel deploys main too)
+#   pull requests into dev / qa / main -> tests only, shown as checks
+#   Run workflow  -> tests, plus the slow scenario, crash-recovery and load tests
 #
-# Tests need no secrets. Deploys use the secrets BACKEND_ENV_B64 (backend/.env, base64) and
-# CATALYST_TOKEN (catalyst token:generate), and the variable CATALYST_APP_URL.
+# Tests need no secrets. Deploys use the secrets BACKEND_ENV_B64 (backend/.env, base64) and CATALYST_TOKEN
+# (catalyst token:generate). Each environment's address is in catalyst/urls.json (written by the deploy script).
 
 name: CI/CD
 
 on:
   push:
-    branches: [dev, main]
-  # A pull request dev -> main runs the tests (no deploy); merging it deploys the release.
+    branches: [dev, qa, main]
+  # Pull requests run the tests (no deploy); merging deploys that branch's environment.
   pull_request:
-    branches: [main]
+    branches: [dev, qa, main]
   workflow_dispatch:
     inputs:
       full:
@@ -106,18 +106,19 @@ jobs:
         run: npm run build
 
   deploy:
-    name: Deploy to Catalyst (${{ github.ref_name == 'dev' && 'Development' || 'release for Production' }})
+    name: Deploy to Catalyst (${{ github.ref_name == 'main' && 'production' || github.ref_name == 'qa' && 'qa' || 'development' }})
     if: github.event_name == 'push'
     needs: [backend, frontend]
     runs-on: ubuntu-22.04
     timeout-minutes: 15
-    # dev and main deploy to the same Catalyst app: one deploy at a time across branches.
+    # One Catalyst deploy at a time across branches (they share the build folder and the CLI token).
     concurrency:
       group: catalyst-deploy
       cancel-in-progress: false
     environment:
-      name: ${{ github.ref_name == 'dev' && 'development' || 'production' }}
-      url: ${{ vars.CATALYST_APP_URL }}
+      name: ${{ github.ref_name == 'main' && 'production' || github.ref_name == 'qa' && 'qa' || 'development' }}
+    env:
+      TARGET: ${{ github.ref_name == 'main' && 'prod' || github.ref_name == 'qa' && 'qa' || 'dev' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -138,12 +139,13 @@ jobs:
           CATALYST_TOKEN: ${{ secrets.CATALYST_TOKEN }}
         run: |
           echo "$BACKEND_ENV_B64" | base64 -d > backend/.env
-          node scripts/catalyst-deploy.mjs --url "${{ vars.CATALYST_APP_URL }}"
+          node scripts/catalyst-deploy.mjs --env "$TARGET"
       - name: Remove secrets from the runner
         if: always()
         run: rm -f backend/.env catalyst/appsail/app-config.json
       - name: Check the site is up
-        run: curl -fsS --retry 6 --retry-delay 10 --retry-all-errors "${{ vars.CATALYST_APP_URL }}/api/health"
-      - name: Next step for Production
-        if: github.ref_name == 'main'
-        run: echo "### Deployed to Catalyst. To put it live, open the Catalyst console → VIVAXAI → **Deploy to Production**." >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          URL=$(node -p "require('./catalyst/urls.json')[process.env.TARGET] || ''")
+          [ -n "$URL" ] || { echo "No address for $TARGET in catalyst/urls.json (the first deploy writes it; commit it)."; exit 0; }
+          curl -fsS --retry 6 --retry-delay 10 --retry-all-errors "$URL/api/health"
+          echo "### HIRENZO $TARGET → $URL (commit ${GITHUB_SHA::7})" >> "$GITHUB_STEP_SUMMARY"

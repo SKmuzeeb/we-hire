@@ -16,6 +16,7 @@ import { NON_ANSWERS } from '@/config/labels'
 import { formatDateTime } from '@/utils/format'
 import { IntegrityCard } from './IntegrityCard'
 import { PersonalityCard } from './PersonalityCard'
+import { CodingCard } from './CodingCard'
 import { FollowUpTrail } from './FollowUpTrail'
 
 
@@ -80,12 +81,14 @@ export function ReportDetailPage() {
           {!v.report ? (
             <div className="space-y-4">
               <Notice tone="info" title="Evaluation in progress">The worker has not produced a report for this interview yet.</Notice>
+              <CodingCard interviewId={v.interview.interviewId} />
               <IntegrityCard api={api} reportId={reportId} integrity={v.integrity} questionOrdinal={ordinal} />
             </div>
           ) : (
             <div className="grid gap-6 lg:grid-cols-3">
               <div className="space-y-4 lg:col-span-2">
                 <PersonalityCard api={api} reportId={reportId} initial={v.personality} canGenerate={me?.role === 'admin' || me?.role === 'recruiter' || me?.role === 'reviewer'} />
+                <CodingCard interviewId={v.interview.interviewId} />
                 {v.questions.map((q) => {
                   const e = v.evaluations.find((x) => x.questionId === q.questionId)
                   if (!e) return null

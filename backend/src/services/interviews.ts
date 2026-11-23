@@ -11,6 +11,7 @@ import { PLAN_PROMPT_VERSION, planSchema, RUBRIC_VERSION, type PlanQuestion } fr
 import { audit } from './audit.ts'
 import { interviewCost, recordLlmCall } from './costs.ts'
 import { enqueueJobTx } from './effects.ts'
+import { codingAvailability, codingStatus, newCodingRound, prepareCodingRound } from './coding.ts'
 
 const hide = { projection: { _id: 0 } } as const
 
@@ -24,6 +25,10 @@ export interface CreateInterviewInput {
   questionCount: number
   /** Questions reviewed and edited before scheduling (or from the simulator). Otherwise generated from the JD. */
   questions?: EditableQuestion[]
+  /** Questions other candidates in the same batch already have: a generated plan never repeats them. */
+  avoid?: string[]
+  /** Round 2: a technical coding round after the voice interview. */
+  coding?: { questionCount: number; visibleTests: number } | null
 }
 
 /** A question as a recruiter edits it: hand-written questions may have no key points yet. */
@@ -158,6 +163,7 @@ export async function createInterview(ctx: AppContext, p: Principal, correlation
   if (!jd) throw notFound('Job description')
   // Prepaid plans: no credit, no interview (checked again atomically below).
   await requireCredit(ctx, p.tenantId)
+  if (input.coding && !codingAvailability(ctx).available) throw new AppError(409, 'coding_unavailable', 'The coding round needs the code runner, which is not set up on this server.')
   const now = ctx.now()
   const emailNormalized = normalizeEmail(input.candidate.email)
   let candidate: CandidateDoc | null = await ctx.cols.candidates.findOne({ tenantId: p.tenantId, emailNormalized }, hide)
@@ -176,7 +182,7 @@ export async function createInterview(ctx: AppContext, p: Principal, correlation
   const interviewId = newId('int')
   const plan = input.questions
     ? { questions: input.questions, source: { provider: 'reviewed', modelId: 'edited before scheduling', promptVersion: PLAN_PROMPT_VERSION } }
-    : await buildPlan(ctx, p.tenantId, interviewId, jd, input.questionCount)
+    : await buildPlan(ctx, p.tenantId, interviewId, jd, input.questionCount, input.avoid ?? [])
   const questions = configure(interviewId, plan.questions, input.plannedDurationMin * 60)
   const doc: InterviewDoc = {
     interviewId,
@@ -224,10 +230,13 @@ export async function createInterview(ctx: AppContext, p: Principal, correlation
   await withTransaction(ctx.database.client, async (session) => {
     await useCreditTx(ctx, session, p.tenantId)
     await ctx.cols.interviews.insertOne({ ...doc }, { session })
+    if (input.coding) await ctx.cols.codingRounds.insertOne(newCodingRound(p.tenantId, interviewId, jd.jobDescriptionId, input.coding, now), { session })
     // G1: if the candidate never starts, the interview expires at its deadline (no charge, a person decides).
     await enqueueJobTx(ctx, session, { jobId: `expiry:${interviewId}:not_started`, tenantId: p.tenantId, kind: 'expiry', interviewId, runAt: doc.deadlineAt, payload: { notStarted: true } })
   })
-  await audit(ctx, p, correlationId, { action: 'interview.scheduled', resourceType: 'interview', resourceId: interviewId, interviewId, metadata: { channel: input.channel, questions: questions.length, planSource: plan.source.provider } })
+  // The coding problems are written in the background, so they are ready long before the voice round ends.
+  if (input.coding) prepareCodingRound(ctx, p.tenantId, interviewId)
+  await audit(ctx, p, correlationId, { action: 'interview.scheduled', resourceType: 'interview', resourceId: interviewId, interviewId, metadata: { channel: input.channel, questions: questions.length, planSource: plan.source.provider, codingQuestions: input.coding?.questionCount ?? 0 } })
   return { interview: doc, candidateLink: candidateLink(ctx, doc) }
 }
 
@@ -320,9 +329,10 @@ export async function candidateSession(ctx: AppContext, p: Principal, interviewI
   requireInterviewAccess(p, interviewId)
   const iv = await ctx.cols.interviews.findOne({ tenantId: p.tenantId, interviewId }, hide)
   if (!iv) throw notFound('Interview')
-  const [last, partials] = await Promise.all([
+  const [last, partials, coding] = await Promise.all([
     ctx.cols.events.find({ tenantId: p.tenantId, interviewId }, { projection: { seq: 1 } }).sort({ seq: -1 }).limit(1).toArray(),
     ctx.cols.segments.find({ tenantId: p.tenantId, interviewId, excludedReason: null }, { projection: { _id: 0, questionId: 1, transcript: 1, seq: 1 } }).sort({ seq: 1 }).toArray(),
+    codingStatus(ctx, p.tenantId, interviewId),
   ])
   const answered = new Set(iv.progress.filter((x) => x.status === 'answered').map((x) => x.questionId))
   const drafts: Record<string, string> = {}
@@ -348,6 +358,8 @@ export async function candidateSession(ctx: AppContext, p: Principal, interviewI
     awaitingReview: iv.status === 'interrupted' && iv.continuationCount >= POLICY.continuationLimit + iv.continuationAllowance,
     // G2: the candidate page shows "this link has expired" (with the deadline) instead of a completion message.
     linkExpired: iv.status === 'expired' || (iv.status === 'scheduled' && ctx.now().getTime() >= iv.deadlineAt.getTime()),
+    // Round 2 (technical coding), when the recruiter added one: the room goes on to it after the last question.
+    coding,
   }
 }
 

@@ -1,3 +1,4 @@
+import { codingPrompt, type CodingTask } from './coding.ts'
 import { evaluationPrompt, followUpPrompt, jdDraftPrompt, personalityPrompt, planPrompt, screenPrompt, turnPrompt, type ChatMessage } from './prompts.ts'
 import { salesPrompt } from './salesPrompts.ts'
 import { LLMError, type EvaluationContext, type FollowUpContext, type JdDraftContext, type LLMProvider, type LLMResult, type PersonalityContext, type PlanContext, type SalesTask, type ScreenContext, type TurnContext, type Usage } from './types.ts'
@@ -193,6 +194,11 @@ export class GroqProvider implements LLMProvider {
       default:
         return this.chat(this.cfg.evalModel, salesPrompt(task), 0, 2500)
     }
+  }
+
+  coding(task: CodingTask) {
+    // The large model: problems need a correct reference solution and many tests; reviews need judgement.
+    return task.kind === 'problems' ? this.chat(this.cfg.evalModel, codingPrompt(task), 0.6, 9000, Math.floor(Math.random() * 1_000_000)) : this.chat(this.cfg.evalModel, codingPrompt(task), 0.2, 4000)
   }
 
   async transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te'): Promise<LLMResult<{ text: string; confidence: number | null }>> {

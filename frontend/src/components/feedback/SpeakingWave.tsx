@@ -3,13 +3,13 @@ import { useEffect, useRef } from 'react'
 /** Three soft glowing curves, like an assistant's "speaking" wave. `dark` for dark backgrounds, `light` for light ones. */
 const PALETTES = {
   dark: [
-    { color: '#818cf8', freq: 2.2, speed: 2.4, amp: 1, width: 2.2, opacity: 0.95 },
+    { color: '#a8c9ff', freq: 2.2, speed: 2.4, amp: 1, width: 2.2, opacity: 0.95 },
     { color: '#c084fc', freq: 3.1, speed: -1.8, amp: 0.75, width: 1.8, opacity: 0.8 },
     { color: '#67e8f9', freq: 1.6, speed: 1.3, amp: 0.55, width: 1.4, opacity: 0.6 },
   ],
   light: [
-    { color: '#4f46e5', freq: 2.2, speed: 2.4, amp: 1, width: 2.6, opacity: 0.9 },
-    { color: '#7c3aed', freq: 3.1, speed: -1.8, amp: 0.75, width: 2, opacity: 0.7 },
+    { color: '#1455c0', freq: 2.2, speed: 2.4, amp: 1, width: 2.6, opacity: 0.9 },
+    { color: '#4288f5', freq: 3.1, speed: -1.8, amp: 0.75, width: 2, opacity: 0.7 },
     { color: '#06b6d4', freq: 1.6, speed: 1.3, amp: 0.55, width: 1.6, opacity: 0.6 },
   ],
 }

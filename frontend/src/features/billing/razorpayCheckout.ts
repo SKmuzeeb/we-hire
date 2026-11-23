@@ -52,7 +52,7 @@ export async function payWithRazorpay(checkout: RazorpayCheckout, opts: { descri
       name: checkout.name,
       description: opts.description,
       prefill: opts.prefill,
-      theme: { color: '#4f46e5' },
+      theme: { color: '#1455c0' },
       handler: (r: RazorpaySuccess) => resolve(r),
       modal: { ondismiss: () => resolve(null), confirm_close: true },
     })

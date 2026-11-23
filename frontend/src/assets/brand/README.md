@@ -10,6 +10,6 @@
 
 In the app, use the `Logo`, `LogoMark` and `Wordmark` components (`src/components/layout/Logo.tsx`), which draw the same mark with the theme's primary and accent colours.
 
-**The mark ("the bridge"):** two forward-leaning pillars — the employer (indigo) and the candidate (violet, a step higher for career progression) — joined by a rising band woven over the first and under the second: a match, and a move forward.
+**The mark ("the bridge"):** two forward-leaning pillars — the employer (deep blue #1455c0) and the candidate (bright blue #4288f5, a step higher for career progression) — joined by a rising band woven over the first and under the second: a match, and a move forward.
 
 **Wordmark:** HIRENZO in capitals, Inter Bold, letter spacing 0.18em. Clear space around the logo: at least the width of one pillar.

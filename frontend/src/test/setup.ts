@@ -35,3 +35,12 @@ Element.prototype.scrollIntoView = function () {
 // jsdom does not implement media playback.
 HTMLMediaElement.prototype.play = () => Promise.resolve()
 HTMLMediaElement.prototype.pause = () => {}
+
+// jsdom has no layout: CodeMirror (coding round editor) measures text ranges, so give ranges empty rectangles.
+if (typeof Range !== 'undefined' && !Range.prototype.getClientRects) {
+  const empty = { x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0, toJSON: () => ({}) } as DOMRect
+  Range.prototype.getClientRects = function () {
+    return Object.assign([], { item: () => null }) as unknown as DOMRectList
+  }
+  Range.prototype.getBoundingClientRect = () => empty
+}

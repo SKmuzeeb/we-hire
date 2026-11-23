@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
-import { Copy, ExternalLink, ListChecks, PlayCircle } from 'lucide-react'
+import { CheckCircle2, Code2, Copy, ExternalLink, ListChecks, PlayCircle, XCircle } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -13,7 +13,9 @@ import { useServices } from '@/app/providers/ServicesContext'
 import { useAuth } from '@/app/providers/AuthContext'
 import { useAsync } from '@/hooks/useAsync'
 import { ApiError } from '@/api/client'
-import type { EditableQuestion, Interview } from '@/api/types'
+import type { EditableQuestion, EmailProvider, Interview, InviteEmail } from '@/api/types'
+import { Progress } from '@/components/ui/misc'
+import { CandidateEmails, mergeCandidates, parseCandidates, type CandidateEntry } from './CandidateEmails'
 import { InviteEmailStatus, inviteToast } from '@/features/interviews/InviteEmails'
 import { QuestionEditor, questionProblems } from '@/features/interviews/QuestionEditor'
 
@@ -22,21 +24,46 @@ const clampCount = (n: number) => Math.max(1, Math.min(20, Math.round(n) || 1))
 
 const TIMEZONES = ['Asia/Kolkata', 'Asia/Singapore', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles', 'Australia/Sydney', 'UTC']
 
+/** One row of a batch: scheduled (with its link) or failed (with the reason). */
+interface BatchResult {
+  candidate: CandidateEntry
+  interview?: Interview
+  candidateLink?: string
+  invite?: InviteEmail | null
+  error?: string
+}
+
+const asEditable = (iv: Interview): EditableQuestion[] => iv.questions.map((q) => ({ text: q.text, competency: q.competency, weight: q.weight, answerType: q.answerType, keyPoints: q.keyPoints }))
+const errorText = (err: unknown) =>
+  err instanceof ApiError ? `${err.message}${Array.isArray(err.body.issues) ? `: ${(err.body.issues as { path: string; message: string }[]).map((i) => `${i.path} ${i.message}`).join('; ')}` : ''}` : 'Could not schedule the interview'
+
 /**
- * Schedule an interview. Questions can be generated from the job description and reviewed first (edit, delete,
+ * Schedule interviews for one or many candidates (multi-email). Questions can be generated from the job description and reviewed first (edit, delete,
  * add, reorder, generate more), or generated automatically when scheduling. The backend stores them and returns
- * a signed candidate link.
+ * a signed candidate link. With several candidates, each gets their own interview and, by default, their own
+ * questions: every new set is generated avoiding the questions the earlier candidates in the batch got.
  */
 export function InterviewRoomPage() {
   const { api } = useServices()
   const { me, refresh } = useAuth()
   const outOfCredits = Boolean(me?.creditsRequired) && (me?.credits ?? 0) < 1
   const jds = useAsync(() => api.jobDescriptions(), [])
-  const [form, setForm] = useState({ name: '', email: '', jobDescriptionId: '', channel: 'voice', timezone: 'Asia/Kolkata', plannedDurationMin: 30, deadlineHours: 72, questionCount: 8 })
+  // Candidates handed over from Resume Screening (the ATS shortlist).
+  const handoff = (useLocation().state ?? null) as { candidates?: CandidateEntry[]; jobDescriptionId?: string } | null
+  const [candidates, setCandidates] = useState<CandidateEntry[]>(() => mergeCandidates([], handoff?.candidates ?? []))
+  const [unique, setUnique] = useState(true)
+  // Round 2: an optional technical coding round after the voice interview (needs the code runner).
+  const codingInfo = useAsync(() => api.codingAvailability().catch(() => null), [])
+  const [coding, setCoding] = useState({ enabled: false, questionCount: 2, visibleTests: 2 })
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
+  const [results, setResults] = useState<BatchResult[] | null>(null)
+  const [form, setForm] = useState({ jobDescriptionId: handoff?.jobDescriptionId ?? '', channel: 'voice', timezone: 'Asia/Kolkata', plannedDurationMin: 30, deadlineHours: 72, questionCount: 8 })
   const [sendInvite, setSendInvite] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [created, setCreated] = useState<{ interview: Interview; candidateLink: string } | null>(null)
+  const okResults = (results ?? []).filter((r) => r.interview)
+  // One candidate scheduled: show its full detail view (questions, link, invite status).
+  const created = results?.length === 1 && results[0]!.interview ? { interview: results[0]!.interview, candidateLink: results[0]!.candidateLink! } : null
   const set = (k: keyof typeof form, v: string | number) => setForm((f) => ({ ...f, [k]: v }))
   // Questions generated for review; null until "Generate questions to review" is pressed.
   const [drafted, setDrafted] = useState<EditableQuestion[] | null>(null)
@@ -64,8 +91,19 @@ export function InterviewRoomPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const jobDescriptionId = form.jobDescriptionId || jds.data?.[0]?.jobDescriptionId
-    if (!form.name.trim() || !/^\S+@\S+\.\S+$/.test(form.email) || !jobDescriptionId) {
-      setError('Enter a candidate name, a valid email and a job description.')
+    // An address still in the box counts too.
+    const typed = (document.getElementById('c-emails') as HTMLInputElement | null)?.value ?? ''
+    const list = typed.trim() ? mergeCandidates(candidates, parseCandidates(typed).found) : candidates
+    if (!list.length || !jobDescriptionId) {
+      setError('Add at least one candidate email and choose a job description.')
+      return
+    }
+    if (list.some((c) => !c.name.trim())) {
+      setError('Every candidate needs a name.')
+      return
+    }
+    if (me?.creditsRequired && (me.credits ?? 0) < list.length) {
+      setError(`${list.length} candidates need ${list.length} interview credits; you have ${me.credits ?? 0}.`)
       return
     }
     const problems = drafted ? questionProblems(drafted) : []
@@ -75,18 +113,57 @@ export function InterviewRoomPage() {
     }
     setBusy(true)
     setError(null)
-    try {
-      const r = await api.createInterview({ candidate: { name: form.name.trim(), email: form.email.trim() }, jobDescriptionId, channel: form.channel, timezone: form.timezone, plannedDurationMin: Number(form.plannedDurationMin), deadlineHours: Number(form.deadlineHours), questionCount: clampCount(form.questionCount), sendInvite, ...(drafted ? { questions: drafted } : {}) })
-      setCreated(r)
-      setDrafted(null)
-      void refresh()
-      toast.success('Interview scheduled', { description: `${r.interview.questions.length} configured questions saved.` })
-      inviteToast(r.invite, r.emailProvider)
-    } catch (err) {
-      setError(err instanceof ApiError ? `${err.message}${Array.isArray(err.body.issues) ? `: ${(err.body.issues as { path: string; message: string }[]).map((i) => `${i.path} ${i.message}`).join('; ')}` : ''}` : 'Could not schedule the interview')
-    } finally {
-      setBusy(false)
+    setResults(null)
+    setProgress({ done: 0, total: list.length })
+    const out: BatchResult[] = []
+    const used: string[] = (drafted ?? []).map((q) => q.text)
+    let shared: EditableQuestion[] | null = drafted
+    for (const [i, candidate] of list.entries()) {
+      // Unique: the reviewed list goes to the first candidate; everyone after gets a fresh set avoiding all earlier ones.
+      // Shared: everyone gets the reviewed list (or the first candidate's generated one).
+      const questions = unique ? (i === 0 ? drafted : null) : shared
+      try {
+        const r = await api.createInterview({
+          candidate: { name: candidate.name.trim(), email: candidate.email.trim() },
+          jobDescriptionId,
+          channel: form.channel,
+          timezone: form.timezone,
+          plannedDurationMin: Number(form.plannedDurationMin),
+          deadlineHours: Number(form.deadlineHours),
+          questionCount: clampCount(form.questionCount),
+          sendInvite,
+          coding: coding.enabled ? { questionCount: coding.questionCount, visibleTests: coding.visibleTests } : null,
+          ...(questions ? { questions } : used.length ? { avoid: used.slice(-60) } : {}),
+        })
+        used.push(...r.interview.questions.map((q) => q.text))
+        if (!shared) shared = asEditable(r.interview)
+        out.push({ candidate, interview: r.interview, candidateLink: r.candidateLink, invite: r.invite })
+        if (list.length === 1) inviteToast(r.invite, r.emailProvider as EmailProvider)
+      } catch (err) {
+        out.push({ candidate, error: errorText(err) })
+        // Out of credits: the rest would fail the same way.
+        if (err instanceof ApiError && err.status === 402) {
+          for (const rest of list.slice(i + 1)) out.push({ candidate: rest, error: 'Not scheduled: no interview credits left.' })
+          setResults([...out])
+          break
+        }
+      }
+      setProgress({ done: out.length, total: list.length })
+      setResults([...out])
     }
+    setBusy(false)
+    setProgress(null)
+    void refresh()
+    const ok = out.filter((r) => r.interview).length
+    if (ok) {
+      setDrafted(null)
+      // Failed candidates stay in the list so they can be retried.
+      setCandidates(list.filter((c) => out.some((r) => r.candidate.email === c.email && r.error)))
+    }
+    if (list.length === 1 && ok) toast.success('Interview scheduled', { description: `${out[0]!.interview!.questions.length} configured questions saved.` })
+    else if (ok === list.length) toast.success(`${ok} interviews scheduled`, { description: unique ? 'Every candidate has their own questions.' : 'All candidates share the same questions.' })
+    else if (ok) toast.warning(`${ok} of ${list.length} interviews scheduled`, { description: 'The failed ones stay in the list: fix and try again.' })
+    else setError(out[0]?.error ?? 'Could not schedule the interview')
   }
 
   return (
@@ -117,13 +194,12 @@ export function InterviewRoomPage() {
             <QueryState state={jds} rows={6}>
               {(list) => (
                 <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit} noValidate>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="c-name">Candidate name</Label>
-                    <Input id="c-name" value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Synthetic Candidate" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="c-email">Candidate email</Label>
-                    <Input id="c-email" type="email" value={form.email} onChange={(e) => set('email', e.target.value)} placeholder="name@candidate.example.test" />
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="c-emails">Candidate emails</Label>
+                      {candidates.length > 0 && <span className="text-xs text-ink-muted tabular-nums">{candidates.length} candidate{candidates.length === 1 ? '' : 's'}</span>}
+                    </div>
+                    <CandidateEmails value={candidates} onChange={setCandidates} disabled={busy} />
                   </div>
                   <div className="space-y-1.5 sm:col-span-2">
                     <div className="flex items-center justify-between">
@@ -179,6 +255,66 @@ export function InterviewRoomPage() {
                       <Input id="c-dl" type="number" min={1} max={720} value={form.deadlineHours} onChange={(e) => set('deadlineHours', Number(e.target.value))} />
                     </div>
                   </div>
+                  <div className="rounded-md border border-border p-3 sm:col-span-2">
+                    <label className="flex items-start gap-2 text-sm text-ink">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4 accent-[var(--color-primary)]"
+                        checked={coding.enabled}
+                        disabled={!codingInfo.data?.available}
+                        onChange={(e) => setCoding((c) => ({ ...c, enabled: e.target.checked }))}
+                      />
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <Code2 aria-hidden className="size-4 text-primary" /> Add a technical coding round
+                        </span>
+                        <span className="block text-xs text-ink-secondary">
+                          {codingInfo.data?.available
+                            ? `After the voice interview the candidate solves DSA problems written for this job, in ${codingInfo.data.allLanguages.filter((l) => l.runnable).map((l) => l.label).join(', ')}. Code runs against visible and hidden tests; you get the score, the code and an AI review.`
+                            : codingInfo.loading
+                              ? 'Checking the code runner…'
+                              : 'Needs the code runner (PISTON_URL) on the server.'}
+                        </span>
+                      </span>
+                    </label>
+                    {coding.enabled && (
+                      <div className="mt-3 grid grid-cols-2 gap-3 pl-6">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="c-cq">Coding problems</Label>
+                          <Select id="c-cq" value={coding.questionCount} onChange={(e) => setCoding((c) => ({ ...c, questionCount: Number(e.target.value) }))}>
+                            {[1, 2, 3].map((n) => (
+                              <option key={n} value={n}>
+                                {n}
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="c-ct">Visible tests each</Label>
+                          <Select id="c-ct" value={coding.visibleTests} onChange={(e) => setCoding((c) => ({ ...c, visibleTests: Number(e.target.value) }))}>
+                            {[1, 2, 3].map((n) => (
+                              <option key={n} value={n}>
+                                {n} + 4 hidden
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  {candidates.length > 1 && (
+                    <label className="flex items-start gap-2 rounded-md border border-primary/20 bg-primary-soft/60 p-3 text-sm text-ink sm:col-span-2">
+                      <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-primary)]" checked={unique} onChange={(e) => setUnique(e.target.checked)} />
+                      <span>
+                        <span className="font-medium">Different questions for every candidate</span>
+                        <span className="block text-xs text-ink-secondary">
+                          {unique
+                            ? `Each of the ${candidates.length} candidates gets a fresh set from the job description that repeats no one else’s, so answers can’t be shared.${drafted ? ' Your reviewed list goes to the first candidate.' : ''}`
+                            : `All ${candidates.length} candidates get the same questions${drafted ? ' (your reviewed list)' : ''}.`}
+                        </span>
+                      </span>
+                    </label>
+                  )}
                   <label className="flex items-center gap-2 text-sm text-ink sm:col-span-2">
                     <input type="checkbox" className="size-4 accent-[var(--color-primary)]" checked={sendInvite} onChange={(e) => setSendInvite(e.target.checked)} />
                     Email the interview link to the candidate
@@ -188,9 +324,25 @@ export function InterviewRoomPage() {
                       {error}
                     </p>
                   )}
+                  {progress && progress.total > 1 && (
+                    <div className="space-y-1 sm:col-span-2" aria-live="polite">
+                      <Progress value={progress.done} max={progress.total} label="Scheduling progress" />
+                      <p className="text-xs text-ink-muted tabular-nums">
+                        Scheduling {Math.min(progress.done + 1, progress.total)} of {progress.total}… each candidate’s questions are written separately.
+                      </p>
+                    </div>
+                  )}
                   <Button type="submit" className="sm:col-span-2" disabled={busy}>
                     <PlayCircle aria-hidden />
-                    {busy ? (drafted ? 'Scheduling…' : 'Generating questions…') : sendInvite ? 'Schedule & email invite' : 'Schedule interview'}
+                    {busy
+                      ? (progress?.total ?? 0) > 1 || drafted
+                        ? 'Scheduling…'
+                        : 'Generating questions…'
+                      : candidates.length > 1
+                        ? `Schedule ${candidates.length} interviews${sendInvite ? ' & email invites' : ''}`
+                        : sendInvite
+                          ? 'Schedule & email invite'
+                          : 'Schedule interview'}
                   </Button>
                 </form>
               )}
@@ -201,9 +353,11 @@ export function InterviewRoomPage() {
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>{created ? 'Interview scheduled' : drafted ? 'Review questions' : 'Configured questions'}</CardTitle>
+              <CardTitle>{created ? 'Interview scheduled' : results && results.length > 1 ? `${okResults.length} of ${results.length} interviews scheduled` : drafted ? 'Review questions' : 'Configured questions'}</CardTitle>
               <CardDescription>
-                {created
+                {results && results.length > 1
+                  ? 'Each candidate has their own interview and link. Open one to see or edit its questions before the candidate starts.'
+                  : created
                   ? `Plan source: ${created.interview.questionPlanSource.provider} (${created.interview.questionPlanSource.modelId}). Only these question IDs are ever asked or scored.`
                   : drafted
                     ? 'Edit the wording, skill, weight and key points; delete, reorder or add your own. These exact questions are saved when you schedule.'
@@ -212,7 +366,13 @@ export function InterviewRoomPage() {
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
-            {created ? (
+            {results && results.length > 1 ? (
+              <BatchResults results={results} />
+            ) : results?.length === 1 && results[0]!.error ? (
+              <Notice tone="warning" title="Not scheduled">
+                {results[0]!.error}
+              </Notice>
+            ) : created ? (
               <>
                 <div className="flex flex-wrap gap-2">
                   <Button
@@ -272,5 +432,60 @@ export function InterviewRoomPage() {
         </Card>
       </div>
     </>
+  )
+}
+
+/** The outcome of a multi-candidate batch: one row per candidate with their link, question count and invite. */
+function BatchResults({ results }: { results: BatchResult[] }) {
+  const ok = results.filter((r) => r.interview)
+  const copyAll = () => {
+    void navigator.clipboard?.writeText(ok.map((r) => `${r.candidate.name} <${r.candidate.email}>: ${r.candidateLink}`).join('\n'))
+    toast.success(`${ok.length} candidate links copied`)
+  }
+  return (
+    <div className="space-y-3">
+      {ok.length > 0 && (
+        <Button variant="secondary" size="sm" onClick={copyAll}>
+          <Copy aria-hidden /> Copy all links ({ok.length})
+        </Button>
+      )}
+      <ul className="divide-y divide-border rounded-md border border-border" aria-label="Scheduled candidates">
+        {results.map((r) => (
+          <li key={r.candidate.email} className="flex items-start gap-3 p-3">
+            {r.interview ? <CheckCircle2 aria-label="Scheduled" className="mt-0.5 size-4 shrink-0 text-success" /> : <XCircle aria-label="Failed" className="mt-0.5 size-4 shrink-0 text-danger" />}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-ink">{r.candidate.name}</p>
+              <p className="truncate text-xs text-ink-muted">{r.candidate.email}</p>
+              {r.error ? (
+                <p className="mt-1 text-xs text-danger">{r.error}</p>
+              ) : (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <Badge tone="primary">{r.interview!.questions.length} questions</Badge>
+                  {r.invite && <Badge>{r.invite.status === 'skipped' ? 'invite skipped' : 'invite queued'}</Badge>}
+                </div>
+              )}
+            </div>
+            {r.interview && (
+              <div className="flex shrink-0 gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Copy link for ${r.candidate.email}`}
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(r.candidateLink!)
+                    toast.success('Candidate link copied')
+                  }}
+                >
+                  <Copy aria-hidden />
+                </Button>
+                <Button asChild variant="ghost" size="sm">
+                  <Link to={`/interviews/${r.interview.interviewId}`}>Details</Link>
+                </Button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

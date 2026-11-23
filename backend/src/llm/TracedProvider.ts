@@ -1,4 +1,5 @@
 import { traceGeneration } from '../observability/langfuse.ts'
+import type { CodingTask } from './coding.ts'
 import type { EvaluationContext, FollowUpContext, JdDraftContext, LLMProvider, PersonalityContext, PlanContext, SalesTask, ScreenContext, TurnContext } from './types.ts'
 
 /**
@@ -52,6 +53,12 @@ export class TracedProvider implements LLMProvider {
     // Business contacts' words stay out of Langfuse: only the task and conversation length.
     const size = 'transcript' in task ? task.transcript.length : 0
     return traceGeneration(`sales-${task.kind.replace('_', '-')}`, task.kind === 'call_feedback' || task.kind === 'practice_score' ? this.evalModel : this.chatModel, { kind: task.kind, lines: size }, () => this.inner.sales(task))
+  }
+
+  coding(task: CodingTask) {
+    // Candidate code stays out of Langfuse: only the job and the counts.
+    const input = task.kind === 'problems' ? { kind: task.kind, title: task.title, count: task.count, tests: task.testsPerProblem } : { kind: task.kind, problems: task.work.length }
+    return traceGeneration(`coding-${task.kind}`, this.evalModel, input, () => this.inner.coding(task))
   }
 
   transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te') {

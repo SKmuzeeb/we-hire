@@ -1,68 +1,115 @@
 @import 'tailwindcss';
 
 /*
- * HIRENZO design tokens. See docs/DESIGN_SYSTEM.md.
+ * HIRENZO design tokens: navy / indigo-blue (Hire Target family). See docs/DESIGN_SYSTEM.md.
  * Semantic names only — components never reference raw palette values.
  */
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
 
-  /* Surfaces */
-  --color-canvas: #f7f8fb;
-  --color-surface: #ffffff;
-  --color-surface-muted: #f2f4f8;
-  --color-surface-sunken: #eceff5;
+  /* Brand: navy + indigo-blue (no purple) */
+  --color-navy: #102342;
+  --color-navy-deep: #0b1931;
+  --color-navy-2: #172e52;
+  --color-indigo-blue: #1746a2;
+  --color-accent-blue: #4288f5;
+  --color-soft-blue: #a8c9ff;
+  --color-light-blue: #eaf1ff;
 
-  /* Ink (deep navy) */
-  --color-ink: #0f172a;
-  --color-ink-secondary: #475569;
-  --color-ink-muted: #64748b;
+  /* Surfaces */
+  --color-canvas: #f4f7fd;
+  --color-surface: #ffffff;
+  --color-surface-muted: #edf2fa;
+  --color-surface-sunken: #e5eaf3;
+  --color-surface-elevated: #fafbff;
+
+  /* Ink */
+  --color-ink: #101d36;
+  --color-ink-secondary: #52627e;
+  --color-ink-muted: #78869e;
   --color-ink-inverse: #ffffff;
+  --color-link: #1455c0;
 
   /* Borders */
-  --color-border: #e2e8f0;
-  --color-border-strong: #cbd5e1;
+  --color-border: #dce4f1;
+  --color-border-strong: #c8d5e8;
+  --color-focus: #3977d9;
+  --color-divider: #e5eaf3;
 
-  /* Brand (indigo / violet) */
-  --color-primary: #4f46e5;
-  --color-primary-hover: #4338ca;
-  --color-primary-soft: #eef2ff;
-  --color-primary-ink: #3730a3;
-  --color-accent: #7c3aed;
-  --color-accent-soft: #f5f3ff;
+  /* Primary actions (blue) and accent (indigo blue) */
+  --color-primary: #1455c0;
+  --color-primary-hover: #1045aa;
+  --color-primary-soft: #eaf1ff;
+  --color-primary-ink: #1746a2;
+  --color-accent: #1746a2;
+  --color-accent-soft: #eaf1ff;
 
   /* Status — reserved for state, always paired with an icon or label */
-  --color-success: #15803d;
-  --color-success-soft: #ecfdf3;
-  --color-warning: #b45309;
-  --color-warning-soft: #fffbeb;
-  --color-danger: #b91c1c;
-  --color-danger-soft: #fef2f2;
-  --color-info: #0369a1;
-  --color-info-soft: #f0f9ff;
+  --color-success: #168b70;
+  --color-success-soft: #e4f5ef;
+  --color-warning: #b47a27;
+  --color-warning-soft: #fff4de;
+  --color-danger: #c44552;
+  --color-danger-soft: #fceced;
+  --color-info: #2865b5;
+  --color-info-soft: #eaf2ff;
+
+  /* Live (interview in progress) — only for real live states */
+  --color-live: #10c9a5;
+  --color-live-soft: rgb(16 201 165 / 0.14);
 
   /* Chart series (validated: CVD-safe on light surface) */
-  --color-series-1: #4f46e5;
+  --color-series-1: #1455c0;
   --color-series-2: #eb6834;
 
-  /* Fullscreen interview room: the site's light, airy palette with a lavender canvas */
-  --color-room: #f5f6fd;
+  /* Fullscreen interview room: the site's light palette with a soft blue canvas */
+  --color-room: #f2f6fd;
   --color-room-surface: #ffffff;
-  --color-room-raised: #eef1fb;
-  --color-room-border: #e3e6f3;
-  --color-room-ink: #0f172a;
-  --color-room-muted: #5b6478;
+  --color-room-raised: #eaf1ff;
+  --color-room-border: #dce4f1;
+  --color-room-ink: #101d36;
+  --color-room-muted: #52627e;
 
+  /* Radius: controls 6 · inputs/buttons 10 · cards 14 · modals 18 */
   --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-2xl: 22px;
 
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
-  --shadow-overlay: 0 10px 30px -10px rgb(15 23 42 / 0.25), 0 4px 10px -4px rgb(15 23 42 / 0.1);
+  /* Shadows (navy-tinted, soft) */
+  --shadow-card: 0 8px 24px rgb(16 35 66 / 0.06);
+  --shadow-elevated: 0 12px 32px rgb(16 35 66 / 0.09);
+  --shadow-overlay: 0 20px 50px rgb(16 35 66 / 0.15);
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root {
+  --gradient-brand: linear-gradient(135deg, #102342 0%, #172f56 55%, #1e427d 100%);
+  --gradient-primary: linear-gradient(100deg, #1045aa 0%, #1455c0 100%);
+  --gradient-highlight: linear-gradient(90deg, #55b4ff 0%, #668eff 100%);
+}
+
+@utility bg-gradient-brand {
+  background-image: var(--gradient-brand);
+}
+@utility bg-gradient-primary {
+  background-image: var(--gradient-primary);
+}
+@utility text-gradient-highlight {
+  background-image: var(--gradient-highlight);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 @layer base {
+  /* Grid children shrink instead of stretching the page on phones. */
+  .grid > * {
+    min-width: 0;
+  }
   html,
   body {
     @apply bg-canvas text-ink font-sans antialiased;
@@ -74,7 +121,7 @@
   }
 
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-primary;
+    @apply outline-2 outline-offset-2 outline-focus;
   }
 
   ::selection {

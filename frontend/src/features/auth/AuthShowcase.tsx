@@ -38,15 +38,15 @@ export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }
         <h2 className="text-3xl leading-tight font-semibold tracking-tight xl:text-[2.5rem]" style={{ animation: 'wh-fade-up .7s both' }}>
           {mode === 'register' ? (
             <>
-              Interview every candidate. <span className="bg-gradient-to-r from-indigo-300 to-violet-300 bg-clip-text text-transparent">Fairly.</span>
+              Interview every candidate. <span className="bg-gradient-to-r from-[#55b4ff] to-[#8fb4ff] bg-clip-text text-transparent">Fairly.</span>
             </>
           ) : (
             <>
-              Welcome back to <span className="bg-gradient-to-r from-indigo-300 to-violet-300 bg-clip-text text-transparent">HIRENZO.</span>
+              Welcome back to <span className="bg-gradient-to-r from-[#55b4ff] to-[#8fb4ff] bg-clip-text text-transparent">HIRENZO.</span>
             </>
           )}
         </h2>
-        <p className="mt-4 text-base leading-relaxed text-indigo-100/70" style={{ animation: 'wh-fade-up .7s .1s both' }}>
+        <p className="mt-4 text-base leading-relaxed text-blue-100/70" style={{ animation: 'wh-fade-up .7s .1s both' }}>
           An AI interviewer asks, listens and scores with proof. Your team makes the call.
         </p>
 
@@ -59,7 +59,7 @@ export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">AI Interviewer</p>
-              <p className="text-xs text-indigo-200/80">Question 3 of 8</p>
+              <p className="text-xs text-blue-200/80">Question 3 of 8</p>
             </div>
             <span className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
               <span className="size-1.5 rounded-full bg-emerald-400" />
@@ -72,7 +72,7 @@ export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }
             <SpeakingWave />
           </div>
 
-          <p className="mt-5 text-sm leading-relaxed text-indigo-50/85" style={{ animation: 'wh-type 5s steps(48) 0.6s infinite' }}>
+          <p className="mt-5 text-sm leading-relaxed text-blue-50/85" style={{ animation: 'wh-type 5s steps(48) 0.6s infinite' }}>
             “I’d make the endpoint idempotent, so a retry never charges twice.”
           </p>
         </div>
@@ -80,8 +80,8 @@ export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }
 
       {/* One rotating product point */}
       <div className="relative mx-auto flex w-full max-w-md items-center justify-between gap-4">
-        <p key={i} className="flex items-center gap-2.5 text-sm text-indigo-100/80" style={{ animation: 'wh-fade-up .5s both' }}>
-          <f.icon aria-hidden className="size-4 text-indigo-300" />
+        <p key={i} className="flex items-center gap-2.5 text-sm text-blue-100/80" style={{ animation: 'wh-fade-up .5s both' }}>
+          <f.icon aria-hidden className="size-4 text-blue-300" />
           {f.text}
         </p>
         <div className="flex shrink-0 gap-1.5" aria-hidden>
