@@ -1,3 +1,5 @@
 {
-  "dev": "https://hirenzo-dev-50047959890.development.catalystappsail.in"
+  "dev": "https://hirenzo-dev-50047959890.development.catalystappsail.in",
+  "qa": "https://hirenzo-qa-50047959890.development.catalystappsail.in",
+  "prod": "https://hirenzo-50047959890.development.catalystappsail.in"
 }

@@ -45,6 +45,25 @@ delete env.PORT
 delete env.HOST
 Object.assign(env, { NODE_ENV: 'production', RUN_WORKER: 'true', SIMULATION_LAB_ENABLED: 'false' })
 
+// Each environment has its own database in the same Atlas cluster (like HITA's hita_dev / hita_qa / production):
+// production keeps MONGODB_DB_NAME from backend/.env (the live data); dev and qa get <name>_dev / <name>_qa.
+const baseDb = env.MONGODB_DB_NAME || 'wehire'
+if (target !== 'prod') env.MONGODB_DB_NAME = `${baseDb}_${target}`
+// Payments: dev and qa use the Cashfree sandbox (test) keys, so no real money moves there; production the live keys.
+const sandbox = { id: env.CASHFREE_SANDBOX_APP_ID, secret: env.CASHFREE_SANDBOX_SECRET_KEY }
+delete env.CASHFREE_SANDBOX_APP_ID
+delete env.CASHFREE_SANDBOX_SECRET_KEY
+if (target !== 'prod') {
+  if (sandbox.id && sandbox.secret) Object.assign(env, { CASHFREE_APP_ID: sandbox.id, CASHFREE_SECRET_KEY: sandbox.secret, CASHFREE_ENV: 'sandbox' })
+  else if (env.CASHFREE_ENV === 'production') {
+    // No sandbox keys: switch payments off rather than take real money in a test environment.
+    Object.assign(env, { CASHFREE_APP_ID: '', CASHFREE_SECRET_KEY: '', CASHFREE_ENV: 'sandbox' })
+    console.warn(`[${target}] no CASHFREE_SANDBOX_* keys: Cashfree is off in this environment.`)
+  }
+}
+if (target === 'prod' && env.MONGODB_DB_NAME !== baseDb) throw new Error('production must use the main database')
+console.log(`[${target}] database ${env.MONGODB_DB_NAME} · Cashfree ${env.CASHFREE_ENV || 'off'}`)
+
 const urls = existsSync(urlsPath) ? JSON.parse(readFileSync(urlsPath, 'utf8')) : {}
 const urlArg = arg('--url')
 const appUrl = (urlArg || urls[target] || '').replace(/\/$/, '')
