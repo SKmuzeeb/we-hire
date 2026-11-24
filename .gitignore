@@ -23,3 +23,6 @@ videos/
 skills-lock.json
 docs/ENGINEERING-REVIEW.md
 docs/INTERVIEW-QA.md
+
+# Per-environment settings (secrets) written by scripts/catalyst-deploy.mjs --write-env
+catalyst/environments/

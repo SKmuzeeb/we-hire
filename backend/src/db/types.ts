@@ -35,6 +35,8 @@ export interface UserDoc {
   status: 'active' | 'disabled'
   /** scrypt hash (auth/passwords.ts). Null until an invited teammate sets a password. */
   passwordHash?: string | null
+  /** The linked Google account ("sub") after "Continue with Google". */
+  googleSub?: string | null
   /** Set once the person proves they control the inbox (registration, invite or reset code). */
   emailVerifiedAt?: Date | null
   /** Session version: bumped on password reset so older tokens stop working. */

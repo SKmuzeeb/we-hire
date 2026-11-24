@@ -7,11 +7,11 @@ import { AppError } from '../app/errors.ts'
 import { authenticate, requireCandidateVerified } from '../auth/auth.ts'
 import { checkDatabase } from '../db/setup.ts'
 import { redact } from '../observability/redact.ts'
-import { forgotPassword, login, register, resendVerification, resetPassword, verifyEmail } from '../services/accounts.ts'
+import { forgotPassword, googleSignIn, login, register, resendVerification, resetPassword, verifyEmail } from '../services/accounts.ts'
 import { runBackground } from '../services/background.ts'
 import { isOutageOpen } from '../services/outage.ts'
 import { registerRoutes } from './routes.ts'
-import { assertNoOperators, emailOnlyBody, loginBody, parse, registerBody, resetPasswordBody, verifyEmailBody } from './validation.ts'
+import { assertNoOperators, emailOnlyBody, googleBody, loginBody, parse, registerBody, resetPasswordBody, verifyEmailBody } from './validation.ts'
 import { registerWebsite, splitUrl } from './website.ts'
 import { handleCashfreeWebhook, handleRazorpayWebhook } from '../services/billing.ts'
 import { twilioStatus, twilioTurn, twilioVoice } from '../services/sales.ts'
@@ -154,6 +154,12 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
   app.post('/auth/login', async (req) => {
     limited(req)
     return login(ctx, req.correlationId, parse(loginBody, req.body))
+  })
+  /** "Continue with Google": the client id for the button (null = hidden), and the ID token Google gave the browser. */
+  app.get('/auth/google/config', async () => ({ clientId: ctx.config.GOOGLE_CLIENT_ID || null }))
+  app.post('/auth/google', async (req) => {
+    limited(req)
+    return googleSignIn(ctx, req.correlationId, parse(googleBody, req.body))
   })
   /** Email a reset code (also used by invited teammates to set their first password). */
   app.post('/auth/forgot-password', async (req) => {

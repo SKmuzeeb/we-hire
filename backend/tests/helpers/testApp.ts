@@ -59,6 +59,7 @@ export const testConfig = {
   CODE_RUNNER: 'local',
   PISTON_URL: '',
   PISTON_TOKEN: '',
+  GOOGLE_CLIENT_ID: '',
   // Off for the general suites; tests/api/billing.test.ts turns it on.
   CREDITS_REQUIRED: false,
   BILLING_UNIT_AMOUNT: 5,

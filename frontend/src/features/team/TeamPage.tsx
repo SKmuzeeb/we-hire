@@ -90,9 +90,9 @@ export function TeamPage() {
   return (
     <>
       <PageHeader title="Team" description="Everyone in your company who can sign in. Each person only ever sees your company’s data." breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Team' }]} />
-      <div className="grid gap-6 lg:grid-cols-5">
+      <div className="grid items-start gap-6 xl:grid-cols-5">
         {isAdmin && (
-          <Card className="lg:col-span-2">
+          <Card className="xl:col-span-2">
             <CardHeader>
               <div>
                 <CardTitle>Invite teammates</CardTitle>
@@ -137,7 +137,7 @@ export function TeamPage() {
             </CardContent>
           </Card>
         )}
-        <Card className={isAdmin ? 'lg:col-span-3' : 'lg:col-span-5'}>
+        <Card className={isAdmin ? 'xl:col-span-3' : 'xl:col-span-5'}>
           <CardHeader>
             <div>
               <CardTitle>People</CardTitle>

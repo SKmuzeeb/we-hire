@@ -40,14 +40,14 @@ writeFileSync(
 // 3. Routing, security headers and the daily background run.
 const csp = [
   "default-src 'self'",
-  "script-src 'self' https://checkout.razorpay.com https://sdk.cashfree.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "script-src 'self' https://checkout.razorpay.com https://sdk.cashfree.com https://accounts.google.com/gsi/client",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
   "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://*.razorpay.com https://*.cashfree.com",
+  "img-src 'self' data: blob: https://*.razorpay.com https://*.cashfree.com https://*.googleusercontent.com",
   "media-src 'self' blob:",
-  "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://*.cashfree.com",
+  "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com https://*.cashfree.com https://accounts.google.com/gsi/",
   // The product walkthrough video on the welcome and billing screens.
-  'frame-src https://www.loom.com https://www.youtube-nocookie.com https://api.razorpay.com https://checkout.razorpay.com https://*.cashfree.com',
+  'frame-src https://accounts.google.com/gsi/ https://www.loom.com https://www.youtube-nocookie.com https://api.razorpay.com https://checkout.razorpay.com https://*.cashfree.com',
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "base-uri 'self'",

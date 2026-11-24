@@ -178,7 +178,7 @@ export function InterviewRoomPage() {
           to schedule candidates.
         </Notice>
       )}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <Card>
           <CardHeader>
             <div>
@@ -233,8 +233,8 @@ export function InterviewRoomPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="c-qc">Questions</Label>
-                    <div className="flex gap-2">
-                      <Input id="c-qc" type="number" min={1} max={20} value={drafted ? drafted.length : form.questionCount} disabled={!!drafted} onChange={(e) => set('questionCount', Number(e.target.value))} className="w-20" />
+                    <div className="flex flex-wrap gap-2">
+                      <Input id="c-qc" type="number" min={1} max={20} value={drafted ? drafted.length : form.questionCount} disabled={!!drafted} onChange={(e) => set('questionCount', Number(e.target.value))} className="w-20 shrink-0" />
                       <Button type="button" variant="secondary" disabled={generating || !list.length} onClick={() => void generate(clampCount(form.questionCount), 'replace')}>
                         <ListChecks aria-hidden />
                         {generating ? 'Generating…' : drafted ? 'Start over' : 'Generate to review'}
@@ -274,7 +274,7 @@ export function InterviewRoomPage() {
                       </span>
                     </label>
                     {coding.enabled && (
-                      <div className="mt-3 grid grid-cols-2 gap-3 pl-6">
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2 sm:pl-6">
                         <div className="space-y-1.5">
                           <Label htmlFor="c-cq">Coding problems</Label>
                           <Select id="c-cq" value={coding.questionCount} onChange={(e) => setCoding((c) => ({ ...c, questionCount: Number(e.target.value) }))}>

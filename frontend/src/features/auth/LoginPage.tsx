@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import type { CodeSent } from '@/api/types'
 import { Button } from '@/components/ui/button'
+import { GoogleButton } from './GoogleButton'
 import { AuthShowcase } from './AuthShowcase'
 import { Input, Label } from '@/components/ui/input'
 import { Logo } from '@/components/layout/Logo'
@@ -119,6 +120,7 @@ export function LoginPage() {
         <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
         </Button>
+        <GoogleButton text="signin_with" disabled={busy} onCredential={(credential) => void run(async () => acceptSession((await api.googleSignIn({ credential, mode: 'signin' })).token))} />
       </form>
     )
   } else if (mode === 'register') {
@@ -143,6 +145,18 @@ export function LoginPage() {
         <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={busy}>
           {busy ? 'Creating…' : 'Create account'}
         </Button>
+        <GoogleButton
+          text="signup_with"
+          disabled={busy}
+          onCredential={(credential) =>
+            void run(async () => {
+              // Your name and email come from Google; the company name comes from this form.
+              const companyName = (document.getElementById('company') as HTMLInputElement | null)?.value.trim() ?? ''
+              if (!companyName) throw new Error('Enter your company name first, then continue with Google.')
+              acceptSession((await api.googleSignIn({ credential, mode: 'register', companyName })).token)
+            })
+          }
+        />
       </form>
     )
   } else if (mode === 'verify') {

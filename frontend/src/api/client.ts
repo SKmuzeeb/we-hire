@@ -172,6 +172,9 @@ export class ApiClient {
     for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v))
     return this.request<Paged<InterviewListItem>>('GET', `/interviews?${p}`)
   }
+  /** "Continue with Google": the button's client id (null = not set up), and sign-in / sign-up with Google's ID token. */
+  googleConfig = () => this.request<{ clientId: string | null }>('GET', '/auth/google/config')
+  googleSignIn = (body: { credential: string; mode: 'signin' | 'register'; companyName?: string }) => this.request<{ token: string; expiresInS: number; created: boolean }>('POST', '/auth/google', { body })
   createInterview = (body: { candidate: { name: string; email: string }; jobDescriptionId: string; channel: string; timezone: string; plannedDurationMin: number; deadlineHours: number; questionCount: number; sendInvite?: boolean; questions?: EditableQuestion[]; avoid?: string[]; coding?: { questionCount: number; visibleTests: number } | null }) =>
     this.request<{ interview: Interview; candidateLink: string; invite: InviteEmail | null; emailProvider: EmailProvider }>('POST', '/interviews', { body })
   /** Generate questions to review (nothing is scheduled); `avoid` = questions already in the list. */

@@ -47,6 +47,8 @@ export const collections: CollectionDef[] = [
       { name: 'uniq_tenant_email', key: { tenantId: 1, emailNormalized: 1 }, options: unique },
       // Sign-in is by email alone, so one email is one account across all companies.
       { name: 'uniq_email', key: { emailNormalized: 1 }, options: unique },
+      // One HIRENZO account per Google account.
+      { name: 'uniq_googleSub', key: { googleSub: 1 }, options: { unique: true, partialFilterExpression: { googleSub: { $type: 'string' } } } },
     ],
   },
   {

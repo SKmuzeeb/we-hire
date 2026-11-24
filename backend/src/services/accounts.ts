@@ -9,6 +9,7 @@ import { newId, normalizeEmail } from '../domain/ids.ts'
 import { PRODUCT_NAME } from '../email/sender.ts'
 import { redact } from '../observability/redact.ts'
 import { audit } from './audit.ts'
+import { verifyGoogleIdToken } from '../auth/google.ts'
 
 /** Staff sessions last 12 hours; after that the person signs in again. */
 export const SESSION_TTL_S = 12 * 3600
@@ -206,6 +207,67 @@ export async function login(ctx: AppContext, correlationId: string, body: { emai
   await ctx.cols.users.updateOne({ userId: user.userId }, { $set: { failedLogins: 0, lockedUntil: null, lastLoginAt: now, updatedAt: now } })
   await audit(ctx, asPrincipal(user), correlationId, { action: 'account.signed_in', resourceType: 'user', resourceId: user.userId })
   return session(ctx, user)
+}
+
+/**
+ * "Continue with Google" (sign in and sign up). The ID token is verified on the server.
+ *   Account exists (by linked Google account, or same email) → signed in; Google account linked; email confirmed.
+ *   No account + sign-up with a company name → company and its admin are created, already verified, no password
+ *     ("Forgot password" adds one later). An email in PLATFORM_ADMIN_EMAILS becomes the product admin instead.
+ *   No account + sign-in → account_not_found (the page offers "Create account").
+ */
+export async function googleSignIn(ctx: AppContext, correlationId: string, body: { credential: string; mode: 'signin' | 'register'; companyName?: string }) {
+  if (!ctx.config.GOOGLE_CLIENT_ID) throw new AppError(503, 'google_not_configured', 'Sign in with Google is not set up yet. Use your email and password.')
+  const g = await (ctx.verifyGoogle ?? verifyGoogleIdToken)(body.credential, ctx.config.GOOGLE_CLIENT_ID)
+  if (!g.emailVerified) throw new AppError(403, 'google_email_unverified', 'Your Google email is not verified. Verify it with Google, or sign up with email and password.')
+  const emailNormalized = normalizeEmail(g.email)
+  const now = ctx.now()
+  const user = (await ctx.cols.users.findOne({ googleSub: g.sub })) ?? (await findByEmail(ctx, emailNormalized))
+  if (user) {
+    if (user.googleSub && user.googleSub !== g.sub) throw new AppError(409, 'google_account_mismatch', 'This email is linked to a different Google account. Sign in with your password.')
+    if (user.status !== 'active') throw forbidden('This account is disabled. Ask your company admin to turn it back on.')
+    const tenant = await ctx.cols.tenants.findOne({ tenantId: user.tenantId }, { projection: { _id: 0, status: 1 } })
+    if (tenant?.status !== 'active') throw forbidden('This company account is suspended. Contact support.')
+    // Google has confirmed this email: link the account, confirm the email, clear any lock.
+    await ctx.cols.users.updateOne({ userId: user.userId }, { $set: { googleSub: g.sub, emailVerifiedAt: user.emailVerifiedAt ?? now, failedLogins: 0, lockedUntil: null, lastLoginAt: now, updatedAt: now } })
+    await audit(ctx, asPrincipal(user), correlationId, { action: 'account.signed_in_google', resourceType: 'user', resourceId: user.userId })
+    return { ...session(ctx, user), created: false }
+  }
+  if (body.mode === 'signin') throw new AppError(404, 'account_not_found', 'There is no HIRENZO account for this Google email yet. Choose "Create account" to sign up with Google.')
+  const isPlatform = platformAdminEmails(ctx).has(emailNormalized)
+  const companyName = body.companyName?.trim()
+  if (!isPlatform && !companyName) throw badRequest('Enter your company name, then continue with Google.')
+  const tenantId = isPlatform ? PLATFORM_TENANT_ID : newId('tenant')
+  const fresh: UserDoc = {
+    userId: newId('usr'),
+    tenantId,
+    email: g.email,
+    emailNormalized,
+    displayName: g.name,
+    role: isPlatform ? 'platform_admin' : 'admin',
+    status: 'active',
+    passwordHash: null,
+    googleSub: g.sub,
+    emailVerifiedAt: now,
+    tokenVersion: 0,
+    failedLogins: 0,
+    lockedUntil: null,
+    lastLoginAt: now,
+    createdAt: now,
+    updatedAt: now,
+  }
+  try {
+    await withTransaction(ctx.database.client, async (s) => {
+      if (isPlatform) await ctx.cols.tenants.updateOne({ tenantId }, { $setOnInsert: { tenantId, name: `${PRODUCT_NAME} (product admin)`, status: 'active', createdAt: now, updatedAt: now } }, { upsert: true, session: s })
+      else await ctx.cols.tenants.insertOne({ tenantId, name: companyName!, status: 'active', createdAt: now, updatedAt: now }, { session: s })
+      await ctx.cols.users.insertOne(fresh, { session: s })
+    })
+  } catch (err) {
+    if (isDuplicateKeyError(err)) throw conflict('An account with this email already exists. Sign in instead.')
+    throw err
+  }
+  await audit(ctx, asPrincipal(fresh), correlationId, { action: 'account.registered_google', resourceType: 'user', resourceId: fresh.userId })
+  return { ...session(ctx, fresh), created: true }
 }
 
 /** "Forgot password": email a reset code if the account exists. The answer never says whether it does. */

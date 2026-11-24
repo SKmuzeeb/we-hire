@@ -156,7 +156,7 @@ export function CandidateEmails({
 
   return (
     <div className="space-y-2">
-      <div className="flex gap-2">
+      <div className="space-y-2">
         <Input
           id={inputId}
           value={draft}
@@ -170,14 +170,17 @@ export function CandidateEmails({
           aria-invalid={problem?.startsWith('Not') || undefined}
         />
         <input ref={fileInput} type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" aria-label={`Upload an Excel or CSV list of ${people}`} onChange={(e) => void onFile(e)} />
-        <Button type="button" variant="secondary" disabled={disabled || reading || value.length >= MAX_CANDIDATES} onClick={() => fileInput.current?.click()} title="Upload an Excel (.xlsx) or CSV file with Name and Email columns">
-          {reading ? <Loader2 aria-hidden className="animate-spin" /> : <FileSpreadsheet aria-hidden />}
-          <span className="hidden sm:inline">Upload Excel</span>
-        </Button>
-        <Button type="button" variant="ghost" onClick={downloadTemplate} aria-label="Download template" title="Download the sheet with the Name and Email headers, fill it in, then upload it">
-          <Download aria-hidden />
-          <span className="hidden sm:inline">Download template</span>
-        </Button>
+        {/* Buttons on their own row, wrapping: they never push the field out of a narrow card. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" variant="secondary" disabled={disabled || reading || value.length >= MAX_CANDIDATES} onClick={() => fileInput.current?.click()} title="Upload an Excel (.xlsx) or CSV file with Name and Email columns">
+            {reading ? <Loader2 aria-hidden className="animate-spin" /> : <FileSpreadsheet aria-hidden />}
+            Upload Excel / CSV
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={downloadTemplate} title="Download the sheet with the Name and Email headers, fill it in, then upload it">
+            <Download aria-hidden />
+            Download template
+          </Button>
+        </div>
       </div>
       {notice && !problem && (
         <p className="text-xs text-success" role="status">
@@ -199,7 +202,7 @@ export function CandidateEmails({
                 value={c.name}
                 disabled={disabled}
                 onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-                className="w-32 min-w-0 shrink rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-medium text-ink hover:border-border focus:border-focus focus:outline-none sm:w-40"
+                className="w-28 min-w-0 shrink rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-medium text-ink hover:border-border focus:border-focus focus:outline-none sm:w-36"
               />
               <span className="min-w-0 flex-1 truncate text-xs text-ink-secondary">{c.email}</span>
               <button type="button" disabled={disabled} onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label={`Remove ${c.email}`} className="rounded p-1 text-ink-muted hover:bg-surface-muted hover:text-danger">

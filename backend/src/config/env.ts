@@ -36,6 +36,8 @@ const schema = z.object({
   AUTH_SECRET: z.string().default(''),
   /** Comma-separated emails that become the product admin (cross-company view) when they register. */
   PLATFORM_ADMIN_EMAILS: z.string().default(''),
+  /** Google OAuth client id (Web application) for "Continue with Google"; empty = the button is hidden. */
+  GOOGLE_CLIENT_ID: z.string().trim().default(''),
   /** Vercel Cron sends it as a Bearer token to /internal/tick. */
   CRON_SECRET: z.string().default(''),
   /** Langfuse tracing of every AI call and LangGraph step. Off when the keys are empty. */

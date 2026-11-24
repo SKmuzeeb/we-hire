@@ -79,6 +79,7 @@ const code = z.string().trim().regex(/^\d{6}$/, 'must be the 6-digit code from t
 const password = z.string().min(1).max(128)
 export const registerBody = z.object({ name: text(120), email, password, companyName: text(160) }).strict()
 export const loginBody = z.object({ email, password }).strict()
+export const googleBody = z.object({ credential: z.string().min(20).max(8000), mode: z.enum(['signin', 'register']), companyName: z.string().trim().max(160).optional() }).strict()
 export const emailOnlyBody = z.object({ email }).strict()
 export const verifyEmailBody = z.object({ email, code }).strict()
 export const resetPasswordBody = z.object({ email, code, password }).strict()

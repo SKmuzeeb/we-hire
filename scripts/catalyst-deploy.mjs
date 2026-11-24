@@ -5,13 +5,15 @@
 //   node scripts/catalyst-deploy.mjs --env prod    → AppSail "hirenzo"       (branch main)
 //   --url <https://…>   the environment's address (FRONTEND_URL / CORS_ORIGIN); otherwise catalyst/urls.json
 //   --skip-build        reuse catalyst/appsail/build
+//   --write-env         only write catalyst/environments/<development|qa|production>.env (the exact settings that
+//                       environment gets — e.g. to paste into the Catalyst console for Production) and stop
 //   CATALYST_TOKEN=<token>  deploy without a logged-in CLI (CI)
 //
 // Settings come from backend/.env (CI writes it from the BACKEND_ENV_B64 secret) with the overrides below, and are
 // written into catalyst/appsail/app-config.json (git-ignored: it holds secrets). Values are never printed.
 // After a deploy the AppSail address the CLI prints is saved in catalyst/urls.json (committed; not secret).
 import { execSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined)
 const ENVIRONMENTS = { dev: 'hirenzo-dev', qa: 'hirenzo-qa', prod: 'hirenzo' }
@@ -80,6 +82,16 @@ if (appUrl) {
 const missing = ['MONGODB_URI', 'AUTH_SECRET', 'GROQ_API_KEY', 'SMTP_HOST', 'EMAIL_FROM'].filter((k) => !env[k])
 if (missing.length) throw new Error(`backend/.env is missing: ${missing.join(', ')}`)
 if (target !== 'prod' && env.CASHFREE_ENV === 'production') console.warn(`[${target}] note: Cashfree PRODUCTION keys in a non-production environment (real money).`)
+
+if (process.argv.includes('--write-env')) {
+  const file = `catalyst/environments/${{ dev: 'development', qa: 'qa', prod: 'production' }[target]}.env`
+  mkdirSync('catalyst/environments', { recursive: true })
+  // Plain KEY=value lines (the Catalyst console and HITA's files use this form); values with spaces or # are quoted.
+  const lines = Object.keys(env).sort().map((k) => `${k}=${/[\s#"']/.test(env[k]) ? JSON.stringify(env[k]) : env[k]}`)
+  writeFileSync(file, `# HIRENZO ${target} settings, written by scripts/catalyst-deploy.mjs --write-env (git-ignored: secrets).\n${lines.join('\n')}\n`)
+  console.log(`[${target}] wrote ${file}: ${lines.length} settings (values not shown)`)
+  process.exit(0)
+}
 
 const template = JSON.parse(readFileSync('catalyst/appsail/app-config.template.json', 'utf8'))
 const writeConfig = () => writeFileSync(configPath, JSON.stringify({ ...template, env_variables: env }, null, '\t') + '\n')

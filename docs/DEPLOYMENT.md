@@ -42,6 +42,19 @@ The deploy script starts from `backend/.env` (in CI: the secret `BACKEND_ENV_B64
 
 The coding round needs `CODE_RUNNER=piston`, `PISTON_URL` and `PISTON_TOKEN` (same Piston service as HITA).
 
+## Settings files per environment (like HITA)
+
+`node scripts/catalyst-deploy.mjs --env <dev|qa|prod> --write-env` writes `catalyst/environments/development.env`,
+`qa.env` or `production.env` (git-ignored): the exact settings that environment gets. Use `production.env` to fill in
+the Production environment variables in the Catalyst console.
+
+## Sign in with Google
+
+`GOOGLE_CLIENT_ID` (same OAuth client as HITA) turns on "Continue with Google" on the sign-in and sign-up pages. In
+Google Cloud Console → APIs & Services → Credentials → that OAuth client → **Authorized JavaScript origins**, add every
+HIRENZO address (the three AppSail URLs above, the Vercel site, any custom domain). Without it Google shows
+"origin_mismatch". New accounts made with Google have no password; "Forgot password" adds one.
+
 ## Secrets (GitHub → Settings → Secrets and variables → Actions)
 
 | Name | Value |
