@@ -244,6 +244,17 @@ export function LoginPage() {
             </p>
           )}
           <p className="mt-10 text-center text-sm text-ink-secondary">{footer}</p>
+          {/* Links the three Hire Target sites together (also how search engines learn they are one company). */}
+          <p className="mt-6 text-center text-xs text-ink-muted">
+            HIRENZO by{' '}
+            <a href="https://www.hiretarget.in/" className="font-medium text-primary hover:underline">
+              Hire Target
+            </a>
+            {' · '}
+            <a href="https://hita.hiretarget.in/" className="hover:underline">
+              HITA for candidates
+            </a>
+          </p>
         </div>
       </main>
     </div>
