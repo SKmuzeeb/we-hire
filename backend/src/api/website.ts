@@ -56,6 +56,20 @@ const TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 }
 
+/**
+ * Search engines. Only the live site is indexed, on its own domain; the dev / QA copies run the same build and must
+ * never compete with it, so they get X-Robots-Tag: noindex and a robots.txt that blocks crawlers.
+ */
+const LIVE_ORIGIN = 'https://hirenzo.hiretarget.in'
+export const isNonProductionHost = (host: string) => /(^|[-.])(dev|qa|staging)([-.]|$)/i.test(host) || /^localhost(:|$)|^127\./.test(host)
+const robotsTxt = (indexable: boolean) =>
+  indexable
+    ? `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /interview/\n\nSitemap: ${LIVE_ORIGIN}/sitemap.xml\n`
+    : 'User-agent: *\nDisallow: /\n'
+// Public pages only: everything else needs a login, and candidate interview links are private.
+const sitemapXml = () =>
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${LIVE_ORIGIN}/</loc><lastmod>${new Date().toISOString().slice(0, 10)}</lastmod><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`
+
 /** "/api/..." goes to the API; everything else to the website. */
 export function splitUrl(url: string): string {
   if (url === '/api' || url.startsWith('/api/') || url.startsWith('/api?')) return url.slice(4) || '/'
@@ -78,8 +92,13 @@ export function registerWebsite(app: FastifyInstance, dir: string) {
 
   app.get(`${WEBSITE_PREFIX}/*`, async (req, reply) => {
     const path = decodeURIComponent((req.params as { '*': string })['*'].split('?')[0] ?? '')
-    const asset = path ? await send(path) : null
+    const host = (String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0] ?? '').trim()
+    const indexable = !isNonProductionHost(host)
     reply.headers(PAGE_HEADERS)
+    if (!indexable) reply.header('X-Robots-Tag', 'noindex, nofollow')
+    if (path === 'robots.txt') return reply.header('Cache-Control', 'public, max-age=3600').type('text/plain; charset=utf-8').send(robotsTxt(indexable))
+    if (path === 'sitemap.xml') return reply.header('Cache-Control', 'public, max-age=3600').type('application/xml; charset=utf-8').send(sitemapXml())
+    const asset = path ? await send(path) : null
     if (asset) {
       // Vite file names carry a content hash, so assets can be cached for a year.
       reply.header('Cache-Control', path.startsWith('assets/') || path.startsWith('models/') ? 'public, max-age=31536000, immutable' : 'public, max-age=300')
