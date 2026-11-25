@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>HITA · Secure payment</title>
+    <!--
+      Payment page for HITA (HITA by Hire Target), served from this site because this address is approved
+      for Cashfree in the shared account. It only takes the payment for a HITA order (?s=<payment session>):
+      phones get UPI app buttons (opens PhonePe / Google Pay / Paytm directly), laptops a QR to scan.
+      It does not use or touch this site's accounts or data. When the payment completes, the buyer goes
+      back to HITA, which confirms it with Cashfree and adds the credits.
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/hita-pay.css" />
+    <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+    <script src="/hita-pay.js" defer></script>
+  </head>
+  <body>
+    <main class="card">
+      <header class="head">
+        <div class="brand"><span class="logo">H</span><span><b>HITA</b><small>by Hire Target</small></span></div>
+        <div class="amount" id="amount">—</div>
+        <p class="what" id="what">Interview credits</p>
+      </header>
+
+      <section id="phone" class="hidden">
+        <p class="label">Pay with a UPI app</p>
+        <div class="apps">
+          <div class="app" id="app-phonepe"></div>
+          <div class="app" id="app-gpay"></div>
+          <div class="app" id="app-paytm"></div>
+          <div class="app" id="app-web"></div>
+        </div>
+        <p class="none hidden" id="no-apps">No UPI app found on this phone — scan the QR from another phone instead.</p>
+        <button class="link" id="show-qr" type="button">Paying from another phone? Show QR</button>
+      </section>
+
+      <section id="qr-box" class="hidden">
+        <p class="label">Scan with any UPI app</p>
+        <div class="qr"><div id="qr"></div><div class="spin" id="qr-spin"></div></div>
+        <p class="hint">GPay, PhonePe, Paytm, BHIM or your bank app. This page updates by itself.</p>
+      </section>
+
+      <section id="waiting" class="hidden status">
+        <div class="spin"></div>
+        <p><b>Waiting for your payment…</b></p>
+        <p class="hint">Finish paying in your UPI app. You'll go back to HITA automatically.</p>
+      </section>
+
+      <section id="done" class="hidden status">
+        <div class="tick">✓</div>
+        <p><b>Payment received</b></p>
+        <p class="hint">Taking you back to HITA…</p>
+      </section>
+
+      <p class="error hidden" id="error"></p>
+
+      <footer class="foot">
+        <button class="link" id="other" type="button">Card / net banking</button>
+        <a class="link" id="back" href="https://hita-50047470751.development.catalystappsail.in/billing">Back to HITA</a>
+        <p class="secure">🔒 Secured payment · HITA never sees your card or UPI PIN</p>
+      </footer>
+    </main>
+  </body>
+</html>
