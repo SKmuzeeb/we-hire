@@ -98,7 +98,10 @@ async function buildPlan(ctx: AppContext, tenantId: string, interviewId: string 
       else if (!parsed.data.questions.every((q) => skills.has(q.competency.toLowerCase()))) reason = 'competency outside the job description'
       // Every candidate gets different questions: nothing already used (or repeated inside the set) is accepted.
       else if (parsed.data.questions.some((q, i, all) => used.has(sameText(q.text)) || all.findIndex((x) => sameText(x.text) === sameText(q.text)) !== i)) reason = 'repeated a question another candidate already has'
-      else return { questions: parsed.data.questions, source: { provider: ctx.llm.id, modelId: r.modelId, promptVersion: PLAN_PROMPT_VERSION } }
+      else {
+        const provider = r.modelId.startsWith('openrouter:') ? 'openrouter' : r.modelId.startsWith('gemini:') ? 'gemini' : ctx.llm.id
+        return { questions: parsed.data.questions, source: { provider, modelId: r.modelId, promptVersion: PLAN_PROMPT_VERSION } }
+      }
     } catch (err) {
       reason = err instanceof Error ? err.message : 'model error'
     }

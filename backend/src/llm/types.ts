@@ -17,6 +17,8 @@ export interface Usage {
   audioSeconds: number
   /** True when token counts are estimated locally (stub) rather than reported by the provider. */
   estimated: boolean
+  /** Exact provider-reported cost when available. */
+  costUsd?: number
 }
 
 export interface LLMResult<T> {
@@ -231,7 +233,7 @@ export class LLMError extends Error {
 
 /** Backend-only LLM interface. It phrases, plans and scores; it never makes a hire/reject decision. */
 export interface LLMProvider {
-  readonly id: 'stub' | 'groq' | 'gemini'
+  readonly id: 'stub' | 'groq' | 'gemini' | 'openrouter'
   readonly chatModel: string
   readonly evalModel: string
   generatePlan(ctx: PlanContext): Promise<LLMResult<unknown>>
