@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { Check, X } from 'lucide-react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { Check, ShieldCheck, X } from 'lucide-react'
+import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Input } from '@/components/ui/input'
+import { EmptyState } from '@/components/feedback/EmptyState'
 import { QueryState } from '@/components/feedback/QueryState'
 import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
@@ -12,93 +12,77 @@ import { ApiError } from '@/api/client'
 import type { PurchaseForReview } from '@/api/types'
 import { formatDateTime } from '@/utils/format'
 
-/**
- * UPI plan payments waiting for the product admin. Check the bank statement for the amount, the
- * UPI transaction number and the reference in the note, then approve (credits are added) or reject.
- */
-export function PaymentsToVerify() {
+/** Match submitted UPI payments with the bank statement, then approve or reject them. */
+export function PaymentsToVerify({ onUpdated }: { onUpdated?: () => void } = {}) {
   const { api } = useServices()
   const list = useAsync(() => api.purchasesForReview(), [], { pollMs: 30_000 })
+  const [reasons, setReasons] = useState<Record<string, string>>({})
   const [working, setWorking] = useState<string | null>(null)
 
-  const act = async (p: PurchaseForReview, approve: boolean) => {
-    let reason = ''
-    if (!approve) {
-      reason = window.prompt(`Why is ${p.reference} rejected? The company sees this.`, 'No matching payment in the bank statement') ?? ''
-      if (!reason.trim()) return
-    }
-    setWorking(p.purchaseId)
+  const act = async (purchase: PurchaseForReview, approve: boolean) => {
+    setWorking(purchase.purchaseId)
     try {
-      if (approve) await api.approvePurchase(p.purchaseId)
-      else await api.rejectPurchase(p.purchaseId, reason.trim())
-      toast.success(approve ? `${p.interviews} credits added for ${p.companyName}` : 'Payment rejected')
+      if (approve) await api.approvePurchase(purchase.purchaseId)
+      else await api.rejectPurchase(purchase.purchaseId, reasons[purchase.purchaseId]?.trim() || 'No matching payment in the bank statement')
+      toast.success(approve ? `${purchase.interviews} credits added for ${purchase.companyName}` : 'Payment rejected')
       await list.reload()
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'That did not work')
+      onUpdated?.()
+    } catch (error) {
+      toast.error(error instanceof ApiError ? error.message : 'That did not work')
     } finally {
       setWorking(null)
     }
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle>Plan payments</CardTitle>
-          <CardDescription>Match the amount, UPI transaction number and reference against your bank statement before approving.</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <QueryState state={list} rows={3}>
-          {({ purchases }) =>
-            purchases.length === 0 ? (
-              <p className="py-6 text-center text-sm text-ink-muted">No payments yet.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Company</TableHead>
-                    <TableHead>Plan</TableHead>
-                    <TableHead>Amount</TableHead>
-                    <TableHead>UPI transaction no.</TableHead>
-                    <TableHead>Reference</TableHead>
-                    <TableHead>Submitted</TableHead>
-                    <TableHead className="text-right">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {purchases.map((p) => (
-                    <TableRow key={p.purchaseId}>
-                      <TableCell className="font-medium text-ink">{p.companyName}</TableCell>
-                      <TableCell className="capitalize">
-                        {p.planId} · {p.interviews}
-                      </TableCell>
-                      <TableCell className="tabular-nums">₹{p.amount.toLocaleString('en-IN')}</TableCell>
-                      <TableCell className="font-mono text-xs">{p.utr ?? '—'}</TableCell>
-                      <TableCell className="font-mono text-xs">{p.reference}</TableCell>
-                      <TableCell className="text-xs text-ink-muted">{p.submittedAt ? formatDateTime(p.submittedAt) : '—'}</TableCell>
-                      <TableCell className="text-right">
-                        {p.status === 'submitted' ? (
-                          <div className="flex justify-end gap-2">
-                            <Button size="sm" disabled={working === p.purchaseId} onClick={() => void act(p, true)}>
-                              <Check aria-hidden /> Approve
-                            </Button>
-                            <Button size="sm" variant="secondary" disabled={working === p.purchaseId} onClick={() => void act(p, false)}>
-                              <X aria-hidden /> Reject
-                            </Button>
-                          </div>
-                        ) : (
-                          <Badge tone={p.status === 'approved' ? 'success' : 'danger'}>{p.status === 'approved' ? 'Approved' : 'Rejected'}</Badge>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )
-          }
-        </QueryState>
-      </CardContent>
-    </Card>
+    <QueryState state={list} rows={3}>
+      {({ purchases }) =>
+        purchases.length === 0 ? (
+          <Card>
+            <EmptyState icon={ShieldCheck} title="Nothing to verify" description="Submitted UPI payments appear here." />
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {purchases.map((purchase) => (
+              <Card key={purchase.purchaseId}>
+                <CardContent className="flex flex-col gap-3 pt-6 md:flex-row md:items-center">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-ink">{purchase.companyName}</p>
+                    <p className="text-sm text-ink-secondary">
+                      ₹{purchase.amount.toLocaleString('en-IN')} · {purchase.planId} · {purchase.interviews} {purchase.interviews === 1 ? 'credit' : 'credits'} · ref{' '}
+                      <span className="font-mono">{purchase.reference}</span>
+                      {' · '}
+                      {purchase.utr ? (
+                        <>UTR <span className="font-mono font-medium">{purchase.utr}</span></>
+                      ) : (
+                        <span className="text-warning">No UTR — match by reference and amount</span>
+                      )}
+                      {' · '}
+                      {formatDateTime(purchase.submittedAt ?? purchase.createdAt)}
+                    </p>
+                  </div>
+                  <Input
+                    className="md:w-56"
+                    placeholder="Reason if rejecting"
+                    value={reasons[purchase.purchaseId] ?? ''}
+                    onChange={(event) => setReasons((current) => ({ ...current, [purchase.purchaseId]: event.target.value }))}
+                  />
+                  <div className="flex gap-2">
+                    <Button variant="secondary" disabled={working === purchase.purchaseId} onClick={() => void act(purchase, false)}>
+                      <X aria-hidden />
+                      Reject
+                    </Button>
+                    <Button disabled={working === purchase.purchaseId} onClick={() => void act(purchase, true)}>
+                      <Check aria-hidden />
+                      Approve
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )
+      }
+    </QueryState>
   )
 }

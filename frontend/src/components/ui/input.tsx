@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import { cn } from '@/utils/cn'
 
 const fieldBase =
-  'w-full rounded-md border border-border bg-surface text-sm text-ink placeholder:text-ink-muted transition-[border-color,box-shadow] duration-150 hover:border-border-strong focus-visible:outline-none focus-visible:border-focus focus-visible:shadow-[0_0_0_3px_rgb(57_119_217/0.16)] disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted aria-[invalid=true]:border-danger'
+  'w-full rounded-xl border border-border bg-surface text-sm text-ink placeholder:text-ink-muted transition-[border-color,box-shadow] duration-150 hover:border-border-strong focus-visible:outline-none focus-visible:border-black focus-visible:shadow-[0_0_0_3px_rgb(0_0_0/0.08)] disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted aria-[invalid=true]:border-danger aria-[invalid=true]:focus-visible:shadow-[0_0_0_3px_rgb(196_69_82/0.16)]'
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
   ({ className, ...props }, ref) => <input ref={ref} className={cn(fieldBase, 'h-10 px-3', className)} {...props} />,
@@ -34,5 +34,5 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
 Select.displayName = 'Select'
 
 export function Label({ className, ...props }: LabelHTMLAttributes<HTMLLabelElement>) {
-  return <label className={cn('text-[13px] font-semibold text-ink', className)} {...props} />
+  return <label className={cn('text-[13px] font-medium text-ink', className)} {...props} />
 }

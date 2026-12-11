@@ -48,7 +48,7 @@ export function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => voi
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center border-b border-border px-4">
-        <Logo subtitle={isPlatform ? 'Product admin' : (me?.tenantName ?? 'Workspace')} />
+        <Logo subtitle={isPlatform ? 'Product admin' : 'for companies'} />
         {onClose && (
           <button type="button" onClick={onClose} className="ml-auto rounded-md p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink" aria-label="Close menu">
             <PanelLeftClose aria-hidden className="size-4" />

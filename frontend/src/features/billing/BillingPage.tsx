@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { toast } from 'sonner'
@@ -50,11 +50,19 @@ export function BillingPage() {
   const { me, refresh } = useAuth()
   const [params, setParams] = useSearchParams()
   const welcome = params.get('welcome') === '1'
-  const billing = useAsync(() => api.billing(), [])
+  const billing = useAsync(() => api.billing(), [], { pollMs: 30_000 })
+  const lastCredits = useRef<number | null>(null)
   const [active, setActive] = useState<Purchase | null>(null)
   const [starting, setStarting] = useState<PlanId | null>(null)
   const [confirming, setConfirming] = useState(false)
   const isAdmin = me?.role === 'admin'
+
+  useEffect(() => {
+    const credits = billing.data?.credits
+    if (credits === undefined) return
+    if (lastCredits.current !== null && lastCredits.current !== credits) void refresh()
+    lastCredits.current = credits
+  }, [billing.data?.credits, refresh])
 
   // Re-open an unpaid manual-QR purchase after a reload, so the QR is still there (only while that is the way to pay).
   useEffect(() => {
@@ -124,6 +132,7 @@ export function BillingPage() {
   const payOnline = async (plan: Plan, purchaseId: string, checkout: NonNullable<Awaited<ReturnType<typeof api.startPurchase>>['checkout']>) => {
     if (checkout.provider === 'cashfree') {
       const outcome = await payWithCashfree(checkout)
+      if (outcome === 'redirected') return
       setConfirming(true)
       await waitForPayment(purchaseId, () => api.confirmCashfree(purchaseId), outcome === 'completed').finally(() => setConfirming(false))
       return

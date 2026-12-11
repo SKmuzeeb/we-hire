@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, Building2, CheckCircle2, Gift, IndianRupee, Moon, Search, ShieldCheck, Wallet } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { AlertTriangle, Building2, CheckCircle2, Gift, IndianRupee, Moon, Receipt, Search, ShieldCheck, Wallet } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge, type BadgeTone } from '@/components/ui/badge'
@@ -17,7 +18,6 @@ import type { CompanyHealth, PlanId, PlatformCompany } from '@/api/types'
 import { formatDateTime, formatRelative } from '@/utils/format'
 import { cn } from '@/utils/cn'
 import { GrantCreditsDialog } from './GrantCreditsDialog'
-import { PaymentsToVerify } from './PaymentsToVerify'
 
 export const money = (currency: string, n: number) => `${currency} ${n.toFixed(2)}`
 export const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`
@@ -72,7 +72,19 @@ export function PlatformOverviewPage() {
 
   return (
     <>
-      <PageHeader title="Companies" description="Every registered company: who paid, how much, credits left and how they are doing." breadcrumbs={[{ label: 'Product admin' }, { label: 'Companies' }]} />
+      <PageHeader
+        title="Companies"
+        description="Every registered company: who paid, how much, credits left and how they are doing."
+        breadcrumbs={[{ label: 'Product admin' }, { label: 'Companies' }]}
+        actions={
+          <Button variant="secondary" size="sm" asChild>
+            <Link to="/platform/payments">
+              <Receipt aria-hidden />
+              Review payments
+            </Link>
+          </Button>
+        }
+      />
       <QueryState state={view} rows={6}>
         {(v) => (
           <div className="space-y-6">
@@ -84,7 +96,7 @@ export function PlatformOverviewPage() {
                   [IndianRupee, 'Revenue', inr(v.totals.revenue), 'from plan purchases'],
                   [AlertTriangle, 'Needs attention', String(v.totals.needsAttention), 'out of credits, failing or waiting'],
                   [Gift, 'Free credits given', String(v.totals.freeCredits), `${v.totals.creditsLeft} credits unused overall`],
-                  [CheckCircle2, 'Payments to approve', String(v.totals.pendingPayments), v.totals.pendingPayments ? 'see below' : 'nothing waiting'],
+                  [CheckCircle2, 'Payments to approve', String(v.totals.pendingPayments), v.totals.pendingPayments ? 'open payment review' : 'nothing waiting'],
                 ] as [typeof Building2, string, string, string][]
               ).map(([Icon, k, val, sub]) => (
                 <Card key={k} className="p-4">
@@ -216,7 +228,6 @@ export function PlatformOverviewPage() {
                 )}
               </CardContent>
             </Card>
-            <PaymentsToVerify />
             <Notice tone="info" title="What the product admin can see">
               <span className="inline-flex items-start gap-1.5">
                 <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0" />

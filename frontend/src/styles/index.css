@@ -1,49 +1,56 @@
 @import 'tailwindcss';
 
+/* Studio theme: neutral canvas, white and black surfaces, DM Sans, tight headings. */
+@font-face { font-family: 'DM Sans'; src: url(/fonts/dm-sans.woff2) format('woff2'); font-weight: 400 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'DM Sans'; src: url(/fonts/dm-sans-ext.woff2) format('woff2'); font-weight: 400 700; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113; }
+
+:root {
+  --brand-black: #000000;
+}
+
 /*
- * HIRENZO design tokens: navy / indigo-blue (Hire Target family). See docs/DESIGN_SYSTEM.md.
- * Semantic names only — components never reference raw palette values.
+ * HIRENZO reuses the HITA Studio theme. Semantic names keep HIRENZO-specific
+ * screens easy to maintain from this one palette block.
  */
 @theme {
-  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-sans: 'DM Sans', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
 
-  /* Brand: navy + indigo-blue (no purple) */
-  --color-navy: #102342;
-  --color-navy-deep: #0b1931;
-  --color-navy-2: #172e52;
-  --color-indigo-blue: #1746a2;
-  --color-accent-blue: #4288f5;
-  --color-soft-blue: #a8c9ff;
-  --color-light-blue: #eaf1ff;
+  --color-navy: #000000;
+  --color-navy-deep: #000000;
+  --color-navy-2: #1c1c1c;
+  --color-indigo-blue: var(--brand-black);
+  --color-accent-blue: var(--brand-black);
+  --color-soft-blue: #d6d6d6;
+  --color-light-blue: #e4e4e4;
 
   /* Surfaces */
-  --color-canvas: #f4f7fd;
+  --color-canvas: #eaeaea;
   --color-surface: #ffffff;
-  --color-surface-muted: #edf2fa;
-  --color-surface-sunken: #e5eaf3;
-  --color-surface-elevated: #fafbff;
+  --color-surface-muted: #f4f4f4;
+  --color-surface-sunken: #e4e4e4;
+  --color-surface-elevated: #ffffff;
 
   /* Ink */
-  --color-ink: #101d36;
-  --color-ink-secondary: #52627e;
-  --color-ink-muted: #78869e;
+  --color-ink: #000000;
+  --color-ink-secondary: #5c5c5c;
+  --color-ink-muted: #666666;
   --color-ink-inverse: #ffffff;
-  --color-link: #1455c0;
+  --color-link: var(--brand-black);
 
   /* Borders */
-  --color-border: #dce4f1;
-  --color-border-strong: #c8d5e8;
-  --color-focus: #3977d9;
-  --color-divider: #e5eaf3;
+  --color-border: #e2e2e2;
+  --color-border-strong: #cfcfcf;
+  --color-focus: var(--brand-black);
+  --color-divider: #e6e6e6;
 
-  /* Primary actions (blue) and accent (indigo blue) */
-  --color-primary: #1455c0;
-  --color-primary-hover: #1045aa;
-  --color-primary-soft: #eaf1ff;
-  --color-primary-ink: #1746a2;
-  --color-accent: #1746a2;
-  --color-accent-soft: #eaf1ff;
+  /* Primary actions */
+  --color-primary: var(--brand-black);
+  --color-primary-hover: var(--brand-black);
+  --color-primary-soft: #e6e6e6;
+  --color-primary-ink: var(--brand-black);
+  --color-accent: var(--brand-black);
+  --color-accent-soft: #e6e6e6;
 
   /* Status — reserved for state, always paired with an icon or label */
   --color-success: #168b70;
@@ -52,44 +59,49 @@
   --color-warning-soft: #fff4de;
   --color-danger: #c44552;
   --color-danger-soft: #fceced;
-  --color-info: #2865b5;
-  --color-info-soft: #eaf2ff;
+  --color-info: #000000;
+  --color-info-soft: #f2f2f2;
 
   /* Live (interview in progress) — only for real live states */
   --color-live: #10c9a5;
   --color-live-soft: rgb(16 201 165 / 0.14);
 
   /* Chart series (validated: CVD-safe on light surface) */
-  --color-series-1: #1455c0;
-  --color-series-2: #eb6834;
+  --color-series-1: var(--brand-black);
+  --color-series-2: #8c8c8c;
 
-  /* Fullscreen interview room: the site's light palette with a soft blue canvas */
-  --color-room: #f2f6fd;
-  --color-room-surface: #ffffff;
-  --color-room-raised: #eaf1ff;
-  --color-room-border: #dce4f1;
-  --color-room-ink: #101d36;
-  --color-room-muted: #52627e;
+  /* Fullscreen interview room: HITA Studio dark room */
+  --color-room: #000000;
+  --color-room-surface: #161616;
+  --color-room-raised: #222222;
+  --color-room-border: #333333;
+  --color-room-ink: #ffffff;
+  --color-room-muted: #a8a8a8;
 
   /* Radius: controls 6 · inputs/buttons 10 · cards 14 · modals 18 */
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
-  --radius-2xl: 22px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
 
-  /* Shadows (navy-tinted, soft) */
-  --shadow-card: 0 8px 24px rgb(16 35 66 / 0.06);
-  --shadow-elevated: 0 12px 32px rgb(16 35 66 / 0.09);
-  --shadow-overlay: 0 20px 50px rgb(16 35 66 / 0.15);
+  /* Soft neutral shadows */
+  --shadow-card: none;
+  --shadow-elevated: 0 8px 24px rgb(0 0 0 / 0.06);
+  --shadow-overlay: 0 16px 40px rgb(0 0 0 / 0.10);
 
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-standard: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --font-weight-semibold: 500;
+  --font-weight-bold: 600;
+  --font-weight-extrabold: 600;
+  --font-weight-black: 600;
 }
 
 :root {
-  --gradient-brand: linear-gradient(135deg, #102342 0%, #172f56 55%, #1e427d 100%);
-  --gradient-primary: linear-gradient(100deg, #1045aa 0%, #1455c0 100%);
-  --gradient-highlight: linear-gradient(90deg, #55b4ff 0%, #668eff 100%);
+  --gradient-brand: linear-gradient(135deg, #000 0%, #1c1c1c 100%);
+  --gradient-primary: linear-gradient(100deg, var(--brand-black) 0%, var(--brand-black) 100%);
+  --gradient-highlight: linear-gradient(90deg, #8f8f8f 0%, #8f8f8f 100%);
+  --canvas-background: none;
 }
 
 @utility bg-gradient-brand {
@@ -113,11 +125,18 @@
   html,
   body {
     @apply bg-canvas text-ink font-sans antialiased;
+    background-image: none;
     font-feature-settings: 'cv11', 'ss01';
   }
 
   body {
     min-height: 100dvh;
+  }
+  h1, h2, h3 {
+    letter-spacing: -0.035em;
+  }
+  h1 {
+    font-weight: 500;
   }
 
   :focus-visible {
@@ -125,8 +144,14 @@
   }
 
   ::selection {
-    @apply bg-primary-soft text-primary-ink;
+    background: #000;
+    color: #fff;
   }
+}
+
+/* Canvas wrappers keep a plain neutral background. */
+.bg-canvas {
+  background-image: none;
 }
 
 @keyframes wave {

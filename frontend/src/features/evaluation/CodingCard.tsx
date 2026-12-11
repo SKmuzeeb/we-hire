@@ -2,15 +2,15 @@ import { useState } from 'react'
 import { CheckCircle2, ChevronDown, Code2, Loader2, MinusCircle, XCircle } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Progress } from '@/components/ui/misc'
 import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
 import type { CodeLanguage, CodingResult } from '@/api/types'
 import { cn } from '@/utils/cn'
+import { FitProgress } from './FitProgress'
 
 const LANG: Record<CodeLanguage, string> = { python: 'Python', javascript: 'JavaScript', java: 'Java', cpp: 'C++', c: 'C' }
 const STATUS: Record<CodingResult['status'], string> = { pending: 'Problems not written yet', generating: 'Writing problems…', ready: 'Waiting for the candidate', in_progress: 'Candidate is coding', completed: 'Completed', failed: 'Problems could not be written' }
-const tone = (score: number) => (score >= 70 ? 'text-success' : score >= 40 ? 'text-warning' : 'text-danger')
+const tone = (score: number) => (score >= 80 ? 'text-success' : score >= 50 ? 'text-warning' : 'text-danger')
 
 /**
  * Round 2 result for the recruiter: the coding score (average share of tests passed by each problem's best
@@ -44,7 +44,7 @@ export function CodingCard({ interviewId }: { interviewId: string }) {
         )}
       </CardHeader>
       <CardContent className="space-y-4">
-        {done && c.score !== null && <Progress value={c.score} label="Coding score" />}
+        {done && c.score !== null && <FitProgress value={c.score} label="Coding score progress" />}
         {done && !c.review && (
           <p className="flex items-center gap-2 text-xs text-ink-muted" role="status">
             <Loader2 aria-hidden className="size-3.5 animate-spin" /> The AI is reviewing the code…
@@ -82,6 +82,11 @@ function Problem({ q, review }: { q: CodingResult['questions'][number]; review?:
         <span className="text-xs text-ink-secondary tabular-nums">{b ? `${b.passed}/${b.total} · ${LANG[b.language]}` : 'Not submitted'}</span>
         <ChevronDown aria-hidden className={cn('size-4 text-ink-muted transition-transform', open && 'rotate-180')} />
       </button>
+      {b && b.total > 0 && (
+        <div className="px-3 pb-3">
+          <FitProgress value={(b.passed / b.total) * 100} label={`Tests passed for ${q.title}`} />
+        </div>
+      )}
       {open && (
         <div className="space-y-3 border-t border-border p-3">
           <p className="text-[13px] whitespace-pre-wrap text-ink-secondary">{q.statement}</p>

@@ -15,7 +15,7 @@ feature/* ──PR──▶ dev ──PR──▶ qa ──PR──▶ main
 |---|---|---|---|---|---|
 | `dev` | development | `hirenzo-dev` | https://hirenzo-dev-50047959890.development.catalystappsail.in | `wehire_dev` | Cashfree sandbox |
 | `qa` | qa | `hirenzo-qa` | https://hirenzo-qa-50047959890.development.catalystappsail.in | `wehire_qa` | Cashfree sandbox |
-| `main` | production | `hirenzo` | https://hirenzo-50047959890.development.catalystappsail.in | `wehire` (live data) | Cashfree live |
+| `main` | production | `hirenzo` | https://hirenzo-50047959890.catalystappsail.in | `wehire` (live data) | Cashfree live |
 
 The addresses are kept in `catalyst/urls.json` (written by the deploy script after a first deploy).
 All three AppSails run in the project's Development environment until Production is enabled (with billing) in the
@@ -31,22 +31,49 @@ Catalyst console.
 
 ## Settings per environment
 
-The deploy script starts from `backend/.env` (in CI: the secret `BACKEND_ENV_B64`) and changes only:
+The deploy script reads the selected file in `catalyst/environments/` (or the environment-scoped `HIRENZO_ENV` CI
+secret), so each target can have its own credentials and database. Start by copying the committed examples:
+
+```powershell
+Copy-Item catalyst/environments/development.env.example catalyst/environments/development.env
+Copy-Item catalyst/environments/qa.env.example catalyst/environments/qa.env
+Copy-Item catalyst/environments/production.env.example catalyst/environments/production.env
+```
+
+Fill each ignored `.env` file with that environment's own values. Never commit them. The deploy script sets
+`NODE_ENV=production`, `RUN_WORKER=true`, and `SIMULATION_LAB_ENABLED=false`, and validates SSO, AI, coding, email,
+payment mode, database separation and test-vs-live payment keys before deploying.
 
 | Setting | dev / qa | prod |
 |---|---|---|
-| `MONGODB_DB_NAME` | `<name>_dev` / `<name>_qa` | from `backend/.env` (`wehire`) |
-| `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` | `CASHFREE_SANDBOX_*` keys, `sandbox` (off if missing) | live keys |
-| `FRONTEND_URL`, `CORS_ORIGIN` | the environment's address | the environment's address |
+| MongoDB database | Must end in `_dev` / `_qa` | Must not end in `_dev` / `_qa` |
+| Cashfree / Razorpay | Sandbox / test keys only | Live keys only |
+| `FRONTEND_URL`, `CORS_ORIGIN` | Exact dev / QA origin | Production HTTPS origin |
+| Google OAuth | Add the dev / QA origins to the authorized origins list | Add the production origin |
+
+In GitHub, create `development`, `qa`, and `production` environments and add the environment-scoped secrets
+`HIRENZO_ENV` (the complete text of that environment's `.env`) and `CATALYST_TOKEN` to each. This avoids sharing
+production keys with development deployments.
+
+The generated `catalyst/environments/*.env` files are ignored by Git and contain live secrets. Do not print or commit
+them. The `*.env.example` files contain placeholders only.
+
+`node scripts/catalyst-deploy.mjs --env <dev|qa|prod> --write-env` writes the exact selected settings back to the
+ignored environment file; it does not deploy.
+
+The old shared `backend/.env` workflow is no longer used for Catalyst deployment.
+
+The deploy script applies these target safety rules:
+
+| Setting | dev / qa | prod |
+|---|---|---|
+| `MONGODB_DB_NAME` | `wehire_dev` / `wehire_qa` | production database only |
+| `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` | Sandbox keys and `sandbox` | Live keys and `production` |
+| `RAZORPAY_KEY_ID` | `rzp_test_…` only | `rzp_live_…` only |
+| `FRONTEND_URL`, `CORS_ORIGIN` | Environment's HTTPS origin | Production HTTPS origin |
 | `NODE_ENV`, `RUN_WORKER`, `SIMULATION_LAB_ENABLED` | `production`, `true`, `false` | same |
 
-The coding round needs `CODE_RUNNER=piston`, `PISTON_URL` and `PISTON_TOKEN` (same Piston service as HITA).
-
-## Settings files per environment (like HITA)
-
-`node scripts/catalyst-deploy.mjs --env <dev|qa|prod> --write-env` writes `catalyst/environments/development.env`,
-`qa.env` or `production.env` (git-ignored): the exact settings that environment gets. Use `production.env` to fill in
-the Production environment variables in the Catalyst console.
+The coding round needs `CODE_RUNNER=piston`, `PISTON_URL` and the Piston service's `PISTON_TOKEN` (when required).
 
 ## Sign in with Google
 
@@ -55,16 +82,16 @@ Google Cloud Console → APIs & Services → Credentials → that OAuth client �
 HIRENZO address (the three AppSail URLs above, the Vercel site, any custom domain). Without it Google shows
 "origin_mismatch". New accounts made with Google have no password; "Forgot password" adds one.
 
-## Secrets (GitHub → Settings → Secrets and variables → Actions)
+## Secrets (GitHub → Settings → Environments)
 
 | Name | Value |
 |---|---|
-| `BACKEND_ENV_B64` | `base64 -w0 backend/.env` — re-save it whenever `backend/.env` changes |
+| `HIRENZO_ENV` | Complete text of that GitHub environment's `catalyst/environments/<environment>.env` |
 | `CATALYST_TOKEN` | output of `catalyst token:generate` |
 
 ```
 gh auth login
-base64 -w0 backend/.env | gh secret set BACKEND_ENV_B64
+# Add HIRENZO_ENV and CATALYST_TOKEN under each GitHub Environment's Secrets.
 ```
 
 ## Databases

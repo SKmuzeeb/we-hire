@@ -1,12 +1,11 @@
 import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, Building2, Eye, EyeOff, KeyRound, Lock, Mail, UserRound, type LucideIcon } from 'lucide-react'
 import { ApiError } from '@/api/client'
 import type { CodeSent } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { GoogleButton } from './GoogleButton'
-import { AuthShowcase } from './AuthShowcase'
+import { AuthBrandBar, AuthShowcase } from './AuthShowcase'
 import { Input, Label } from '@/components/ui/input'
-import { Logo } from '@/components/layout/Logo'
 import { useAuth } from '@/app/providers/AuthContext'
 import { useServices } from '@/app/providers/ServicesContext'
 
@@ -22,14 +21,24 @@ function initialStep(): { mode: Mode; email: string } {
 
 const PASSWORD_HINT = 'At least 10 characters, with a letter and a digit.'
 
-function Field({ id, label, hint, aside, ...props }: { id: string; label: string; hint?: string; aside?: ReactNode } & InputHTMLAttributes<HTMLInputElement>) {
+function Field({ id, label, hint, aside, icon: Icon, className, type = 'text', ...props }: { id: string; label: string; hint?: string; aside?: ReactNode; icon?: LucideIcon } & InputHTMLAttributes<HTMLInputElement>) {
+  const [show, setShow] = useState(false)
+  const isPassword = type === 'password'
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       <div className="flex items-baseline justify-between">
         <Label htmlFor={id}>{label}</Label>
         {aside}
       </div>
-      <Input id={id} name={id} required className="h-11" {...props} />
+      <div className="relative">
+        {Icon && <Icon aria-hidden className="pointer-events-none absolute top-1/2 left-3.5 size-[18px] -translate-y-1/2 text-ink-muted" />}
+        <Input id={id} name={id} type={isPassword && show ? 'text' : type} required className={`h-12 text-[15px] ${Icon ? 'pl-11' : ''} ${isPassword ? 'pr-11' : ''} ${className ?? ''}`} {...props} />
+        {isPassword && (
+          <button type="button" onClick={() => setShow((value) => !value)} className="absolute top-1/2 right-2 flex size-8 -translate-y-1/2 items-center justify-center rounded-sm text-ink-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-focus" aria-label={show ? 'Hide password' : 'Show password'}>
+            {show ? <EyeOff aria-hidden className="size-[18px]" /> : <Eye aria-hidden className="size-[18px]" />}
+          </button>
+        )}
+      </div>
       {hint && <p className="text-xs text-ink-muted">{hint}</p>}
     </div>
   )
@@ -97,7 +106,7 @@ export function LoginPage() {
     </>
   )
   if (mode === 'signin') {
-    title = 'Sign in'
+    title = 'Sign in to HIRENZO'
     footer = (
       <>
         New to HIRENZO? <TextLink onClick={() => go('register')}>Create a company account</TextLink>
@@ -105,20 +114,21 @@ export function LoginPage() {
     )
     body = (
       <form className="space-y-5" onSubmit={submit((f) => login(email, str(f, 'password')))}>
-        <Field id="email" label="Work email" type="email" autoComplete="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field id="email" label="Work email" type="email" icon={Mail} autoComplete="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} />
         <Field
           id="password"
           label="Password"
           type="password"
+          icon={Lock}
           autoComplete="current-password"
-          aside={
-            <button type="button" className="text-xs font-medium text-primary hover:underline" onClick={() => go('forgot')}>
-              Forgot password?
-            </button>
-          }
+          placeholder="Your password"
         />
-        <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={busy}>
+        <div className="-mt-2 flex justify-end text-sm">
+          <TextLink onClick={() => go('forgot')}>Forgot password?</TextLink>
+        </div>
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>
           {busy ? 'Signing in…' : 'Sign in'}
+          {!busy && <ArrowRight aria-hidden />}
         </Button>
         <GoogleButton text="signin_with" disabled={busy} onCredential={(credential) => void run(async () => acceptSession((await api.googleSignIn({ credential, mode: 'signin' })).token))} />
       </form>
@@ -132,18 +142,19 @@ export function LoginPage() {
     )
     body = (
       <form
-        className="space-y-5"
+        className="space-y-4"
         onSubmit={submit(async (f) => {
           const r = await api.register({ name: str(f, 'name').trim(), email, password: str(f, 'password'), companyName: str(f, 'company').trim() })
           go('verify', sentMessage(r))
         })}
       >
-        <Field id="company" label="Company name" autoComplete="organization" maxLength={160} />
-        <Field id="name" label="Your name" autoComplete="name" maxLength={120} />
-        <Field id="email" label="Work email" type="email" autoComplete="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Field id="password" label="Password" type="password" autoComplete="new-password" minLength={10} maxLength={128} hint={PASSWORD_HINT} />
-        <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={busy}>
+        <Field id="company" label="Company name" icon={Building2} autoComplete="organization" maxLength={160} />
+        <Field id="name" label="Your name" icon={UserRound} autoComplete="name" maxLength={120} />
+        <Field id="email" label="Work email" type="email" icon={Mail} autoComplete="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field id="password" label="Password" type="password" icon={Lock} autoComplete="new-password" minLength={10} maxLength={128} hint={PASSWORD_HINT} />
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>
           {busy ? 'Creating…' : 'Create account'}
+          {!busy && <ArrowRight aria-hidden />}
         </Button>
         <GoogleButton
           text="signup_with"
@@ -168,9 +179,9 @@ export function LoginPage() {
     )
     body = (
       <form className="space-y-5" onSubmit={submit(async (f) => acceptSession((await api.verifyEmail({ email, code: str(f, 'code').trim() })).token))}>
-        <Field id="email" label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Field id="code" label="6-digit code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} className="h-11 text-center font-mono text-lg tracking-[0.5em]" />
-        <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={busy}>
+        <Field id="email" label="Email" type="email" icon={Mail} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field id="code" label="6-digit code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} className="text-center font-mono text-lg tracking-[0.5em]" />
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>
           {busy ? 'Checking…' : 'Confirm and sign in'}
         </Button>
       </form>
@@ -185,8 +196,8 @@ export function LoginPage() {
           go('reset', `If an account exists for ${email}, we emailed it a 6-digit code.${r.devCode ? ` (Local development code: ${r.devCode})` : ''}`)
         })}
       >
-        <Field id="email" label="Work email" type="email" autoComplete="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={busy}>
+        <Field id="email" label="Work email" type="email" icon={Mail} autoComplete="email" placeholder="you@company.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>
           {busy ? 'Sending…' : 'Email me a code'}
         </Button>
       </form>
@@ -200,10 +211,10 @@ export function LoginPage() {
     )
     body = (
       <form className="space-y-5" onSubmit={submit(async (f) => acceptSession((await api.resetPassword({ email, code: str(f, 'code').trim(), password: str(f, 'password') })).token))}>
-        <Field id="email" label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <Field id="code" label="6-digit code from the email" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} className="h-11 text-center font-mono text-lg tracking-[0.5em]" />
-        <Field id="password" label="New password" type="password" autoComplete="new-password" minLength={10} maxLength={128} hint={PASSWORD_HINT} />
-        <Button type="submit" size="lg" className="mt-2 h-11 w-full" disabled={busy}>
+        <Field id="email" label="Email" type="email" icon={Mail} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field id="code" label="6-digit code from the email" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} className="text-center font-mono text-lg tracking-[0.5em]" />
+        <Field id="password" label="New password" type="password" icon={KeyRound} autoComplete="new-password" minLength={10} maxLength={128} hint={PASSWORD_HINT} />
+        <Button type="submit" size="lg" className="w-full" disabled={busy}>
           {busy ? 'Saving…' : 'Save password and sign in'}
         </Button>
       </form>
@@ -219,33 +230,42 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-dvh bg-surface">
+    <div className="flex min-h-dvh flex-col bg-canvas lg:flex-row">
       <AuthShowcase mode={mode === 'register' ? 'register' : mode === 'signin' ? 'signin' : 'other'} />
-      <main className="flex flex-1 items-center justify-center px-6 py-12 sm:px-10">
-        <div key={mode} className="w-full max-w-[400px]" style={{ animation: 'wh-fade-up .45s both' }}>
-          <Logo className="mb-12 lg:hidden" />
+      <AuthBrandBar mode={mode === 'register' ? 'register' : mode === 'signin' ? 'signin' : 'other'} />
+      <main className="flex flex-1 items-start justify-center bg-[radial-gradient(ellipse_at_top_right,var(--color-light-blue),transparent_60%)] px-4 py-6 sm:px-8 lg:items-center lg:py-10">
+        <div key={mode} className="-mt-4 w-full max-w-[480px] rounded-xl border border-border/70 bg-surface p-6 shadow-[var(--shadow-elevated)] sm:p-9 lg:mt-0" style={{ animation: 'wh-fade-up .4s both' }}>
           {mode !== 'signin' && mode !== 'register' && (
             <button type="button" className="mb-6 inline-flex items-center gap-1 text-sm text-ink-muted hover:text-ink" onClick={() => go('signin')}>
               <ArrowLeft aria-hidden className="size-4" />
               Back
             </button>
           )}
-          <h1 className="text-3xl font-semibold tracking-tight text-ink">{title}</h1>
-          <p className="mt-2 mb-10 text-[15px] text-ink-secondary">{subtitle[mode]}</p>
+          <h1 className="text-[28px] leading-tight font-bold tracking-tight text-ink sm:text-[34px]">
+            {title.endsWith('HIRENZO') ? (
+              <>
+                {title.slice(0, -7)}
+                <span className="text-primary">HIRENZO</span>
+              </>
+            ) : title}
+          </h1>
+          <p className="mt-2 mb-7 text-[15px] text-ink-secondary">{subtitle[mode]}</p>
           {info && (
-            <p role="status" className="mb-6 rounded-lg bg-primary-soft px-4 py-3 text-sm text-primary-ink">
+            <p role="status" className="mb-6 rounded-md border border-info/15 bg-info-soft px-4 py-3 text-sm text-info">
               {info}
             </p>
           )}
           {body}
           {(error || sessionError) && (
-            <p role="alert" className="mt-5 rounded-lg bg-danger-soft px-4 py-3 text-sm text-danger">
+            <p role="alert" className="mt-4 flex items-start gap-1.5 text-[13px] leading-snug font-medium text-danger" data-testid="form-error">
+              <AlertCircle aria-hidden className="mt-px size-3.5 shrink-0" />
               {error ?? sessionError}
             </p>
           )}
-          <p className="mt-10 text-center text-sm text-ink-secondary">{footer}</p>
+          <p className="mt-6 text-center text-[15px] text-ink-secondary">{footer}</p>
           {/* Links the three Hire Target sites together (also how search engines learn they are one company). */}
-          <p className="mt-6 text-center text-xs text-ink-muted">
+          <footer className="mt-7 space-y-2.5 border-t border-divider pt-5 text-xs text-ink-secondary">
+            <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
             HIRENZO by{' '}
             <a href="https://www.hiretarget.in/" className="font-medium text-primary hover:underline">
               Hire Target
@@ -254,7 +274,12 @@ export function LoginPage() {
             <a href="https://hita.hiretarget.in/" className="hover:underline">
               HITA for candidates
             </a>
-          </p>
+            {' · '}
+            <a href="https://www.linkedin.com/company/145476088/" className="hover:underline" target="_blank" rel="noopener noreferrer">
+              Hire Target on LinkedIn
+            </a>
+            </p>
+          </footer>
         </div>
       </main>
     </div>

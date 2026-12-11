@@ -7,7 +7,7 @@
 #   pull requests into dev / qa / main -> tests only, shown as checks
 #   Run workflow  -> tests, plus the slow scenario, crash-recovery and load tests
 #
-# Tests need no secrets. Deploys use the secrets BACKEND_ENV_B64 (backend/.env, base64) and CATALYST_TOKEN
+# Tests need no secrets. Deploys use the environment-scoped HIRENZO_ENV secret and CATALYST_TOKEN.
 # (catalyst token:generate). Each environment's address is in catalyst/urls.json (written by the deploy script).
 
 name: CI/CD
@@ -135,14 +135,13 @@ jobs:
           npm install -g zcatalyst-cli@1.29.1 --no-audit --no-fund
       - name: Build and deploy to Catalyst
         env:
-          BACKEND_ENV_B64: ${{ secrets.BACKEND_ENV_B64 }}
+          HIRENZO_ENV: ${{ secrets.HIRENZO_ENV }}
           CATALYST_TOKEN: ${{ secrets.CATALYST_TOKEN }}
         run: |
-          echo "$BACKEND_ENV_B64" | base64 -d > backend/.env
           node scripts/catalyst-deploy.mjs --env "$TARGET"
       - name: Remove secrets from the runner
         if: always()
-        run: rm -f backend/.env catalyst/appsail/app-config.json
+        run: rm -f catalyst/appsail/app-config.json
       - name: Check the site is up
         run: |
           URL=$(node -p "require('./catalyst/urls.json')[process.env.TARGET] || ''")
