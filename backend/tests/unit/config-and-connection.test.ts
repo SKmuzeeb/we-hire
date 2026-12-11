@@ -48,6 +48,32 @@ describe('configuration', () => {
     expect(prod.NODE_ENV).toBe('production')
   })
 
+  it('allows sandbox payment credentials in Dev while enforcing live credentials in Production', () => {
+    const deployed = {
+      ...base,
+      NODE_ENV: 'production',
+      LLM_PROVIDER: 'groq',
+      GROQ_API_KEY: 'test-groq-key',
+      GOOGLE_CLIENT_ID: 'test.apps.googleusercontent.com',
+      CODE_RUNNER: 'piston',
+      PISTON_URL: 'https://piston.example.test',
+      EMAIL_PROVIDER: 'smtp',
+      SMTP_HOST: 'smtp.example.test',
+      SMTP_USER: 'mailer',
+      SMTP_PASS: 'test-password',
+      EMAIL_FROM: 'a@b.test',
+      FRONTEND_URL: 'https://hirenzo.example.test',
+      CORS_ORIGIN: 'https://hirenzo.example.test',
+      CASHFREE_APP_ID: 'TEST_APP',
+      CASHFREE_SECRET_KEY: 'test-secret',
+      CASHFREE_ENV: 'sandbox',
+    }
+
+    expect(() => loadConfig({ ...deployed, HIRENZO_STAGE: 'dev' })).not.toThrow()
+    expect(() => loadConfig({ ...deployed, HIRENZO_STAGE: 'prod' })).toThrow(/CASHFREE_ENV must be production/)
+    expect(() => loadConfig(deployed)).toThrow(/CASHFREE_ENV must be production/)
+  })
+
   it('requires payment gateway credentials in complete pairs', () => {
     expect(() => loadConfig({ ...base, CASHFREE_APP_ID: 'test-app-id' })).toThrow(/CASHFREE_APP_ID and CASHFREE_SECRET_KEY must be configured together/)
     expect(() => loadConfig({ ...base, RAZORPAY_KEY_SECRET: 'test-secret' })).toThrow(/RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be configured together/)
