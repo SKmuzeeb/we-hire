@@ -2,5 +2,13 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci --include=dev --prefix backend && npm ci --include=dev --prefix frontend",
-  "buildCommand": "node scripts/vercel-build.mjs"
+  "buildCommand": "node scripts/vercel-build.mjs",
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "vivaxai.vercel.app" }],
+      "destination": "https://hirenzo.hiretarget.in/:path*",
+      "permanent": true
+    }
+  ]
 }

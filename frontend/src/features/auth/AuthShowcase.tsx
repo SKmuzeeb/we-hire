@@ -1,15 +1,6 @@
-import { useEffect, useState } from 'react'
-import { ShieldCheck, Sparkles, UserCheck, Wifi } from 'lucide-react'
+import { ShieldCheck, Sparkles } from 'lucide-react'
 import { SpeakingWave } from '@/components/feedback/SpeakingWave'
-import { Logo, LogoMark } from '@/components/layout/Logo'
-import { cn } from '@/utils/cn'
-
-const FEATURES = [
-  { icon: Sparkles, text: 'Questions planned from your job description' },
-  { icon: Wifi, text: 'Every answer saved, even if the internet drops' },
-  { icon: ShieldCheck, text: 'Each score quotes the sentence it is based on' },
-  { icon: UserCheck, text: 'A person always makes the final decision' },
-]
+import { LogoMark, Wordmark } from '@/components/layout/Logo'
 
 /**
  * Left half of the sign-in and sign-up screens: brand, one calm animated card
@@ -17,79 +8,102 @@ const FEATURES = [
  * Decorative only — hidden from screen readers except the text.
  */
 export function AuthShowcase({ mode }: { mode: 'signin' | 'register' | 'other' }) {
-  const [i, setI] = useState(0)
-  useEffect(() => {
-    const t = setInterval(() => setI((n) => (n + 1) % FEATURES.length), 4000)
-    return () => clearInterval(t)
-  }, [])
-  const f = FEATURES[i]!
-
   return (
-    <aside className="relative hidden overflow-hidden bg-[#0b0d2a] text-white lg:flex lg:w-[46%] lg:flex-col lg:justify-between lg:p-12 xl:p-16">
-      {/* Two soft brand-colour orbs drifting behind everything */}
+    <aside className="relative hidden overflow-hidden bg-gradient-brand text-white lg:flex lg:w-[52%] lg:flex-col lg:px-12 lg:py-10 xl:px-16 xl:py-12">
       <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-40 -left-32 size-[30rem] rounded-full bg-primary/40 blur-3xl" style={{ animation: 'wh-drift 20s ease-in-out infinite' }} />
-        <div className="absolute -right-40 -bottom-40 size-[28rem] rounded-full bg-accent/35 blur-3xl" style={{ animation: 'wh-drift 26s ease-in-out -8s infinite' }} />
+        <div className="absolute -top-32 right-[-10%] size-[34rem] rounded-full bg-[radial-gradient(circle,rgb(0_0_0/0.22),transparent_65%)]" />
+        <div className="absolute bottom-[-20%] left-[-15%] size-[36rem] rounded-full bg-[radial-gradient(circle,rgb(0_0_0/0.28),transparent_65%)]" />
+        <svg className="absolute inset-0 size-full" viewBox="0 0 800 900" preserveAspectRatio="none" fill="none">
+          <path d="M-40 880 C 220 760, 420 820, 840 640" stroke="rgb(0 0 0 / 0.28)" strokeWidth="1.5" />
+          <path d="M-40 920 C 260 800, 480 860, 840 700" stroke="rgb(120 120 120 / 0.16)" strokeWidth="1" />
+          <path d="M520 -40 C 640 120, 700 260, 840 320" stroke="rgb(0 0 0 / 0.18)" strokeWidth="1.2" />
+        </svg>
+        <svg className="absolute top-0 right-0 h-full w-24" viewBox="0 0 100 900" preserveAspectRatio="none">
+          <path d="M100 0 L60 0 C 20 220, 20 680, 60 900 L100 900 Z" fill="var(--color-canvas)" />
+        </svg>
       </div>
 
-      <Logo tone="inverse" subtitle="Intelligent hiring" className="relative" />
+      <div className="relative flex items-center justify-between gap-4 pr-16">
+        <div className="flex items-center">
+          <LogoMark className="size-11 sm:size-12" />
+          <div className="ml-2.5 leading-tight">
+            <Wordmark tone="inverse" className="block text-lg" />
+            <span className="text-[11px] text-white/70">for companies</span>
+          </div>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/85 backdrop-blur">
+          <ShieldCheck aria-hidden className="size-3.5 text-soft-blue" />
+          Built for hiring teams
+        </span>
+      </div>
 
-      <div className="relative mx-auto w-full max-w-md">
-        <h2 className="text-3xl leading-tight font-semibold tracking-tight xl:text-[2.5rem]" style={{ animation: 'wh-fade-up .7s both' }}>
+      <div className="relative my-auto w-full max-w-xl pr-16">
+        <span className="inline-flex items-center gap-2 rounded-full border border-accent-blue/40 bg-accent-blue/10 px-3.5 py-1.5 text-sm font-medium text-soft-blue" style={{ animation: 'wh-fade-up .6s both' }}>
+          <Sparkles aria-hidden className="size-4" />
+          AI-Powered Interview Platform
+        </span>
+        <h2 className="mt-6 text-[2.6rem] leading-[1.08] font-extrabold tracking-tight xl:text-[3rem]" style={{ animation: 'wh-fade-up .7s .05s both' }}>
           {mode === 'register' ? (
             <>
-              Interview every candidate. <span className="bg-gradient-to-r from-[#55b4ff] to-[#8fb4ff] bg-clip-text text-transparent">Fairly.</span>
+              Interview every candidate.
+              <br />
+              <span className="text-gradient-highlight">Hire with confidence.</span>
             </>
           ) : (
             <>
-              Welcome back to <span className="bg-gradient-to-r from-[#55b4ff] to-[#8fb4ff] bg-clip-text text-transparent">HIRENZO.</span>
+              Interview. Evaluate.
+              <br />
+              <span className="text-gradient-highlight">Hire confidently.</span>
             </>
           )}
         </h2>
-        <p className="mt-4 text-base leading-relaxed text-blue-100/70" style={{ animation: 'wh-fade-up .7s .1s both' }}>
-          An AI interviewer asks, listens and scores with proof. Your team makes the call.
+        <p className="mt-5 max-w-md text-[17px] leading-relaxed text-white/75" style={{ animation: 'wh-fade-up .7s .1s both' }}>
+          Structured AI interviews and evidence-based evaluations. Your team makes the final decision.
         </p>
 
-        {/* One mock live interview card */}
-        <div aria-hidden className="mt-12 rounded-2xl border border-white/10 bg-white/[0.05] p-6 backdrop-blur-xl" style={{ animation: 'wh-fade-up .8s .2s both' }}>
+        <div aria-hidden className="mt-10 max-w-md rounded-xl border border-white/12 bg-white/[0.06] p-5 shadow-[0_20px_50px_rgb(5_12_28/0.35)] backdrop-blur-xl" style={{ animation: 'wh-fade-up .8s .2s both' }}>
           <div className="flex items-center gap-3">
-            <div className="relative">
-              <span className="absolute inset-0 rounded-xl bg-primary" style={{ animation: 'wh-ring 2.4s ease-out infinite' }} />
-              <LogoMark animated tone="inverse" className="relative size-10" />
-            </div>
+            <span className="flex size-11 items-center justify-center rounded-lg bg-gradient-primary shadow-[0_6px_16px_rgb(0_0_0/0.4)]">
+              <LogoMark className="size-7" />
+            </span>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">AI Interviewer</p>
-              <p className="text-xs text-blue-200/80">Question 3 of 8</p>
+              <p className="text-[15px] font-semibold">HIRENZO Interviewer</p>
+              <p className="text-xs text-white/65">Real-time interview simulation</p>
             </div>
-            <span className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
-              <span className="size-1.5 rounded-full bg-emerald-400" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-live-soft px-2.5 py-1 text-xs font-semibold text-live-ink">
+              <span className="size-1.5 rounded-full bg-live" />
               Live
             </span>
           </div>
 
-          {/* The AI "speaking": soft glowing curves that swell with each syllable */}
           <div className="mt-6 h-12">
             <SpeakingWave />
           </div>
 
-          <p className="mt-5 text-sm leading-relaxed text-blue-50/85" style={{ animation: 'wh-type 5s steps(48) 0.6s infinite' }}>
-            “I’d make the endpoint idempotent, so a retry never charges twice.”
-          </p>
+          <p className="mt-4 text-[15px] leading-relaxed text-white/85 italic">“Tell me about a time you handled a challenging situation at work.”</p>
         </div>
       </div>
 
-      {/* One rotating product point */}
-      <div className="relative mx-auto flex w-full max-w-md items-center justify-between gap-4">
-        <p key={i} className="flex items-center gap-2.5 text-sm text-blue-100/80" style={{ animation: 'wh-fade-up .5s both' }}>
-          <f.icon aria-hidden className="size-4 text-blue-300" />
-          {f.text}
-        </p>
-        <div className="flex shrink-0 gap-1.5" aria-hidden>
-          {FEATURES.map((_, n) => (
-            <span key={n} className={cn('h-1 rounded-full transition-all duration-500', n === i ? 'w-5 bg-white' : 'w-1.5 bg-white/30')} />
-          ))}
-        </div>
-      </div>
     </aside>
+  )
+}
+
+export function AuthBrandBar({ mode }: { mode: 'signin' | 'register' | 'other' }) {
+  return (
+    <div className="relative overflow-hidden bg-gradient-brand px-5 pt-6 pb-8 text-white lg:hidden">
+      <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-[radial-gradient(circle,rgb(0_0_0/0.28),transparent_65%)]" />
+      <div className="relative flex items-center">
+        <LogoMark className="size-11" />
+        <span className="sr-only">HIRENZO by Hire Target</span>
+      </div>
+      <p className="relative mt-5 text-2xl leading-tight font-extrabold tracking-tight">
+        {mode === 'register' ? (
+          <>Interview every candidate. <span className="text-gradient-highlight">Hire confidently.</span></>
+        ) : (
+          <>Interview. Evaluate. <span className="text-gradient-highlight">Hire confidently.</span></>
+        )}
+      </p>
+      <p className="relative mt-1.5 text-sm text-white/70">Structured AI interviews and evidence-based evaluations.</p>
+    </div>
   )
 }

@@ -1,8 +1,9 @@
-import { useNavigate } from 'react-router-dom'
-import { FileBarChart2, ShieldAlert } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Eye, FileBarChart2, ShieldAlert } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { Paginated } from '@/components/ui/pagination'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { EmptyState } from '@/components/feedback/EmptyState'
@@ -12,10 +13,10 @@ import { BandBadge } from '@/components/feedback/StatusBadge'
 import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
 import { formatDateTime } from '@/utils/format'
+import { FitProgress } from './FitProgress'
 
 export function ReportsPage() {
   const { api } = useServices()
-  const navigate = useNavigate()
   const reports = useAsync(() => api.reports(), [], { pollMs: 20_000 })
   return (
     <>
@@ -33,22 +34,33 @@ export function ReportsPage() {
                   <TableRow>
                     <TableHead>Interview</TableHead>
                     <TableHead>Band</TableHead>
-                    <TableHead>Overall</TableHead>
-                    <TableHead className="hidden md:table-cell">Coverage</TableHead>
+                    <TableHead>Overall fit</TableHead>
+                    <TableHead className="hidden md:table-cell">Scoring coverage</TableHead>
                     <TableHead className="hidden lg:table-cell">Flags</TableHead>
                     <TableHead className="hidden lg:table-cell">Model / rubric</TableHead>
                     <TableHead className="hidden sm:table-cell">Generated</TableHead>
+                    <TableHead className="w-16 text-right">View</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {rows.map((r) => (
-                    <TableRow key={r.interviewId} tabIndex={0} className="cursor-pointer" onClick={() => navigate(`/reports/${r.interviewId}`)} onKeyDown={(e) => e.key === 'Enter' && navigate(`/reports/${r.interviewId}`)}>
+                    <TableRow key={r.interviewId}>
                       <TableCell className="font-mono text-xs text-ink">{r.interviewId}</TableCell>
                       <TableCell>
                         <BandBadge band={r.band} />
                       </TableCell>
-                      <TableCell className="tabular-nums">{r.overall === null ? '—' : `${r.overall}%`}</TableCell>
-                      <TableCell className="hidden tabular-nums md:table-cell">{Math.round(r.coverage * 100)}%</TableCell>
+                      <TableCell>
+                        <div className="min-w-24 space-y-1.5">
+                          <span className="text-sm tabular-nums">{r.overall === null ? 'Not scored' : `${r.overall}%`}</span>
+                          {r.overall !== null && <FitProgress value={r.overall} label={`Fit score for ${r.interviewId}`} />}
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell">
+                        <div className="min-w-20 space-y-1.5">
+                          <span className="text-sm tabular-nums">{Math.round(r.coverage * 100)}%</span>
+                          <FitProgress value={r.coverage * 100} kind="coverage" label={`Scoring coverage for ${r.interviewId}`} />
+                        </div>
+                      </TableCell>
                       <TableCell className="hidden lg:table-cell">
                         {r.integrityFlagCount ? (
                           <Badge tone="danger">
@@ -65,6 +77,13 @@ export function ReportsPage() {
                         {r.rubricVersion}
                       </TableCell>
                       <TableCell className="hidden text-xs sm:table-cell">{formatDateTime(r.createdAt)}</TableCell>
+                      <TableCell className="text-right">
+                        <Button asChild variant="ghost" size="icon">
+                          <Link to={`/reports/${encodeURIComponent(r.interviewId)}`} aria-label={`View report ${r.interviewId}`}>
+                            <Eye aria-hidden />
+                          </Link>
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

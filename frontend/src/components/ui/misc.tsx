@@ -3,7 +3,7 @@ import * as TabsPrimitive from '@radix-ui/react-tabs'
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 import { cn } from '@/utils/cn'
 
-export function Progress({ value, max = 100, label, className }: { value: number; max?: number; label: string; className?: string }) {
+export function Progress({ value, max = 100, label, className, indicatorClassName }: { value: number; max?: number; label: string; className?: string; indicatorClassName?: string }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100))
   return (
     <div
@@ -14,7 +14,7 @@ export function Progress({ value, max = 100, label, className }: { value: number
       aria-valuenow={value}
       className={cn('h-1.5 w-full overflow-hidden rounded-full bg-surface-sunken', className)}
     >
-      <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${pct}%` }} />
+      <div className={cn('h-full rounded-full bg-primary transition-[width]', indicatorClassName)} style={{ width: `${pct}%` }} />
     </div>
   )
 }
