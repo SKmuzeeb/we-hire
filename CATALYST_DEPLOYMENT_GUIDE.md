@@ -51,11 +51,9 @@ From the repository root:
 npm ci --prefix backend && npm ci --prefix frontend   # when dependencies changed
 node scripts/catalyst-deploy.mjs --env dev   # reads catalyst/environments/development.env
 node scripts/catalyst-deploy.mjs --env qa    # reads catalyst/environments/qa.env
-node scripts/catalyst-deploy.mjs --env prod  # reads catalyst/environments/production.env
-# Pass --url https://<new AppSail URL> if the environment's URL ever changes.
 ```
 
-The CLI prints the AppSail URL at the end.
+The CLI deploys only to Catalyst Development. Production is deployed separately from Catalyst Console; do not pass `--env prod` to the deploy script. The Production URL is `https://hirenzo-50047959890.catalystappsail.in`.
 
 ## 5. Database (MongoDB Atlas)
 
