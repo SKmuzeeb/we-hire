@@ -7,7 +7,7 @@ import { LLMError, type FollowUpContext } from '../../src/llm/types.ts'
 
 const fctx: FollowUpContext = { title: 'Backend', question: { text: 'How would you make a payment API safe to retry?', competency: 'API', keyPoints: ['idempotency key'] }, transcript: [{ role: 'candidate', text: 'I would retry it.' }], round: 0, language: 'en', jobSkills: ['API'] }
 
-describe('Groq first, Gemini when Groq is rate-limited', () => {
+describe('Groq, Gemini, and OpenRouter fallback chain', () => {
   it('a live call whose Groq model is out of quota is answered by the other Groq model at once, without waiting', async () => {
     const models: string[] = []
     const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
@@ -42,6 +42,21 @@ describe('Groq first, Gemini when Groq is rate-limited', () => {
     vi.mocked(primary.followUp).mockRestore()
     await llm.followUp(fctx)
     expect(backup.followUp).not.toHaveBeenCalled()
+  })
+
+  it('tries OpenRouter after both Groq and Gemini fail', async () => {
+    const groq = new StubProvider()
+    const gemini = new StubProvider()
+    const openrouter = new StubProvider()
+    const calls: string[] = []
+    const answer = { value: { ok: 'openrouter' }, modelId: 'openrouter:openai/gpt-oss-120b', usage: { inputTokens: 1, outputTokens: 1, audioSeconds: 0, estimated: false }, latencyMs: 1 }
+    vi.spyOn(groq, 'followUp').mockImplementation(async () => { calls.push('groq'); throw new LLMError('rate_limited', 'quota') })
+    vi.spyOn(gemini, 'followUp').mockImplementation(async () => { calls.push('gemini'); throw new LLMError('unavailable', 'down') })
+    vi.spyOn(openrouter, 'followUp').mockImplementation(async () => { calls.push('openrouter'); return answer })
+
+    const llm = new FallbackProvider(groq, new FallbackProvider(gemini, openrouter))
+    expect(await llm.followUp(fctx)).toBe(answer)
+    expect(calls).toEqual(['groq', 'gemini', 'openrouter'])
   })
 
   it('Gemini gets the same prompt as JSON with thinking off, and its errors map like Groq\x27s', async () => {

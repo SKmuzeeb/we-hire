@@ -29,7 +29,7 @@ export function CostsPage() {
           <div className="space-y-6">
             {c.estimated && (
               <Notice tone="accent" title="Includes projected costs">
-                Calls made by the deterministic stub are priced as if they had run on the configured Groq models (token counts estimated). Calls made with LLM_PROVIDER=groq use Groq’s own reported usage.
+                Stub calls use estimated tokens. Groq and fallback-provider calls use reported usage; OpenRouter-reported costs are included when available.
               </Notice>
             )}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -84,7 +84,7 @@ export function CostsPage() {
                 <CardHeader>
                   <div>
                     <CardTitle>Price table</CardTitle>
-                    <CardDescription>USD, Groq on-demand (Oct 2026). Override with PRICE_* env vars on the backend.</CardDescription>
+                    <CardDescription>USD, Groq reference prices (Oct 2026). OpenRouter calls use the cost returned by its API.</CardDescription>
                   </div>
                 </CardHeader>
                 <CardContent className="px-0">

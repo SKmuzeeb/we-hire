@@ -13,7 +13,7 @@ describe('Zoho Catalyst AppSail hosting', () => {
   })
 
   it('listens on the Catalyst port on all interfaces', () => {
-    const base = { MONGODB_URI: 'mongodb://localhost:27017', AUTH_SECRET: 'x'.repeat(40), HOST: '127.0.0.1', PORT: '8080' }
+    const base = { MONGODB_URI: 'mongodb://localhost:27017', AUTH_SECRET: 'x'.repeat(40), EMAIL_PROVIDER: 'log', HOST: '127.0.0.1', PORT: '8080' }
     expect(loadConfig(base)).toMatchObject({ PORT: 8080, HOST: '127.0.0.1' })
     expect(loadConfig({ ...base, X_ZOHO_CATALYST_LISTEN_PORT: '9000' })).toMatchObject({ PORT: 9000, HOST: '0.0.0.0' })
   })

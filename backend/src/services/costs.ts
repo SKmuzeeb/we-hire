@@ -16,21 +16,23 @@ export async function recordLlmCall(
   result: Pick<LLMResult<unknown>, 'usage' | 'latencyMs' | 'modelId'>,
   session?: ClientSession,
 ) {
-  // The backup provider may have answered instead of Groq: record who did, at that model's price.
-  const byGemini = result.modelId.startsWith('gemini:')
-  const model = byGemini ? result.modelId.slice('gemini:'.length) : call.pricedModel
+  // A fallback result identifies the provider/model that actually answered, not just the configured primary.
+  const actual = /^(groq|gemini|openrouter):(.+)$/.exec(result.modelId)
+  const provider = actual?.[1] === 'groq' || actual?.[1] === 'gemini' || actual?.[1] === 'openrouter' ? actual[1] : ctx.llm.id
+  const model = actual?.[2] ?? call.pricedModel
+  const pricedModel = provider === 'openrouter' ? `openrouter:${model}` : model
   const doc: LlmCallDoc = {
     callId: newId('llm'),
     tenantId: call.tenantId,
     interviewId: call.interviewId,
     purpose: call.purpose,
-    provider: byGemini ? 'gemini' : ctx.llm.id,
+    provider,
     model,
     inputTokens: result.usage.inputTokens,
     outputTokens: result.usage.outputTokens,
     audioSeconds: result.usage.audioSeconds,
-    costUsd: costUsd(model, result.usage),
-    estimated: result.usage.estimated,
+    costUsd: costUsd(pricedModel, result.usage),
+    estimated: result.usage.estimated || (provider === 'openrouter' && result.usage.costUsd === undefined),
     latencyMs: result.latencyMs,
     createdAt: ctx.now(),
   }

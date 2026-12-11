@@ -32,6 +32,9 @@ const schema = z.object({
   GEMINI_API_KEY: z.string().default(''),
   GEMINI_MODEL: z.string().default('gemini-flash-latest'),
   GEMINI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(8_000),
+  OPENROUTER_API_KEY: z.string().default(''),
+  OPENROUTER_SMART_MODEL: z.string().default('openai/gpt-oss-120b'),
+  OPENROUTER_FAST_MODEL: z.string().default('openai/gpt-oss-120b:nitro'),
   /** Signs session tokens and email-code hashes. 32+ random characters; changing it signs everyone out. */
   AUTH_SECRET: z.string().default(''),
   /** Comma-separated emails that become the product admin (cross-company view) when they register. */

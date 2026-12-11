@@ -6,6 +6,8 @@ Cashfree's website allowlist is configured in the Cashfree merchant dashboard, n
 
 The checked-in Catalyst templates use separate website URLs: development `https://hirenzo-dev-50047959890.development.catalystappsail.in`, QA `https://hirenzo-qa-50047959890.development.catalystappsail.in`, and production `https://hirenzo.hiretarget.in`. Keep each environment's `FRONTEND_URL` and `CORS_ORIGIN` on its matching URL; the production URL remains the original HIRENZO domain.
 
+For CI deployments, also append the OpenRouter variables to the GitHub `HIRENZO_ENV` environment secret; the deploy workflow uses that multiline value instead of the local ignored environment files.
+
 | Variable | Purpose | Secret | Catalyst value |
 |---|---|---|---|
 | `NODE_ENV` | Turns on production checks (https URL, real email) | no | `production` |
@@ -51,6 +53,8 @@ The checked-in Catalyst templates use separate website URLs: development `https:
 | `LANGFUSE_BASE_URL` | Langfuse region | no | `https://us.cloud.langfuse.com` |
 | `GEMINI_API_KEY` | Google Gemini key: backup AI when Groq is rate-limited or down (optional) | **yes** | |
 | `GEMINI_MODEL` | Gemini model for the backup | no | `gemini-flash-latest` |
+| `OPENROUTER_API_KEY` | Prepaid OpenRouter key: final AI fallback after Groq and Gemini (optional) | **yes** | |
+| `OPENROUTER_SMART_MODEL` / `OPENROUTER_FAST_MODEL` | OpenRouter models for planning/scoring and live calls | no | `openai/gpt-oss-120b` / `openai/gpt-oss-120b:nitro` |
 | `BILLING_UNIT_AMOUNT` / `BILLING_CURRENCY` | Internal usage meter | no | as on Vercel |
 
 **Do not set** `PORT` or `HOST`. AppSail provides `X_ZOHO_CATALYST_LISTEN_PORT`; the app reads it and listens on `0.0.0.0`.

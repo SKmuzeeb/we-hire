@@ -39,10 +39,11 @@ describe('policies', () => {
     for (const o of ['withdrawn', 'expired', 'platform_failed'] as const) expect(isBillable(o)).toBe(false)
   })
 
-  it('cost per call uses provider token counts and Groq prices', () => {
+  it('cost per call uses provider token counts and reported provider costs', () => {
     expect(costUsd('openai/gpt-oss-120b', { inputTokens: 1_000_000, outputTokens: 1_000_000, audioSeconds: 0 })).toBeCloseTo(0.75, 6)
     expect(costUsd('groq:openai/gpt-oss-20b', { inputTokens: 2_000_000, outputTokens: 0, audioSeconds: 0 })).toBeCloseTo(0.15, 6)
     expect(costUsd('whisper-large-v3-turbo', { inputTokens: 0, outputTokens: 0, audioSeconds: 3600 })).toBeCloseTo(0.04, 6)
+    expect(costUsd('openrouter:openai/gpt-oss-120b', { inputTokens: 100, outputTokens: 50, audioSeconds: 0, costUsd: 0.00042 })).toBeCloseTo(0.00042, 8)
   })
 })
 
