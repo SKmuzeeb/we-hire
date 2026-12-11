@@ -7,6 +7,7 @@ const bool = z
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  HIRENZO_STAGE: z.enum(['dev', 'qa', 'prod']).optional(),
   MONGODB_URI: z
     .string({ required_error: 'MONGODB_URI is required (set it in backend/.env — see .env.example)' })
     .min(1, 'MONGODB_URI is required (set it in backend/.env — see .env.example)'),
@@ -141,6 +142,9 @@ export function loadConfig(source: Record<string, string | undefined> = process.
   if (!parsed.success) throw new ConfigError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`))
   const cfg = parsed.data
   const issues: string[] = []
+  const isProductionDeployment = cfg.HIRENZO_STAGE
+    ? cfg.HIRENZO_STAGE === 'prod'
+    : cfg.NODE_ENV === 'production'
   if (!/^mongodb(\+srv)?:\/\//.test(cfg.MONGODB_URI)) issues.push('MONGODB_URI must start with mongodb:// or mongodb+srv://')
   if (cfg.LLM_PROVIDER === 'groq' && !cfg.GROQ_API_KEY) issues.push('GROQ_API_KEY is required when LLM_PROVIDER=groq')
   if (cfg.EMAIL_PROVIDER === 'smtp' && (!cfg.SMTP_HOST || !cfg.SMTP_USER || !cfg.SMTP_PASS || !cfg.EMAIL_FROM)) {
@@ -160,9 +164,15 @@ export function loadConfig(source: Record<string, string | undefined> = process.
     if (!cfg.GOOGLE_CLIENT_ID) issues.push('GOOGLE_CLIENT_ID is required in production')
     if (cfg.CODE_RUNNER !== 'piston' || !cfg.PISTON_URL) issues.push('CODE_RUNNER=piston and PISTON_URL are required in production')
     if (!cfg.CASHFREE_APP_ID && !cfg.RAZORPAY_KEY_ID && !cfg.UPI_PAYEE_VPA) issues.push('Configure Cashfree, Razorpay or UPI payments in production')
-    if (cfg.CASHFREE_APP_ID && cfg.CASHFREE_ENV !== 'production') issues.push('CASHFREE_ENV must be production when Cashfree is enabled in production')
-    if (cfg.RAZORPAY_KEY_ID && !cfg.RAZORPAY_KEY_ID.startsWith('rzp_live_')) issues.push('RAZORPAY_KEY_ID must be a live key in production')
-    if (cfg.RAZORPAY_KEY_ID && !cfg.RAZORPAY_WEBHOOK_SECRET) issues.push('RAZORPAY_WEBHOOK_SECRET is required when Razorpay is enabled in production')
+  }
+  if (isProductionDeployment && cfg.CASHFREE_APP_ID && cfg.CASHFREE_ENV !== 'production') {
+    issues.push('CASHFREE_ENV must be production when Cashfree is enabled in production')
+  }
+  if (isProductionDeployment && cfg.RAZORPAY_KEY_ID && !cfg.RAZORPAY_KEY_ID.startsWith('rzp_live_')) {
+    issues.push('RAZORPAY_KEY_ID must be a live key in production')
+  }
+  if (isProductionDeployment && cfg.RAZORPAY_KEY_ID && !cfg.RAZORPAY_WEBHOOK_SECRET) {
+    issues.push('RAZORPAY_WEBHOOK_SECRET is required when Razorpay is enabled in production')
   }
   if (issues.length) throw new ConfigError(issues)
   return cfg
