@@ -62,7 +62,7 @@ definitions:
           - npm run build
     # Kept for later, not used by any pipeline below: deploys run from GitHub Actions for now.
     # To use it, add `- step: *deploy-catalyst` (with `deployment: test` or `production`) to a branch
-    # and store the repository variables BACKEND_ENV_B64, CATALYST_TOKEN (secured) and CATALYST_APP_URL.
+    # and store HIRENZO_ENV, CATALYST_TOKEN (secured) and CATALYST_APP_URL as deployment variables.
     - step: &deploy-catalyst
         name: Deploy to Catalyst
         max-time: 15
@@ -73,9 +73,9 @@ definitions:
           - npm ci --prefix backend --no-audit --no-fund
           - npm ci --prefix frontend --no-audit --no-fund
           - npm install -g zcatalyst-cli@1.29.1 --no-audit --no-fund
-          - echo "$BACKEND_ENV_B64" | base64 -d > backend/.env
+          - export HIRENZO_ENV
           - node scripts/catalyst-deploy.mjs --env dev
-          - rm -f backend/.env catalyst/appsail/app-config.json
+          - rm -f catalyst/appsail/app-config.json
           - curl -fsS --retry 6 --retry-delay 10 --retry-all-errors "$CATALYST_APP_URL/api/health" > /dev/null && echo "Catalyst is up - $CATALYST_APP_URL"
 
 pipelines:

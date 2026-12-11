@@ -35,6 +35,7 @@ export function QuestionEditor({
   onChange,
   skills,
   onGenerate,
+  allowGenerate = true,
   busy = false,
 }: {
   questions: EditableQuestion[]
@@ -43,6 +44,7 @@ export function QuestionEditor({
   skills: string[]
   /** Generate `count` questions; "more" keeps the list and adds, "replace" starts over. */
   onGenerate: (count: number, mode: 'more' | 'replace') => void
+  allowGenerate?: boolean
   busy?: boolean
 }) {
   // Free typing in the box; 1–20 is applied when generating.
@@ -127,19 +129,23 @@ export function QuestionEditor({
           <Plus aria-hidden />
           Add question
         </Button>
-        <span className="mx-1 h-5 w-px bg-border" aria-hidden />
-        <Label htmlFor="q-more" className="sr-only">
-          How many to generate
-        </Label>
-        <Input id="q-more" type="number" min={1} max={20} value={more} disabled={busy} onChange={(e) => setMore(Number(e.target.value))} className="h-8 w-16" />
-        <Button type="button" variant="secondary" size="sm" disabled={busy || questions.length + count > MAX_QUESTIONS} onClick={() => onGenerate(count, 'more')}>
-          <Sparkles aria-hidden />
-          {busy ? 'Generating…' : `Generate ${count} more`}
-        </Button>
-        <Button type="button" variant="ghost" size="sm" disabled={busy || questions.length === 0} onClick={() => onGenerate(Math.min(20, Math.max(1, questions.length)), 'replace')}>
-          <RefreshCw aria-hidden />
-          Regenerate all
-        </Button>
+        {allowGenerate && (
+          <>
+            <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+            <Label htmlFor="q-more" className="sr-only">
+              How many to generate
+            </Label>
+            <Input id="q-more" type="number" min={1} max={20} value={more} disabled={busy} onChange={(e) => setMore(Number(e.target.value))} className="h-8 w-16" />
+            <Button type="button" variant="secondary" size="sm" disabled={busy || questions.length + count > MAX_QUESTIONS} onClick={() => onGenerate(count, 'more')}>
+              <Sparkles aria-hidden />
+              {busy ? 'Generating…' : `Generate ${count} more`}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" disabled={busy || questions.length === 0} onClick={() => onGenerate(Math.min(20, Math.max(1, questions.length)), 'replace')}>
+              <RefreshCw aria-hidden />
+              Regenerate all
+            </Button>
+          </>
+        )}
         <span className="ml-auto text-xs text-ink-muted tabular-nums">
           {questions.length}/{MAX_QUESTIONS} questions
         </span>

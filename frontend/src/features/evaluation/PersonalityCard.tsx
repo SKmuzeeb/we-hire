@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Quote, RefreshCw, Sparkles, UserRound } from 'lucide-react'
+import { ChevronDown, Quote, RefreshCw, Sparkles, UserRound } from 'lucide-react'
 import type { ApiClient } from '@/api/client'
 import type { HonestyLevel, PersonalityReport, PersonalityTrait, TraitLevel } from '@/api/types'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,17 +15,39 @@ const TRAIT: Record<PersonalityTrait, string> = {
   adaptability: 'Adaptability',
   confidence: 'Confidence',
 }
-const LEVEL: Record<TraitLevel, { label: string; width: string }> = {
-  high: { label: 'High', width: '100%' },
-  moderate: { label: 'Moderate', width: '62%' },
-  low: { label: 'Low', width: '28%' },
-  not_enough_evidence: { label: 'Not enough evidence', width: '0%' },
+type InsightLevel = TraitLevel | HonestyLevel
+const LEVEL: Record<InsightLevel, { label: string; fill: number; tone: BadgeTone; short: string; stroke: string; text: string }> = {
+  high: { label: 'High', fill: 1, tone: 'success', short: 'H', stroke: 'stroke-success', text: 'text-success' },
+  moderate: { label: 'Moderate', fill: 0.67, tone: 'warning', short: 'M', stroke: 'stroke-warning', text: 'text-warning' },
+  low: { label: 'Low', fill: 0.34, tone: 'danger', short: 'L', stroke: 'stroke-danger', text: 'text-danger' },
+  not_enough_evidence: { label: 'Not enough evidence', fill: 0, tone: 'neutral', short: '—', stroke: 'stroke-ink-muted', text: 'text-ink-muted' },
+  unclear: { label: 'Unclear', fill: 0, tone: 'neutral', short: '?', stroke: 'stroke-ink-muted', text: 'text-ink-muted' },
 }
-const HONESTY: Record<HonestyLevel, { label: string; tone: BadgeTone }> = {
-  high: { label: 'High', tone: 'success' },
-  moderate: { label: 'Moderate', tone: 'warning' },
-  low: { label: 'Low', tone: 'danger' },
-  unclear: { label: 'Unclear', tone: 'neutral' },
+
+function LevelCircle({ label, level }: { label: string; level: InsightLevel }) {
+  const config = LEVEL[level]
+  const radius = 19
+  const circumference = 2 * Math.PI * radius
+
+  return (
+    <span role="img" aria-label={`${label} level: ${config.label}`} className={`relative grid size-12 shrink-0 place-items-center ${config.text}`}>
+      <svg aria-hidden className="absolute inset-0 size-full -rotate-90" viewBox="0 0 48 48">
+        <circle cx="24" cy="24" r={radius} fill="none" className="stroke-surface-sunken" strokeWidth="4" />
+        <circle
+          cx="24"
+          cy="24"
+          r={radius}
+          fill="none"
+          className={`${config.stroke} transition-[stroke-dashoffset] duration-300`}
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - config.fill)}
+        />
+      </svg>
+      <span aria-hidden className="relative text-xs font-semibold">{config.short}</span>
+    </span>
+  )
 }
 
 /** Personality, work style and honesty for the reviewer. Shows a Generate button when it does not exist yet. */
@@ -44,7 +66,7 @@ export function PersonalityCard({ api, reportId, initial, canGenerate }: { api: 
       setBusy(false)
     }
   }
-  const h = p ? HONESTY[p.honesty.level] : null
+  const honestyLevel = p ? LEVEL[p.honesty.level] : null
   return (
     <Card>
       <CardHeader>
@@ -72,59 +94,98 @@ export function PersonalityCard({ api, reportId, initial, canGenerate }: { api: 
           <p className="text-sm text-ink-secondary">{busy ? 'Reading the answers…' : 'Not generated yet. It is made automatically after scoring; you can also generate it now.'}</p>
         ) : (
           <>
-            <section aria-label="Honesty" className="rounded-md border border-border bg-surface-muted p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium text-ink">Honesty level</span>
-                <Badge tone={h!.tone}>{h!.label}</Badge>
-                {p.honesty.level !== p.honesty.candor && <span className="text-xs text-ink-muted">(answers alone: {HONESTY[p.honesty.candor].label.toLowerCase()}; lowered by integrity signals)</span>}
-              </div>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-secondary">
-                {p.honesty.reasons.map((r) => (
-                  <li key={r}>{r}</li>
-                ))}
-              </ul>
+            <section aria-label="Honesty">
+              <details className="group rounded-xl border border-border bg-surface">
+                <summary className="flex cursor-pointer list-none items-center gap-3 p-3 [&::-webkit-details-marker]:hidden">
+                  <LevelCircle label="Honesty" level={p.honesty.level} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold text-ink">Honesty</span>
+                    <span className="block text-xs text-ink-muted">AI observation · open for details</span>
+                  </span>
+                  <Badge tone={honestyLevel!.tone}>{honestyLevel!.label}</Badge>
+                  <ChevronDown aria-hidden className="size-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="space-y-2 border-t border-border px-4 py-3">
+                  {p.honesty.level !== p.honesty.candor && (
+                    <p className="text-xs text-ink-muted">
+                      (answers alone: {LEVEL[p.honesty.candor].label.toLowerCase()}; lowered by integrity signals)
+                    </p>
+                  )}
+                  {p.honesty.reasons.length > 0 ? (
+                    <ul className="list-disc space-y-1 pl-5 text-sm text-ink-secondary">
+                      {p.honesty.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-ink-muted">No additional honesty details were generated.</p>
+                  )}
+                </div>
+              </details>
             </section>
 
             <section aria-label="Traits">
-              <ul className="space-y-3">
-                {p.traits.map((t) => (
-                  <li key={t.trait} className="space-y-1">
-                    <div className="flex justify-between gap-3 text-sm">
-                      <span className="font-medium text-ink">{TRAIT[t.trait]}</span>
-                      <span className="text-ink-secondary">{LEVEL[t.level].label}</span>
-                    </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-surface-muted" aria-hidden>
-                      <div className="h-full rounded-full bg-primary" style={{ width: LEVEL[t.level].width }} />
-                    </div>
-                    <p className="text-sm text-ink-secondary">{t.summary}</p>
-                    {t.evidence.map((q) => (
-                      <p key={q} className="flex gap-1.5 text-xs text-ink-muted">
-                        <Quote aria-hidden className="mt-0.5 size-3 shrink-0" />
-                        <span>“{q}”</span>
-                      </p>
-                    ))}
-                  </li>
-                ))}
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {p.traits.map((trait) => {
+                  const level = LEVEL[trait.level]
+                  const label = TRAIT[trait.trait]
+                  return (
+                    <li key={trait.trait}>
+                      <details className="group h-full rounded-xl border border-border bg-surface">
+                        <summary className="flex cursor-pointer list-none items-center gap-3 p-3 [&::-webkit-details-marker]:hidden">
+                          <LevelCircle label={label} level={trait.level} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-ink">{label}</span>
+                            <span className="block text-xs text-ink-muted">Open for evidence</span>
+                          </span>
+                          <Badge tone={level.tone}>{level.label}</Badge>
+                          <ChevronDown aria-hidden className="size-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
+                        </summary>
+                        <div className="space-y-2 border-t border-border px-3 py-3">
+                          <p className="text-sm leading-relaxed text-ink-secondary">{trait.summary}</p>
+                          {trait.evidence.length > 0 ? (
+                            <ul className="space-y-2">
+                              {trait.evidence.map((quote) => (
+                                <li key={quote} className="flex gap-1.5 text-xs text-ink-muted">
+                                  <Quote aria-hidden className="mt-0.5 size-3 shrink-0" />
+                                  <span>“{quote}”</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-xs text-ink-muted">No direct evidence was recorded for this trait.</p>
+                          )}
+                        </div>
+                      </details>
+                    </li>
+                  )
+                })}
               </ul>
             </section>
 
             <section aria-label="Work style" className="space-y-2 text-sm">
-              <p className="text-ink-secondary">
-                <span className="font-medium text-ink">Work style: </span>
-                {p.workStyle}
-              </p>
-              {p.strengths.length > 0 && (
-                <p className="text-ink-secondary">
-                  <span className="font-medium text-ink">Strengths: </span>
-                  {p.strengths.join(' · ')}
-                </p>
-              )}
-              {p.watchouts.length > 0 && (
-                <p className="text-ink-secondary">
-                  <span className="font-medium text-ink">Watch-outs: </span>
-                  {p.watchouts.join(' · ')}
-                </p>
-              )}
+              <details className="group rounded-xl border border-border bg-surface">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-3 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
+                  Work style, strengths &amp; watch-outs
+                  <ChevronDown aria-hidden className="size-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="space-y-2 border-t border-border px-3 py-3">
+                  <p className="text-ink-secondary">
+                    <span className="font-medium text-ink">Work style: </span>
+                    {p.workStyle}
+                  </p>
+                  {p.strengths.length > 0 && (
+                    <p className="text-ink-secondary">
+                      <span className="font-medium text-ink">Strengths: </span>
+                      {p.strengths.join(' · ')}
+                    </p>
+                  )}
+                  {p.watchouts.length > 0 && (
+                    <p className="text-ink-secondary">
+                      <span className="font-medium text-ink">Watch-outs: </span>
+                      {p.watchouts.join(' · ')}
+                    </p>
+                  )}
+                </div>
+              </details>
             </section>
             <p className="font-mono text-[11px] text-ink-muted">
               {p.modelId} · {p.promptVersion} · {formatDateTime(p.createdAt)}
