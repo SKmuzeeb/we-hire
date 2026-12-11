@@ -49,7 +49,7 @@ else throw new Error(`No settings for "${target}". Create ${localEnvFile} from i
 // Catalyst provides the port (X_ZOHO_CATALYST_LISTEN_PORT) and the app listens on 0.0.0.0.
 delete env.PORT
 delete env.HOST
-Object.assign(env, { NODE_ENV: 'production', RUN_WORKER: 'true', SIMULATION_LAB_ENABLED: 'false' })
+Object.assign(env, { NODE_ENV: 'production', HIRENZO_STAGE: target, RUN_WORKER: 'true', SIMULATION_LAB_ENABLED: 'false' })
 
 const urls = existsSync(urlsPath) ? JSON.parse(readFileSync(urlsPath, 'utf8')) : {}
 const urlArg = arg('--url')
