@@ -5,6 +5,7 @@ import type { Database } from '../db/client.ts'
 import { FallbackProvider } from '../llm/FallbackProvider.ts'
 import { GeminiProvider } from '../llm/GeminiProvider.ts'
 import { GroqProvider } from '../llm/GroqProvider.ts'
+import { OpenRouterProvider } from '../llm/OpenRouterProvider.ts'
 import { StubProvider } from '../llm/StubProvider.ts'
 import { TracedProvider } from '../llm/TracedProvider.ts'
 import type { LLMProvider } from '../llm/types.ts'
@@ -19,7 +20,20 @@ export function createLLM(cfg: AppConfig): LLMProvider {
 
 function baseLLM(cfg: AppConfig): LLMProvider {
   if (cfg.LLM_PROVIDER === 'groq') {
-    const hasBackup = Boolean(cfg.GEMINI_API_KEY)
+    let backup: LLMProvider | undefined
+    if (cfg.OPENROUTER_API_KEY) {
+      backup = new OpenRouterProvider({
+        apiKey: cfg.OPENROUTER_API_KEY,
+        appUrl: cfg.FRONTEND_URL,
+        fastModel: cfg.OPENROUTER_FAST_MODEL,
+        smartModel: cfg.OPENROUTER_SMART_MODEL,
+        timeoutMs: cfg.LLM_TIMEOUT_MS,
+      })
+    }
+    if (cfg.GEMINI_API_KEY) {
+      const gemini = new GeminiProvider({ apiKey: cfg.GEMINI_API_KEY, model: cfg.GEMINI_MODEL, timeoutMs: cfg.GEMINI_TIMEOUT_MS })
+      backup = backup ? new FallbackProvider(gemini, backup) : gemini
+    }
     const groq = new GroqProvider({
       apiKey: cfg.GROQ_API_KEY,
       baseUrl: cfg.GROQ_BASE_URL,
@@ -27,10 +41,10 @@ function baseLLM(cfg: AppConfig): LLMProvider {
       evalModel: cfg.GROQ_EVAL_MODEL,
       sttModel: cfg.GROQ_STT_MODEL,
       timeoutMs: cfg.LLM_TIMEOUT_MS,
-      hasBackup,
+      hasBackup: Boolean(backup),
     })
-    // Groq first (fastest); Gemini answers when Groq is rate-limited or down, instead of the candidate waiting.
-    return hasBackup ? new FallbackProvider(groq, new GeminiProvider({ apiKey: cfg.GEMINI_API_KEY, model: cfg.GEMINI_MODEL, timeoutMs: cfg.GEMINI_TIMEOUT_MS })) : groq
+    // Keep Groq primary; Gemini and then prepaid OpenRouter take over only when the earlier provider fails.
+    return backup ? new FallbackProvider(groq, backup) : groq
   }
   return new StubProvider(cfg.GROQ_CHAT_MODEL, cfg.GROQ_EVAL_MODEL)
 }

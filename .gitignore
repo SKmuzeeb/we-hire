@@ -26,3 +26,6 @@ docs/INTERVIEW-QA.md
 
 # Per-environment settings (secrets) written by scripts/catalyst-deploy.mjs --write-env
 catalyst/environments/
+!catalyst/environments/
+catalyst/environments/*
+!catalyst/environments/*.env.example

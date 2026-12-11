@@ -60,7 +60,7 @@ export function PreflightScreen({ api, session, media, language, onLanguageChang
       { id: 'microphone', label: 'Microphone', state: dev('audio'), detail: hasLiveTrack(media.stream, 'audio') ? 'Microphone is on' : (media.error?.title ?? 'Waiting for permission…'), required: true },
       { id: 'network', label: 'Network and server', state: !online || backendOk === false ? 'fail' : backendOk ? 'pass' : 'pending', detail: !online ? 'You appear to be offline' : backendOk === false ? 'Interview server not reachable' : 'Connected to the interview server', required: true },
       { id: 'speech', label: 'Speech recognition', state: speechInput ? 'pass' : 'warn', detail: speechInput ? `${speechInput.label}. ${speechInput.privacyNote}` : 'Not supported here — you can type your answers instead', required: false },
-      { id: 'ai', label: 'AI interviewer', state: !llm ? 'pending' : llm.ok ? 'pass' : 'warn', detail: !llm ? 'Checking…' : llm.ok ? (llm.provider === 'groq' ? 'Ready' : 'Ready (scripted phrasing)') : 'Unavailable — questions are read exactly as configured', required: false },
+      { id: 'ai', label: 'AI interviewer', state: !llm ? 'pending' : llm.ok ? 'pass' : 'warn', detail: !llm ? 'Checking…' : llm.ok ? (llm.provider === 'stub' ? 'Ready (scripted phrasing)' : 'Ready') : 'Unavailable — questions are read exactly as configured', required: false },
     ]
   }, [media.status, media.stream, media.error, online, backendOk, speechInput, llm])
 

@@ -19,7 +19,15 @@ declare global {
 let clientIdPromise: Promise<string | null> | null = null
 let scriptPromise: Promise<void> | null = null
 /** The client id comes from the server (per environment), so the same build works on dev, qa and production. */
-const loadClientId = (api: ApiClient) => (clientIdPromise ??= api.googleConfig().then((c) => c.clientId).catch(() => null))
+const loadClientId = (api: ApiClient) => {
+  if (!clientIdPromise) {
+    clientIdPromise = api.googleConfig().then((c) => c.clientId).catch((error: unknown) => {
+      clientIdPromise = null
+      throw error
+    })
+  }
+  return clientIdPromise
+}
 const loadScript = () =>
   (scriptPromise ??= new Promise<void>((resolve, reject) => {
     if (window.google?.accounts?.id) return resolve()
@@ -43,11 +51,18 @@ export function GoogleButton({ text, onCredential, disabled = false }: { text: '
   const box = useRef<HTMLDivElement>(null)
   const [clientId, setClientId] = useState<string | null | undefined>(undefined)
   const [failed, setFailed] = useState(false)
+  const [configFailed, setConfigFailed] = useState(false)
   const cb = useRef(onCredential)
   cb.current = onCredential
 
   useEffect(() => {
-    void loadClientId(api).then(setClientId)
+    let gone = false
+    void loadClientId(api)
+      .then((id) => !gone && setClientId(id))
+      .catch(() => !gone && setConfigFailed(true))
+    return () => {
+      gone = true
+    }
   }, [api])
 
   useEffect(() => {
@@ -66,14 +81,17 @@ export function GoogleButton({ text, onCredential, disabled = false }: { text: '
     }
   }, [clientId, text])
 
-  if (!clientId) return null
+  if (clientId === null && !configFailed) return null
+  if (clientId === undefined && !configFailed) return null
   return (
     <div className="space-y-4" data-testid="google-sign-in">
       <div className="flex items-center gap-3 text-xs text-ink-muted" aria-hidden>
         <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
       </div>
-      {failed ? (
-        <p className="text-center text-xs text-ink-muted">Google sign-in couldn't load. Check your connection or use email and password.</p>
+      {configFailed ? (
+        <p role="alert" className="text-center text-xs text-danger">Google sign-in is temporarily unavailable. Please use email and password, or try again later.</p>
+      ) : failed ? (
+        <p role="alert" className="text-center text-xs text-danger">Google sign-in couldn't load. Check your connection or use email and password.</p>
       ) : (
         <div ref={box} className={disabled ? 'pointer-events-none flex min-h-11 justify-center opacity-50' : 'flex min-h-11 justify-center'} />
       )}

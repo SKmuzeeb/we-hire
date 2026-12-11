@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { toast } from 'sonner'
-import { CheckCircle2, Code2, Copy, ExternalLink, ListChecks, PlayCircle, XCircle } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CheckCircle2, Code2, Copy, ExternalLink, ListChecks, PlayCircle, XCircle } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -36,6 +36,47 @@ interface BatchResult {
 const errorText = (err: unknown) =>
   err instanceof ApiError ? `${err.message}${Array.isArray(err.body.issues) ? `: ${(err.body.issues as { path: string; message: string }[]).map((i) => `${i.path} ${i.message}`).join('; ')}` : ''}` : 'Could not schedule the interview'
 
+function StepHeading({ number, title, description }: { number: string; title: string; description: string }) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className={`grid ${number.length > 2 ? 'min-h-8 min-w-8 px-1.5' : 'size-8'} shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-ink-inverse`}>{number}</span>
+      <div className="min-w-0">
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </div>
+    </div>
+  )
+}
+
+function InterviewSteps({ active }: { active: 1 | 2 | 3 }) {
+  const steps = [
+    { number: 1, title: 'Candidates & role' },
+    { number: 2, title: 'Setup & AI questions' },
+    { number: 3, title: 'Review & invite' },
+  ] as const
+
+  return (
+    <nav aria-label="Interview creation steps" className="mb-6 rounded-2xl border border-border bg-surface p-4">
+      <ol className="grid gap-4 sm:grid-cols-3">
+        {steps.map((step) => (
+          <li key={step.number} aria-current={active === step.number ? 'step' : undefined}>
+            <div className={`mb-3 h-1 rounded-full ${active >= step.number ? 'bg-primary' : 'bg-surface-sunken'}`} />
+            <div className="flex items-center gap-2.5">
+              <span className={`grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold ${active === step.number ? 'bg-primary text-ink-inverse' : active > step.number ? 'bg-success-soft text-success' : 'bg-surface-muted text-ink-muted'}`}>
+                {active > step.number ? <CheckCircle2 aria-hidden className="size-4" /> : step.number}
+              </span>
+              <div>
+                <p className={`text-xs ${active === step.number ? 'font-semibold text-ink' : 'font-medium text-ink-muted'}`}>Step {step.number}</p>
+                <p className={`text-sm ${active === step.number ? 'font-medium text-ink' : 'text-ink-secondary'}`}>{step.title}</p>
+              </div>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  )
+}
+
 /**
  * Schedule interviews for one or many candidates (multi-email). Questions can be generated from the job description and reviewed first (edit, delete,
  * add, reorder, generate more), or generated automatically when scheduling. The backend stores them and returns
@@ -50,6 +91,7 @@ export function InterviewRoomPage() {
   // Candidates handed over from Resume Screening (the ATS shortlist).
   const handoff = (useLocation().state ?? null) as { candidates?: CandidateEntry[]; jobDescriptionId?: string } | null
   const [candidates, setCandidates] = useState<CandidateEntry[]>(() => mergeCandidates([], handoff?.candidates ?? []))
+  const [stage, setStage] = useState<1 | 2 | 3>(1)
   // Round 2: an optional technical coding round after the voice interview (needs the code runner).
   const codingInfo = useAsync(() => api.codingAvailability().catch(() => null), [])
   const [coding, setCoding] = useState({ enabled: false, questionCount: 2, visibleTests: 2 })
@@ -63,7 +105,7 @@ export function InterviewRoomPage() {
   // One candidate scheduled: show its full detail view (questions, link, invite status).
   const created = results?.length === 1 && results[0]!.interview ? { interview: results[0]!.interview, candidateLink: results[0]!.candidateLink! } : null
   const set = (k: keyof typeof form, v: string | number) => setForm((f) => ({ ...f, [k]: v }))
-  // Questions generated for review; null until "Generate questions to review" is pressed.
+  // AI-generated questions are previewed in Step 2 and edited manually in Step 3.
   const [drafted, setDrafted] = useState<EditableQuestion[] | null>(null)
   const [skills, setSkills] = useState<string[]>([])
   const [generating, setGenerating] = useState(false)
@@ -86,8 +128,60 @@ export function InterviewRoomPage() {
     }
   }
 
+  const continueToSetup = () => {
+    const typed = (document.getElementById('c-emails') as HTMLInputElement | null)?.value ?? ''
+    const parsed = parseCandidates(typed)
+    if (parsed.invalid.length) {
+      setError(`Fix or remove these invalid email addresses: ${parsed.invalid.slice(0, 3).join(', ')}${parsed.invalid.length > 3 ? '…' : ''}`)
+      return
+    }
+    const list = typed.trim() ? mergeCandidates(candidates, parsed.found) : candidates
+    if (!list.length) {
+      setError('Add at least one candidate email to continue.')
+      return
+    }
+    if (list.some((candidate) => !candidate.name.trim())) {
+      setError('Add a name for every candidate before continuing.')
+      return
+    }
+    const jobDescriptionId = form.jobDescriptionId || jds.data?.[0]?.jobDescriptionId
+    if (!jobDescriptionId) {
+      setError('Choose a job description before continuing.')
+      return
+    }
+    setCandidates(list)
+    if (!form.jobDescriptionId) set('jobDescriptionId', jobDescriptionId)
+    setError(null)
+    setResults(null)
+    setStage(2)
+  }
+
+  const continueToReview = () => {
+    const problems = questionProblems(drafted ?? [])
+    if (problems.length) {
+      setError(problems.join(' '))
+      return
+    }
+    setError(null)
+    setResults(null)
+    setStage(3)
+  }
+
+  const startAnother = () => {
+    setCandidates([])
+    setDrafted(null)
+    setSkills([])
+    setResults(null)
+    setError(null)
+    setStage(1)
+  }
+
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (stage !== 3) {
+      setError('Generate questions in Step 2 before reviewing and scheduling.')
+      return
+    }
     const jobDescriptionId = form.jobDescriptionId || jds.data?.[0]?.jobDescriptionId
     // An address still in the box counts too.
     const typed = (document.getElementById('c-emails') as HTMLInputElement | null)?.value ?? ''
@@ -155,6 +249,7 @@ export function InterviewRoomPage() {
       setDrafted(null)
       // Failed candidates stay in the list so they can be retried.
       setCandidates(list.filter((c) => out.some((r) => r.candidate.email === c.email && r.error)))
+      if (ok < list.length) setStage(2)
     }
     if (list.length === 1 && ok) toast.success('Interview scheduled', { description: `${out[0]!.interview!.questions.length} configured questions saved.` })
     else if (ok === list.length) toast.success(`${ok} interviews scheduled`, { description: 'Every candidate has their own, different questions.' })
@@ -166,266 +261,417 @@ export function InterviewRoomPage() {
     <>
       <PageHeader
         title="AI Interview Room"
-        description="Schedule an interview from a job description and send the candidate their link. The candidate room runs full-screen with camera, voice or text."
+        description="Add candidates, set up the interview, then review questions and send the invite."
         breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'AI Interview Room' }]}
       />
+      {stage > 1 && (
+        <div className="mb-2">
+          <Button type="button" size="sm" variant="ghost" onClick={() => {
+            setError(null)
+            setStage(stage === 3 ? 2 : 1)
+          }}>
+            <ArrowLeft aria-hidden />
+            Back to Step {stage === 3 ? 2 : 1}
+          </Button>
+        </div>
+      )}
+      <InterviewSteps active={stage} />
       {outOfCredits && (
         <Notice tone="warning" title="No interview credits left" className="mb-6">
-          Each interview uses one credit.{' '}
+          Each candidate interview uses one credit.{' '}
           <Link to="/billing" className="font-medium underline">
             Buy a plan
           </Link>{' '}
           to schedule candidates.
         </Notice>
       )}
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <Card>
-          <CardHeader>
-            <div>
-              <CardTitle>Schedule an interview</CardTitle>
-              <CardDescription>Use synthetic candidates only in this prototype.</CardDescription>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <QueryState state={jds} rows={6}>
-              {(list) => (
-                <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit} noValidate>
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="c-emails">Candidate emails</Label>
-                      {candidates.length > 0 && <span className="text-xs text-ink-muted tabular-nums">{candidates.length} candidate{candidates.length === 1 ? '' : 's'}</span>}
+      <QueryState state={jds} rows={5}>
+        {(list) => (
+          <form onSubmit={submit} noValidate>
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(21rem,0.85fr)]">
+              <div className="space-y-5">
+                {stage === 1 ? (
+                  <>
+                    {!list.length && (
+                      <Notice tone="info" title="Start with a job description">
+                        Create a role first so the interview questions can match its skills.{' '}
+                        <Link to="/job-descriptions" className="font-medium text-primary underline">Create a job description</Link>
+                      </Notice>
+                    )}
+                    <Card>
+                      <CardHeader>
+                        <StepHeading number="01" title="Add candidates and choose a role" description="This is the only information needed to move to interview setup." />
+                      </CardHeader>
+                      <CardContent className="space-y-5">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-3">
+                            <Label htmlFor="c-emails">Candidate emails</Label>
+                            {candidates.length > 0 && (
+                              <span className="rounded-full bg-primary-soft px-2.5 py-1 text-xs font-medium text-primary-ink tabular-nums">
+                                {candidates.length} of 50
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-ink-muted">Paste one or more email addresses, or upload a candidate sheet. Names can be edited before sending.</p>
+                          <CandidateEmails value={candidates} onChange={setCandidates} disabled={busy} />
+                        </div>
+                        <div className="space-y-1.5 border-t border-border pt-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <Label htmlFor="c-jd">Job description</Label>
+                            <Link to="/job-descriptions" className="text-xs font-medium text-primary hover:underline">Create a job description</Link>
+                          </div>
+                          <Select
+                            id="c-jd"
+                            value={form.jobDescriptionId || list[0]?.jobDescriptionId || ''}
+                            disabled={!list.length}
+                            onChange={(e) => {
+                              set('jobDescriptionId', e.target.value)
+                              setDrafted(null)
+                            }}
+                          >
+                            {list.length ? list.map((job) => (
+                              <option key={job.jobDescriptionId} value={job.jobDescriptionId}>
+                                {job.title} · {job.seniority} · {job.requiredSkills.length} skills
+                              </option>
+                            )) : <option value="">Create a job description first</option>}
+                          </Select>
+                          <p className="text-xs text-ink-muted">The AI uses this role to prepare relevant interview questions.</p>
+                        </div>
+                        {error && <p role="alert" className="rounded-lg border border-danger/20 bg-danger-soft/40 p-3 text-sm text-danger">{error}</p>}
+                        <div className="flex justify-end border-t border-border pt-4">
+                          <Button type="button" onClick={continueToSetup}>
+                            Continue to interview setup
+                            <ArrowRight aria-hidden />
+                          </Button>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </>
+                ) : stage === 2 ? (
+                  <>
+                    <Card>
+                      <CardHeader>
+                        <StepHeading number="02" title="Interview setup" description="Choose how the interview runs and how long candidates have to complete it." />
+                      </CardHeader>
+                      <CardContent className="space-y-5">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-1.5">
+                            <Label htmlFor="c-channel">Interview format</Label>
+                            <Select id="c-channel" value={form.channel} onChange={(e) => set('channel', e.target.value)}>
+                              <option value="voice">Voice interview</option>
+                              <option value="avatar">3D avatar interviewer</option>
+                            </Select>
+                            <p className="text-xs text-ink-muted">{form.channel === 'voice' ? 'Candidates answer aloud in their browser.' : 'A 3D interviewer presents the questions.'}</p>
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="c-tz">Candidate timezone</Label>
+                            <Select id="c-tz" value={form.timezone} onChange={(e) => set('timezone', e.target.value)}>
+                              {TIMEZONES.map((timezone) => <option key={timezone}>{timezone}</option>)}
+                            </Select>
+                            <p className="text-xs text-ink-muted">Used for deadlines and interview messages.</p>
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="c-dur">Interview length (minutes)</Label>
+                            <Input id="c-dur" type="number" min={5} max={120} value={form.plannedDurationMin} onChange={(e) => set('plannedDurationMin', Number(e.target.value))} />
+                            <p className="text-xs text-ink-muted">Choose between 5 and 120 minutes.</p>
+                          </div>
+                          <div className="space-y-1.5">
+                            <Label htmlFor="c-dl">Complete within (hours)</Label>
+                            <Input id="c-dl" type="number" min={1} max={720} value={form.deadlineHours} onChange={(e) => set('deadlineHours', Number(e.target.value))} />
+                            <p className="text-xs text-ink-muted">The link expires after this deadline.</p>
+                          </div>
+                        </div>
+                        <div className="rounded-xl border border-border bg-surface-muted/40 p-4">
+                          <label className="flex items-start gap-3 text-sm text-ink">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5 size-4 accent-[var(--color-primary)]"
+                              checked={coding.enabled}
+                              disabled={!codingInfo.data?.available}
+                              onChange={(e) => setCoding((current) => ({ ...current, enabled: e.target.checked }))}
+                            />
+                            <span className="min-w-0">
+                              <span className="flex items-center gap-2 font-medium">
+                                <Code2 aria-hidden className="size-4 text-primary" />
+                                Add an optional coding round
+                              </span>
+                              <span className="mt-1 block text-xs leading-relaxed text-ink-secondary">
+                                {codingInfo.data?.available
+                                  ? `After the interview, candidates solve job-related coding problems in ${codingInfo.data.allLanguages.filter((language) => language.runnable).map((language) => language.label).join(', ')}. Their code is checked against visible and hidden tests.`
+                                  : codingInfo.loading
+                                    ? 'Checking coding-round availability…'
+                                    : 'Unavailable right now; the code runner must be enabled on the server.'}
+                              </span>
+                            </span>
+                          </label>
+                          {coding.enabled && (
+                            <div className="mt-4 grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
+                              <div className="space-y-1.5">
+                                <Label htmlFor="c-cq">Coding problems</Label>
+                                <Select id="c-cq" value={coding.questionCount} onChange={(e) => setCoding((current) => ({ ...current, questionCount: Number(e.target.value) }))}>
+                                  {[1, 2, 3].map((count) => <option key={count} value={count}>{count}</option>)}
+                                </Select>
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label htmlFor="c-ct">Visible tests per problem</Label>
+                                <Select id="c-ct" value={coding.visibleTests} onChange={(e) => setCoding((current) => ({ ...current, visibleTests: Number(e.target.value) }))}>
+                                  {[1, 2, 3].map((count) => <option key={count} value={count}>{count} + 4 hidden</option>)}
+                                </Select>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </>
+                ) : (
+                  <>
+                    <Card>
+                      <CardHeader>
+                        <StepHeading number="03" title="Review and invite" description="Edit the questions, confirm invite delivery and schedule." />
+                      </CardHeader>
+                      <CardContent className="space-y-4">
+                        {results && results.length > 1 ? (
+                          <>
+                            <p className="text-sm font-medium text-ink">{okResults.length} of {results.length} interviews scheduled</p>
+                            <BatchResults results={results} />
+                          </>
+                        ) : created ? (
+                          <>
+                            <div className="rounded-xl border border-success/20 bg-success-soft/50 p-4">
+                              <p className="text-sm font-medium text-ink">Your interview link is ready</p>
+                              <p className="mt-1 text-xs text-ink-secondary">Share it with the candidate, or send the invite again from interview details.</p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              <Button variant="secondary" onClick={() => {
+                                void navigator.clipboard?.writeText(created.candidateLink)
+                                toast.success('Candidate link copied')
+                              }}>
+                                <Copy aria-hidden />
+                                Copy candidate link
+                              </Button>
+                              <Button asChild variant="secondary">
+                                <a href={created.candidateLink} target="_blank" rel="noreferrer">
+                                  <ExternalLink aria-hidden />
+                                  Preview candidate view
+                                </a>
+                              </Button>
+                              <Button asChild variant="ghost">
+                                <Link to={`/interviews/${created.interview.interviewId}`}>Interview details</Link>
+                              </Button>
+                            </div>
+                            <section aria-labelledby="invite-heading" className="space-y-2">
+                              <h3 id="invite-heading" className="text-sm font-medium text-ink">Invite status</h3>
+                              <InviteEmailStatus interviewId={created.interview.interviewId} />
+                            </section>
+                          </>
+                        ) : (
+                          <>
+                            <div className="rounded-xl border border-border p-4">
+                              <p className="text-sm font-medium text-ink">Send the candidate their link</p>
+                              <p className="mt-1 text-xs text-ink-muted">The invite includes the role, deadline and a private link to their interview.</p>
+                              <label className="mt-3 flex items-start gap-3 rounded-lg bg-surface-muted/50 p-3 text-sm text-ink">
+                                <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-primary)]" checked={sendInvite} onChange={(e) => setSendInvite(e.target.checked)} />
+                                <span>
+                                  <span className="font-medium">Email the interview link automatically</span>
+                                  <span className="mt-1 block text-xs text-ink-muted">Turn this off to copy and share each link yourself.</span>
+                                </span>
+                              </label>
+                            </div>
+                            {results?.length === 1 && results[0]!.error && <Notice tone="warning" title="Interview not scheduled">{results[0]!.error}</Notice>}
+                            {error && <p role="alert" className="rounded-lg border border-danger/20 bg-danger-soft/40 p-3 text-sm text-danger">{error}</p>}
+                            {progress && progress.total > 1 && (
+                              <div className="space-y-2 rounded-lg border border-border p-3" aria-live="polite">
+                                <div className="flex justify-between gap-3 text-xs">
+                                  <span className="font-medium text-ink">Scheduling interviews</span>
+                                  <span className="text-ink-muted tabular-nums">{progress.done} / {progress.total}</span>
+                                </div>
+                                <Progress value={progress.done} max={progress.total} label="Scheduling progress" />
+                              </div>
+                            )}
+                            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                              <Button type="button" variant="ghost" size="sm" onClick={() => {
+                                setError(null)
+                                setStage(2)
+                              }}>
+                                Back to setup
+                              </Button>
+                              <p className="text-xs text-ink-muted">
+                                {candidates.length} candidate{candidates.length === 1 ? '' : 's'}
+                                {me?.creditsRequired ? ` · 1 credit each (${me.credits ?? 0} available)` : ''}
+                              </p>
+                            </div>
+                            {(!results || results.some((result) => result.error)) && (
+                              <Button type="submit" className="w-full" disabled={busy}>
+                                <PlayCircle aria-hidden />
+                                {busy
+                                  ? 'Scheduling interviews…'
+                                  : candidates.length > 1
+                                    ? `Schedule ${candidates.length} interviews${sendInvite ? ' & email invites' : ''}`
+                                    : sendInvite
+                                      ? 'Schedule & email invite'
+                                      : 'Schedule interview'}
+                              </Button>
+                            )}
+                          </>
+                        )}
+                        {created && <Button type="button" variant="secondary" className="w-full" onClick={startAnother}>Schedule another interview</Button>}
+                        {results && results.length > 1 && okResults.length === results.length && (
+                          <Button type="button" variant="secondary" className="w-full" onClick={startAnother}>Schedule another batch</Button>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </>
+                )}
+              </div>
+
+              {stage === 1 ? (
+                <Card className="h-fit">
+                  <CardHeader>
+                    <div>
+                      <CardTitle>Your next steps</CardTitle>
+                      <CardDescription>After Step 1, set up the interview and generate questions in Step 2.</CardDescription>
                     </div>
-                    <CandidateEmails value={candidates} onChange={setCandidates} disabled={busy} />
-                  </div>
-                  <div className="space-y-1.5 sm:col-span-2">
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="c-jd">Job description</Label>
-                      <Link to="/job-descriptions" className="text-xs text-primary hover:underline">
-                        + Create a job description
-                      </Link>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="flex items-start gap-3">
+                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary-ink">02</span>
+                      <div>
+                        <p className="text-sm font-medium text-ink">Interview setup + AI questions</p>
+                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">Choose the format and timing, then generate role-specific questions.</p>
+                      </div>
                     </div>
-                    <Select id="c-jd" value={form.jobDescriptionId || list[0]?.jobDescriptionId || ''} onChange={(e) => {
-                        set('jobDescriptionId', e.target.value)
-                        // Questions are drafted from one job description: a different job starts over.
-                        setDrafted(null)
-                      }}>
-                      {list.map((j) => (
-                        <option key={j.jobDescriptionId} value={j.jobDescriptionId}>
-                          {j.title} ({j.seniority}) — {j.requiredSkills.length} skills
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="c-channel">Channel</Label>
-                    <Select id="c-channel" value={form.channel} onChange={(e) => set('channel', e.target.value)}>
-                      <option value="voice">Voice (browser)</option>
-                      <option value="avatar">Avatar (3D interviewer)</option>
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="c-tz">Candidate timezone</Label>
-                    <Select id="c-tz" value={form.timezone} onChange={(e) => set('timezone', e.target.value)}>
-                      {TIMEZONES.map((t) => (
-                        <option key={t}>{t}</option>
-                      ))}
-                    </Select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="c-qc">Questions</Label>
-                    <div className="flex flex-wrap gap-2">
-                      <Input id="c-qc" type="number" min={1} max={20} value={drafted ? drafted.length : form.questionCount} disabled={!!drafted} onChange={(e) => set('questionCount', Number(e.target.value))} className="w-20 shrink-0" />
-                      <Button type="button" variant="secondary" disabled={generating || !list.length} onClick={() => void generate(clampCount(form.questionCount), 'replace')}>
-                        <ListChecks aria-hidden />
-                        {generating ? 'Generating…' : drafted ? 'Start over' : 'Generate to review'}
+                    <div className="flex items-start gap-3">
+                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary-ink">03</span>
+                      <div>
+                        <p className="text-sm font-medium text-ink">Review, edit and invite</p>
+                        <p className="mt-1 text-xs leading-relaxed text-ink-muted">Make final manual edits and choose how to send the interview link.</p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : stage === 2 ? (
+                <Card className="overflow-hidden">
+                  <CardHeader className="border-b border-border bg-surface-muted/40">
+                    <div>
+                      <CardTitle>AI question generation</CardTitle>
+                      <CardDescription>Use the selected job description to create a role-specific set. AI tools are only available in this step.</CardDescription>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-4 pt-5">
+                    {results?.some((result) => result.error) && (
+                      <Notice tone="warning" title="Some candidates still need an interview">
+                        Fix any setup details, generate a fresh question set, then continue to review and retry.
+                        <div className="mt-3"><BatchResults results={results} /></div>
+                      </Notice>
+                    )}
+                    {drafted ? (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-success/20 bg-success-soft/40 p-3">
+                          <div className="flex items-center gap-2 text-sm font-medium text-ink">
+                            <CheckCircle2 aria-hidden className="size-4 text-success" />
+                            {drafted.length} AI questions generated
+                          </div>
+                          <Button type="button" variant="ghost" size="sm" disabled={generating || busy} onClick={() => void generate(clampCount(drafted.length), 'replace')}>
+                            {generating ? 'Generating…' : 'Generate another set'}
+                          </Button>
+                        </div>
+                        <ol className="max-h-[28rem] divide-y divide-border overflow-y-auto rounded-xl border border-border" aria-label="Generated questions preview">
+                          {drafted.map((question, index) => (
+                            <li key={`${index}-${question.text}`} className="p-3">
+                              <p className="text-sm leading-relaxed text-ink">
+                                <span className="mr-2 text-xs font-semibold text-ink-muted">Q{index + 1}</span>
+                                {question.text}
+                              </p>
+                              <div className="mt-2 flex flex-wrap gap-1.5">
+                                <Badge tone="primary">{question.competency}</Badge>
+                                <Badge>{question.answerType === 'open' ? 'Open answer' : 'Short answer'}</Badge>
+                                <Badge>weight {question.weight}</Badge>
+                              </div>
+                            </li>
+                          ))}
+                        </ol>
+                      </>
+                    ) : (
+                      <>
+                        <div className="rounded-xl border border-border bg-surface-muted/30 p-4">
+                          <Label htmlFor="c-qc">Number of questions</Label>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <Input id="c-qc" type="number" min={1} max={20} value={form.questionCount} onChange={(e) => set('questionCount', Number(e.target.value))} className="w-24" />
+                            <span className="text-xs text-ink-muted">Choose 1–20 questions</span>
+                          </div>
+                          <p className="mt-2 text-xs leading-relaxed text-ink-secondary">The AI creates questions with skills and scoring points based on the selected role.</p>
+                        </div>
+                        <Button type="button" variant="secondary" className="w-full" disabled={generating || !list.length} onClick={() => void generate(clampCount(form.questionCount), 'replace')}>
+                          <ListChecks aria-hidden />
+                          {generating ? 'Generating questions…' : 'Generate questions with AI'}
+                        </Button>
+                        <p className="text-center text-xs text-ink-muted">You can edit the generated questions in Step 3. No AI generation controls appear there.</p>
+                      </>
+                    )}
+                    {candidates.length > 1 && (
+                      <p className="flex items-start gap-2 rounded-xl border border-primary/20 bg-primary-soft/50 p-3 text-sm text-ink" data-testid="unique-questions">
+                        <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+                        <span>
+                          <span className="font-medium">Different questions for every candidate</span>
+                          <span className="mt-1 block text-xs text-ink-secondary">The reviewed question set is used for the first candidate. Others receive their own unique set.</span>
+                        </span>
+                      </p>
+                    )}
+                    {error && <p role="alert" className="rounded-lg border border-danger/20 bg-danger-soft/40 p-3 text-sm text-danger">{error}</p>}
+                    <div className="border-t border-border pt-4">
+                      <Button type="button" className="w-full" disabled={!drafted?.length || generating || busy} onClick={continueToReview}>
+                        Continue to review & invite
+                        <ArrowRight aria-hidden />
                       </Button>
                     </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="c-dur">Minutes</Label>
-                      <Input id="c-dur" type="number" min={5} max={120} value={form.plannedDurationMin} onChange={(e) => set('plannedDurationMin', Number(e.target.value))} />
+                  </CardContent>
+                </Card>
+              ) : (
+                <Card className="overflow-hidden">
+                  <CardHeader className="border-b border-border bg-surface-muted/40">
+                    <div>
+                      <CardTitle>Review questions</CardTitle>
+                      <CardDescription>Edit the prepared questions below. For AI generation, go back to Step 2.</CardDescription>
                     </div>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="c-dl">Deadline (h)</Label>
-                      <Input id="c-dl" type="number" min={1} max={720} value={form.deadlineHours} onChange={(e) => set('deadlineHours', Number(e.target.value))} />
-                    </div>
-                  </div>
-                  <div className="rounded-md border border-border p-3 sm:col-span-2">
-                    <label className="flex items-start gap-2 text-sm text-ink">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 size-4 accent-[var(--color-primary)]"
-                        checked={coding.enabled}
-                        disabled={!codingInfo.data?.available}
-                        onChange={(e) => setCoding((c) => ({ ...c, enabled: e.target.checked }))}
+                  </CardHeader>
+                  <CardContent className="pt-5">
+                    {created ? (
+                      <ol className="max-h-[70dvh] divide-y divide-border overflow-y-auto rounded-xl border border-border" aria-label="Scheduled interview questions">
+                        {created.interview.questions.map((question) => (
+                          <li key={question.questionId} className="p-3">
+                            <p className="text-sm leading-relaxed text-ink"><span className="mr-2 text-xs font-semibold text-ink-muted">Q{question.ordinal}</span>{question.text}</p>
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              <Badge tone="primary">{question.competency}</Badge>
+                              <Badge>{question.answerType}</Badge>
+                              <Badge>weight {question.weight}</Badge>
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : drafted ? (
+                      <QuestionEditor
+                        questions={drafted}
+                        onChange={setDrafted}
+                        skills={skills}
+                        onGenerate={(count, mode) => void generate(count, mode)}
+                        allowGenerate={false}
+                        busy={busy}
                       />
-                      <span className="min-w-0">
-                        <span className="flex items-center gap-1.5 font-medium">
-                          <Code2 aria-hidden className="size-4 text-primary" /> Add a technical coding round
-                        </span>
-                        <span className="block text-xs text-ink-secondary">
-                          {codingInfo.data?.available
-                            ? `After the voice interview the candidate solves DSA problems written for this job, in ${codingInfo.data.allLanguages.filter((l) => l.runnable).map((l) => l.label).join(', ')}. Code runs against visible and hidden tests; you get the score, the code and an AI review.`
-                            : codingInfo.loading
-                              ? 'Checking the code runner…'
-                              : 'Needs the code runner (PISTON_URL) on the server.'}
-                        </span>
-                      </span>
-                    </label>
-                    {coding.enabled && (
-                      <div className="mt-3 grid gap-3 sm:grid-cols-2 sm:pl-6">
-                        <div className="space-y-1.5">
-                          <Label htmlFor="c-cq">Coding problems</Label>
-                          <Select id="c-cq" value={coding.questionCount} onChange={(e) => setCoding((c) => ({ ...c, questionCount: Number(e.target.value) }))}>
-                            {[1, 2, 3].map((n) => (
-                              <option key={n} value={n}>
-                                {n}
-                              </option>
-                            ))}
-                          </Select>
-                        </div>
-                        <div className="space-y-1.5">
-                          <Label htmlFor="c-ct">Visible tests each</Label>
-                          <Select id="c-ct" value={coding.visibleTests} onChange={(e) => setCoding((c) => ({ ...c, visibleTests: Number(e.target.value) }))}>
-                            {[1, 2, 3].map((n) => (
-                              <option key={n} value={n}>
-                                {n} + 4 hidden
-                              </option>
-                            ))}
-                          </Select>
-                        </div>
-                      </div>
+                    ) : results?.length ? (
+                      <Notice tone="info" title="Questions saved with each interview">
+                        Review each candidate’s interview from the Interviews page. Return to Step 2 to prepare questions for any failed candidate.
+                      </Notice>
+                    ) : (
+                      <Notice tone="warning" title="Generate questions first">Return to Step 2 to generate a question set before reviewing and scheduling.</Notice>
                     )}
-                  </div>
-                  {candidates.length > 1 && (
-                    <p className="flex items-start gap-2 rounded-md border border-primary/20 bg-primary-soft/60 p-3 text-sm text-ink sm:col-span-2" data-testid="unique-questions">
-                      <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
-                      <span>
-                        <span className="font-medium">Different questions for every candidate</span>
-                        <span className="block text-xs text-ink-secondary">
-                          Each of the {candidates.length} candidates gets their own set from the job description that repeats no one else’s, so answers can’t be shared.
-                          {drafted ? ' Your reviewed list goes to the first candidate.' : ''}
-                        </span>
-                      </span>
-                    </p>
-                  )}
-                  <label className="flex items-center gap-2 text-sm text-ink sm:col-span-2">
-                    <input type="checkbox" className="size-4 accent-[var(--color-primary)]" checked={sendInvite} onChange={(e) => setSendInvite(e.target.checked)} />
-                    Email the interview link to the candidate
-                  </label>
-                  {error && (
-                    <p role="alert" className="text-sm text-danger sm:col-span-2">
-                      {error}
-                    </p>
-                  )}
-                  {progress && progress.total > 1 && (
-                    <div className="space-y-1 sm:col-span-2" aria-live="polite">
-                      <Progress value={progress.done} max={progress.total} label="Scheduling progress" />
-                      <p className="text-xs text-ink-muted tabular-nums">
-                        Scheduling {Math.min(progress.done + 1, progress.total)} of {progress.total}… each candidate’s questions are written separately.
-                      </p>
-                    </div>
-                  )}
-                  <Button type="submit" className="sm:col-span-2" disabled={busy}>
-                    <PlayCircle aria-hidden />
-                    {busy
-                      ? (progress?.total ?? 0) > 1 || drafted
-                        ? 'Scheduling…'
-                        : 'Generating questions…'
-                      : candidates.length > 1
-                        ? `Schedule ${candidates.length} interviews${sendInvite ? ' & email invites' : ''}`
-                        : sendInvite
-                          ? 'Schedule & email invite'
-                          : 'Schedule interview'}
-                  </Button>
-                </form>
+                  </CardContent>
+                </Card>
               )}
-            </QueryState>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div>
-              <CardTitle>{created ? 'Interview scheduled' : results && results.length > 1 ? `${okResults.length} of ${results.length} interviews scheduled` : drafted ? 'Review questions' : 'Configured questions'}</CardTitle>
-              <CardDescription>
-                {results && results.length > 1
-                  ? 'Each candidate has their own interview and link. Open one to see or edit its questions before the candidate starts.'
-                  : created
-                  ? `Plan source: ${created.interview.questionPlanSource.provider} (${created.interview.questionPlanSource.modelId}). Only these question IDs are ever asked or scored.`
-                  : drafted
-                    ? 'Edit the wording, skill, weight and key points; delete, reorder or add your own. These exact questions are saved when you schedule.'
-                    : 'Press “Generate to review” to see and edit them first, or they are generated when you schedule. They can still be edited until the candidate starts.'}
-              </CardDescription>
             </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {results && results.length > 1 ? (
-              <BatchResults results={results} />
-            ) : results?.length === 1 && results[0]!.error ? (
-              <Notice tone="warning" title="Not scheduled">
-                {results[0]!.error}
-              </Notice>
-            ) : created ? (
-              <>
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(created.candidateLink)
-                      toast.success('Candidate link copied')
-                    }}
-                  >
-                    <Copy aria-hidden />
-                    Copy candidate link
-                  </Button>
-                  <Button asChild variant="secondary">
-                    <a href={created.candidateLink} target="_blank" rel="noreferrer">
-                      <ExternalLink aria-hidden />
-                      Open as candidate
-                    </a>
-                  </Button>
-                  <Button asChild variant="ghost">
-                    <Link to={`/interviews/${created.interview.interviewId}`}>Interview details</Link>
-                  </Button>
-                </div>
-                <section aria-labelledby="invite-heading" className="space-y-2">
-                  <h3 id="invite-heading" className="text-sm font-medium text-ink">
-                    Invite email
-                  </h3>
-                  <InviteEmailStatus interviewId={created.interview.interviewId} />
-                </section>
-                <ol className="divide-y divide-border rounded-md border border-border">
-                  {created.interview.questions.map((q) => (
-                    <li key={q.questionId} className="flex flex-col gap-1.5 p-3">
-                      <p className="text-sm text-ink">
-                        <span className="mr-1 text-xs font-medium text-ink-muted">Q{q.ordinal}</span>
-                        {q.text}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        <Badge tone="primary">{q.competency}</Badge>
-                        <Badge>{q.answerType}</Badge>
-                        <Badge>weight {q.weight}</Badge>
-                        <Badge title="Rubric key points" className="h-auto whitespace-normal">
-                          {q.keyPoints.join(' · ')}
-                        </Badge>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              </>
-            ) : drafted ? (
-              <QuestionEditor questions={drafted} onChange={setDrafted} skills={skills} onGenerate={(n, mode) => void generate(n, mode)} busy={generating || busy} />
-            ) : (
-              <Notice tone="info" title="How it works">
-                The AI writes the number of questions you choose (1–20) from the job description, each with a skill, weight, open/short answer type and scoring key points. Generate them first to edit, delete, reorder, add your own or generate more.
-                The candidate link carries a signed token scoped to that one interview.
-              </Notice>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+          </form>
+        )}
+      </QueryState>
     </>
   )
 }

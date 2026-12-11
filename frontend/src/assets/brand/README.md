@@ -2,14 +2,15 @@
 
 | File | Use |
 |---|---|
-| `hirenzo-mark.svg` | Brand mark on light surfaces; also `public/favicon.svg` |
-| `hirenzo-mark-dark.svg` | Brand mark on dark surfaces |
-| `hirenzo-logo-light.svg` | Horizontal logo (mark + wordmark) for light backgrounds: documents, decks, emails |
-| `hirenzo-logo-dark.svg` | Horizontal logo for dark backgrounds |
+| `hirenzo-waveform-mark.svg` | HIRENZO waveform mark from the company website logo; used by the app and favicon |
+| `hirenzo-mark.svg` | Legacy bridge mark on light surfaces |
+| `hirenzo-mark-dark.svg` | Legacy bridge mark on dark surfaces |
+| `hirenzo-logo-light.svg` | Legacy horizontal logo for light backgrounds |
+| `hirenzo-logo-dark.svg` | Legacy horizontal logo for dark backgrounds |
 | `public/og-image.png` | Social sharing preview (1200×630) |
 
-In the app, use the `Logo`, `LogoMark` and `Wordmark` components (`src/components/layout/Logo.tsx`), which draw the same mark with the theme's primary and accent colours.
+In the app, use `Logo`, `LogoMark` and `Wordmark` from `src/components/layout/Logo.tsx`.
 
-**The mark ("the bridge"):** two forward-leaning pillars — the employer (deep blue #1455c0) and the candidate (bright blue #4288f5, a step higher for career progression) — joined by a rising band woven over the first and under the second: a match, and a move forward.
+The current company logo lockup is the dark rounded-square waveform mark, the HIRENZO wordmark, and the subtitle “for companies.”
 
-**Wordmark:** HIRENZO in capitals, Inter Bold, letter spacing 0.18em. Clear space around the logo: at least the width of one pillar.
+**Wordmark:** HIRENZO in capitals, Inter Bold, letter spacing 0.18em. Keep clear space around the mark and wordmark.

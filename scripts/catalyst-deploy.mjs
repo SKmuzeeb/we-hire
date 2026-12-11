@@ -9,8 +9,8 @@
 //                       environment gets — e.g. to paste into the Catalyst console for Production) and stop
 //   CATALYST_TOKEN=<token>  deploy without a logged-in CLI (CI)
 //
-// Settings come from backend/.env (CI writes it from the BACKEND_ENV_B64 secret) with the overrides below, and are
-// written into catalyst/appsail/app-config.json (git-ignored: it holds secrets). Values are never printed.
+// Settings come from HIRENZO_ENV (CI) or catalyst/environments/<development|qa|production>.env,
+// then are written into catalyst/appsail/app-config.json (git-ignored: it holds secrets). Values are never printed.
 // After a deploy the AppSail address the CLI prints is saved in catalyst/urls.json (committed; not secret).
 import { execSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -28,10 +28,11 @@ const PROJECT_ID = process.env.CATALYST_PROJECT_ID || '102781000000146003'
 const ORG_ID = process.env.CATALYST_ORG_ID || '60094972413'
 const configPath = 'catalyst/appsail/app-config.json'
 const urlsPath = 'catalyst/urls.json'
+const localEnvFile = `catalyst/environments/${{ dev: 'development', qa: 'qa', prod: 'production' }[target]}.env`
 
-function readEnv(file) {
+function readEnvText(text) {
   const out = {}
-  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
+  for (const line of text.split(/\r?\n/)) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/)
     if (!m) continue
     let v = m[2]
@@ -41,55 +42,56 @@ function readEnv(file) {
   return out
 }
 
-const env = readEnv('backend/.env')
+let env
+if (process.env.HIRENZO_ENV && process.env.HIRENZO_ENV.trim()) env = readEnvText(process.env.HIRENZO_ENV)
+else if (existsSync(localEnvFile)) env = readEnvText(readFileSync(localEnvFile, 'utf8'))
+else throw new Error(`No settings for "${target}". Create ${localEnvFile} from its .env.example or set HIRENZO_ENV in CI.`)
 // Catalyst provides the port (X_ZOHO_CATALYST_LISTEN_PORT) and the app listens on 0.0.0.0.
 delete env.PORT
 delete env.HOST
 Object.assign(env, { NODE_ENV: 'production', RUN_WORKER: 'true', SIMULATION_LAB_ENABLED: 'false' })
 
-// Each environment has its own database in the same Atlas cluster (like HITA's hita_dev / hita_qa / production):
-// production keeps MONGODB_DB_NAME from backend/.env (the live data); dev and qa get <name>_dev / <name>_qa.
-const baseDb = env.MONGODB_DB_NAME || 'wehire'
-if (target !== 'prod') env.MONGODB_DB_NAME = `${baseDb}_${target}`
-// Payments: dev and qa use the Cashfree sandbox (test) keys, so no real money moves there; production the live keys.
-const sandbox = { id: env.CASHFREE_SANDBOX_APP_ID, secret: env.CASHFREE_SANDBOX_SECRET_KEY }
-delete env.CASHFREE_SANDBOX_APP_ID
-delete env.CASHFREE_SANDBOX_SECRET_KEY
-if (target !== 'prod') {
-  if (sandbox.id && sandbox.secret) Object.assign(env, { CASHFREE_APP_ID: sandbox.id, CASHFREE_SECRET_KEY: sandbox.secret, CASHFREE_ENV: 'sandbox' })
-  else if (env.CASHFREE_ENV === 'production') {
-    // No sandbox keys: switch payments off rather than take real money in a test environment.
-    Object.assign(env, { CASHFREE_APP_ID: '', CASHFREE_SECRET_KEY: '', CASHFREE_ENV: 'sandbox' })
-    console.warn(`[${target}] no CASHFREE_SANDBOX_* keys: Cashfree is off in this environment.`)
-  }
-}
-if (target === 'prod' && env.MONGODB_DB_NAME !== baseDb) throw new Error('production must use the main database')
-console.log(`[${target}] database ${env.MONGODB_DB_NAME} · Cashfree ${env.CASHFREE_ENV || 'off'}`)
-
 const urls = existsSync(urlsPath) ? JSON.parse(readFileSync(urlsPath, 'utf8')) : {}
 const urlArg = arg('--url')
-const appUrl = (urlArg || urls[target] || '').replace(/\/$/, '')
+const appUrl = (urlArg || env.FRONTEND_URL || urls[target] || '').replace(/\/$/, '')
 if (appUrl && !/^https:\/\//.test(appUrl)) throw new Error('--url must be an https:// address')
 if (appUrl) {
   env.FRONTEND_URL = appUrl
   env.CORS_ORIGIN = appUrl
 } else {
-  // First deploy of this environment: the address is known only afterwards; the script then redeploys with it.
-  env.FRONTEND_URL = 'https://vivaxai.vercel.app'
-  env.CORS_ORIGIN = env.FRONTEND_URL
+  throw new Error(`No HTTPS URL for "${target}". Set FRONTEND_URL in ${localEnvFile}, update catalyst/urls.json, or pass --url.`)
 }
 
-const missing = ['MONGODB_URI', 'AUTH_SECRET', 'GROQ_API_KEY', 'SMTP_HOST', 'EMAIL_FROM'].filter((k) => !env[k])
-if (missing.length) throw new Error(`backend/.env is missing: ${missing.join(', ')}`)
-if (target !== 'prod' && env.CASHFREE_ENV === 'production') console.warn(`[${target}] note: Cashfree PRODUCTION keys in a non-production environment (real money).`)
+const missing = ['MONGODB_URI', 'MONGODB_DB_NAME', 'AUTH_SECRET', 'GROQ_API_KEY', 'GOOGLE_CLIENT_ID', 'SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'EMAIL_FROM', 'PISTON_URL'].filter((k) => !env[k])
+if (missing.length) throw new Error(`${localEnvFile} is missing: ${missing.join(', ')}`)
+if (env.LLM_PROVIDER !== 'groq') throw new Error('Catalyst environments require LLM_PROVIDER=groq.')
+if (env.EMAIL_PROVIDER !== 'smtp') throw new Error('Catalyst environments require EMAIL_PROVIDER=smtp.')
+if (env.CODE_RUNNER !== 'piston') throw new Error('Catalyst environments require CODE_RUNNER=piston.')
+if (!(env.CASHFREE_APP_ID && env.CASHFREE_SECRET_KEY) && !(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET) && !env.UPI_PAYEE_VPA) {
+  throw new Error('Configure Cashfree, Razorpay or UPI payments before deploying.')
+}
+if (Boolean(env.CASHFREE_APP_ID) !== Boolean(env.CASHFREE_SECRET_KEY)) throw new Error('CASHFREE_APP_ID and CASHFREE_SECRET_KEY must be configured together.')
+if (Boolean(env.RAZORPAY_KEY_ID) !== Boolean(env.RAZORPAY_KEY_SECRET)) throw new Error('RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be configured together.')
+if (target !== 'prod' && env.CASHFREE_APP_ID && env.CASHFREE_ENV !== 'sandbox') {
+  throw new Error(`${target} must use Cashfree sandbox credentials. Refusing to deploy live payment credentials.`)
+}
+if (target !== 'prod' && env.RAZORPAY_KEY_ID && !env.RAZORPAY_KEY_ID.startsWith('rzp_test_')) {
+  throw new Error(`${target} must use a Razorpay test key. Refusing to deploy live payment credentials.`)
+}
+if (target === 'dev' && !/_dev$/i.test(env.MONGODB_DB_NAME)) throw new Error('Development must use a dedicated database ending in _dev.')
+if (target === 'qa' && !/_qa$/i.test(env.MONGODB_DB_NAME)) throw new Error('QA must use a dedicated database ending in _qa.')
+if (target === 'prod' && /_(dev|qa)$/i.test(env.MONGODB_DB_NAME)) throw new Error('Production must not use a dev/qa database.')
+if (target === 'prod' && env.CASHFREE_APP_ID && env.CASHFREE_ENV !== 'production') throw new Error('Production must use Cashfree production credentials.')
+if (target === 'prod' && env.RAZORPAY_KEY_ID && !env.RAZORPAY_KEY_ID.startsWith('rzp_live_')) throw new Error('Production must use a Razorpay live key.')
+if (target === 'prod' && env.RAZORPAY_KEY_ID && !env.RAZORPAY_WEBHOOK_SECRET) throw new Error('Production requires RAZORPAY_WEBHOOK_SECRET when Razorpay is enabled.')
+console.log(`[${target}] database configured · Cashfree ${env.CASHFREE_APP_ID ? env.CASHFREE_ENV : 'off'}`)
 
 if (process.argv.includes('--write-env')) {
-  const file = `catalyst/environments/${{ dev: 'development', qa: 'qa', prod: 'production' }[target]}.env`
   mkdirSync('catalyst/environments', { recursive: true })
   // Plain KEY=value lines (the Catalyst console and HITA's files use this form); values with spaces or # are quoted.
   const lines = Object.keys(env).sort().map((k) => `${k}=${/[\s#"']/.test(env[k]) ? JSON.stringify(env[k]) : env[k]}`)
-  writeFileSync(file, `# HIRENZO ${target} settings, written by scripts/catalyst-deploy.mjs --write-env (git-ignored: secrets).\n${lines.join('\n')}\n`)
-  console.log(`[${target}] wrote ${file}: ${lines.length} settings (values not shown)`)
+  writeFileSync(localEnvFile, `# HIRENZO ${target} settings, written by scripts/catalyst-deploy.mjs --write-env (git-ignored: secrets).\n${lines.join('\n')}\n`)
+  console.log(`[${target}] wrote ${localEnvFile}: ${lines.length} settings (values not shown)`)
   process.exit(0)
 }
 

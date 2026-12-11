@@ -32,6 +32,9 @@ const schema = z.object({
   GEMINI_API_KEY: z.string().default(''),
   GEMINI_MODEL: z.string().default('gemini-flash-latest'),
   GEMINI_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(8_000),
+  OPENROUTER_API_KEY: z.string().default(''),
+  OPENROUTER_SMART_MODEL: z.string().default('openai/gpt-oss-120b'),
+  OPENROUTER_FAST_MODEL: z.string().default('openai/gpt-oss-120b:nitro'),
   /** Signs session tokens and email-code hashes. 32+ random characters; changing it signs everyone out. */
   AUTH_SECRET: z.string().default(''),
   /** Comma-separated emails that become the product admin (cross-company view) when they register. */
@@ -101,13 +104,14 @@ const schema = z.object({
   BILLING_UNIT_AMOUNT: z.coerce.number().min(0).default(5),
   BILLING_CURRENCY: z.string().length(3).default('USD'),
   /** "log" records emails without sending (safe default); "smtp" sends via any SMTP server (Gmail app password, Brevo, Mailtrap…). */
-  EMAIL_PROVIDER: z.enum(['log', 'smtp']).default('log'),
-  SMTP_HOST: z.string().default(''),
-  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
-  SMTP_SECURE: bool,
-  SMTP_USER: z.string().default(''),
+  // Built in: the Hire Target mailbox on Titan (contact@hiretarget.in); any of these can still be overridden by env
+  EMAIL_PROVIDER: z.enum(['log', 'smtp']).default('smtp'),
+  SMTP_HOST: z.string().default('smtpout.secureserver.net'),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+  SMTP_SECURE: z.enum(['true', 'false', '1', '0']).default('true').transform((v) => v === 'true' || v === '1'),
+  SMTP_USER: z.string().default('contact@hiretarget.in'),
   SMTP_PASS: z.string().default(''),
-  EMAIL_FROM: z.string().default(''),
+  EMAIL_FROM: z.string().default('HIRENZO <contact@hiretarget.in>'),
   /** Candidates must enter a 6-digit code emailed to them before the interview opens. */
   CANDIDATE_EMAIL_OTP: z
     .enum(['true', 'false', '1', '0'])
@@ -139,12 +143,26 @@ export function loadConfig(source: Record<string, string | undefined> = process.
   const issues: string[] = []
   if (!/^mongodb(\+srv)?:\/\//.test(cfg.MONGODB_URI)) issues.push('MONGODB_URI must start with mongodb:// or mongodb+srv://')
   if (cfg.LLM_PROVIDER === 'groq' && !cfg.GROQ_API_KEY) issues.push('GROQ_API_KEY is required when LLM_PROVIDER=groq')
-  if (cfg.EMAIL_PROVIDER === 'smtp' && (!cfg.SMTP_HOST || !cfg.EMAIL_FROM)) issues.push('SMTP_HOST and EMAIL_FROM are required when EMAIL_PROVIDER=smtp')
+  if (cfg.EMAIL_PROVIDER === 'smtp' && (!cfg.SMTP_HOST || !cfg.SMTP_USER || !cfg.SMTP_PASS || !cfg.EMAIL_FROM)) {
+    issues.push('SMTP_HOST, SMTP_USER, SMTP_PASS and EMAIL_FROM are required when EMAIL_PROVIDER=smtp')
+  }
+  if (Boolean(cfg.CASHFREE_APP_ID) !== Boolean(cfg.CASHFREE_SECRET_KEY)) issues.push('CASHFREE_APP_ID and CASHFREE_SECRET_KEY must be configured together')
+  if (Boolean(cfg.RAZORPAY_KEY_ID) !== Boolean(cfg.RAZORPAY_KEY_SECRET)) issues.push('RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be configured together')
   if (cfg.NODE_ENV !== 'test' && cfg.AUTH_SECRET.length < 32) issues.push('AUTH_SECRET must be at least 32 characters (session signing secret)')
   if (cfg.NODE_ENV === 'production') {
     // In production, emails must really be delivered: sign-up codes, password resets and candidate invites depend on it.
     if (cfg.EMAIL_PROVIDER !== 'smtp') issues.push('EMAIL_PROVIDER must be smtp in production')
     if (!/^https:\/\//.test(cfg.FRONTEND_URL)) issues.push('FRONTEND_URL must be the https:// address of the website in production')
+    const frontendOrigin = new URL(cfg.FRONTEND_URL).origin
+    const allowedOrigins = cfg.CORS_ORIGIN.split(',').map((origin) => origin.trim().replace(/\/$/, ''))
+    if (!allowedOrigins.includes(frontendOrigin)) issues.push('CORS_ORIGIN must include the FRONTEND_URL origin in production')
+    if (cfg.LLM_PROVIDER !== 'groq' || !cfg.GROQ_API_KEY) issues.push('LLM_PROVIDER=groq and GROQ_API_KEY are required in production')
+    if (!cfg.GOOGLE_CLIENT_ID) issues.push('GOOGLE_CLIENT_ID is required in production')
+    if (cfg.CODE_RUNNER !== 'piston' || !cfg.PISTON_URL) issues.push('CODE_RUNNER=piston and PISTON_URL are required in production')
+    if (!cfg.CASHFREE_APP_ID && !cfg.RAZORPAY_KEY_ID && !cfg.UPI_PAYEE_VPA) issues.push('Configure Cashfree, Razorpay or UPI payments in production')
+    if (cfg.CASHFREE_APP_ID && cfg.CASHFREE_ENV !== 'production') issues.push('CASHFREE_ENV must be production when Cashfree is enabled in production')
+    if (cfg.RAZORPAY_KEY_ID && !cfg.RAZORPAY_KEY_ID.startsWith('rzp_live_')) issues.push('RAZORPAY_KEY_ID must be a live key in production')
+    if (cfg.RAZORPAY_KEY_ID && !cfg.RAZORPAY_WEBHOOK_SECRET) issues.push('RAZORPAY_WEBHOOK_SECRET is required when Razorpay is enabled in production')
   }
   if (issues.length) throw new ConfigError(issues)
   return cfg

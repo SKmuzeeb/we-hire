@@ -9,6 +9,8 @@ import { JobDescriptionsPage } from '@/features/job-descriptions/JobDescriptions
 import { ResumeScreeningPage } from '@/features/resume-screening/ResumeScreeningPage'
 import { PlatformCompanyPage } from '@/features/platform/PlatformCompanyPage'
 import { PlatformOverviewPage } from '@/features/platform/PlatformOverviewPage'
+import { PlatformPaymentsPage } from '@/features/platform/PlatformPaymentsPage'
+import { AIUsagePage } from '@/features/platform/AIUsagePage'
 import { SalesRoomPage } from '@/features/sales/SalesRoomPage'
 import { CandidateInterviewRoute } from '@/features/candidate-interview/CandidateInterviewRoute'
 import { ReportsPage } from '@/features/evaluation/ReportsPage'
@@ -30,6 +32,8 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <OverviewPage /> },
       { path: 'platform', element: <PlatformOverviewPage /> },
+      { path: 'platform/payments', element: <PlatformPaymentsPage /> },
+      { path: 'platform/ai-usage', element: <AIUsagePage /> },
       { path: 'platform/companies/:tenantId', element: <PlatformCompanyPage /> },
       { path: 'sales', element: <SalesRoomPage /> },
       { path: 'job-descriptions', element: <JobDescriptionsPage /> },

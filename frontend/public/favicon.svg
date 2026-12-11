@@ -1,19 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="HIRENZO">
-  <defs>
-    <linearGradient id="hz-bridge" x1="11" y1="27" x2="28" y2="16" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#1455c0"/>
-      <stop offset="1" stop-color="#4288f5"/>
-    </linearGradient>
-    <mask id="hz-over" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="40">
-      <rect width="40" height="40" fill="#fff"/>
-      <path d="M11.4 26.6 L27.6 17.2" stroke="#000" stroke-width="9.4" stroke-linecap="round"/>
-    </mask>
-    <mask id="hz-under" maskUnits="userSpaceOnUse" x="0" y="0" width="40" height="40">
-      <rect width="40" height="40" fill="#fff"/>
-      <path d="M25.2 27.5 L30.4 4.5" stroke="#000" stroke-width="10.2" stroke-linecap="round"/>
-    </mask>
-  </defs>
-  <path d="M8.2 35 L13.4 12" stroke="#1455c0" stroke-width="6" stroke-linecap="round" mask="url(#hz-over)"/>
-  <path d="M11.4 26.6 L27.6 17.2" stroke="url(#hz-bridge)" stroke-width="5" stroke-linecap="round" mask="url(#hz-under)"/>
-  <path d="M25.2 27.5 L30.4 4.5" stroke="#4288f5" stroke-width="6" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="HIRENZO">
+  <rect width="64" height="64" rx="15" fill="#232323"/>
+  <rect x="10.30" y="31.20" width="1.4" height="1.6" rx="0.7" fill="#fff"/>
+  <rect x="12.40" y="31.20" width="1.4" height="1.6" rx="0.7" fill="#fff"/>
+  <rect x="14.50" y="29.50" width="1.4" height="5" rx="0.7" fill="#fff"/>
+  <rect x="16.60" y="28.00" width="1.4" height="8" rx="0.7" fill="#fff"/>
+  <rect x="18.70" y="29.00" width="1.4" height="6" rx="0.7" fill="#fff"/>
+  <rect x="20.80" y="26.50" width="1.4" height="11" rx="0.7" fill="#fff"/>
+  <rect x="22.90" y="24.50" width="1.4" height="15" rx="0.7" fill="#fff"/>
+  <rect x="25.00" y="22.50" width="1.4" height="19" rx="0.7" fill="#fff"/>
+  <rect x="27.10" y="25.50" width="1.4" height="13" rx="0.7" fill="#fff"/>
+  <rect x="29.20" y="20.00" width="1.4" height="24" rx="0.7" fill="#fff"/>
+  <rect x="31.30" y="17.00" width="1.4" height="30" rx="0.7" fill="#fff"/>
+  <rect x="33.40" y="21.50" width="1.4" height="21" rx="0.7" fill="#fff"/>
+  <rect x="35.50" y="19.00" width="1.4" height="26" rx="0.7" fill="#fff"/>
+  <rect x="37.60" y="23.50" width="1.4" height="17" rx="0.7" fill="#fff"/>
+  <rect x="39.70" y="21.00" width="1.4" height="22" rx="0.7" fill="#fff"/>
+  <rect x="41.80" y="25.50" width="1.4" height="13" rx="0.7" fill="#fff"/>
+  <rect x="43.90" y="27.50" width="1.4" height="9" rx="0.7" fill="#fff"/>
+  <rect x="46.00" y="26.50" width="1.4" height="11" rx="0.7" fill="#fff"/>
+  <rect x="48.10" y="29.50" width="1.4" height="5" rx="0.7" fill="#fff"/>
+  <rect x="50.20" y="31.20" width="1.4" height="1.6" rx="0.7" fill="#fff"/>
+  <rect x="52.30" y="31.20" width="1.4" height="1.6" rx="0.7" fill="#fff"/>
 </svg>
