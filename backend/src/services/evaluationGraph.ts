@@ -106,7 +106,7 @@ async function scoreWithModel(s: S, config: LangGraphRunnableConfig): Promise<Pa
     const r = await ctx.llm.evaluateAnswer({ questionText: q.text, competency: q.competency, answerType: q.answerType, keyPoints: q.keyPoints, answerText: s.sanitized })
     if (record) await recordLlmCall(ctx, { tenantId: iv.tenantId, interviewId: iv.interviewId, purpose: 'evaluation', pricedModel: ctx.llm.evalModel }, r)
     const v = validate(r.value, s.sanitized)
-    return v.ok ? { attempts: s.attempts + 1, out: v.value } : { attempts: s.attempts + 1, failure: v.reason }
+    return v.ok ? { attempts: s.attempts + 1, out: v.value, modelId: r.modelId } : { attempts: s.attempts + 1, failure: v.reason, modelId: r.modelId }
   } catch (err) {
     return { attempts: s.attempts + 1, failure: err instanceof Error ? err.name : 'model error' }
   }

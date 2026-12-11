@@ -121,7 +121,7 @@ export async function traceGeneration<R extends GenerationResult>(name: string, 
         const r = await call()
         safe(() =>
           gen.update({
-            model: r.modelId.replace(/^groq:/, ''),
+            model: r.modelId.replace(/^(?:groq|gemini|openrouter):/, ''),
             output: r.value,
             usageDetails: { input: r.usage.inputTokens, output: r.usage.outputTokens, ...(r.usage.audioSeconds ? { audio_seconds: Math.round(r.usage.audioSeconds) } : {}) },
             metadata: { latencyMs: r.latencyMs },

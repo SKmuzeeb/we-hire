@@ -23,7 +23,8 @@ export function priceTable(env: Record<string, string | undefined> = process.env
 }
 
 /** Cost of one call. Stub calls are priced "as if" on the configured Groq model so load runs project real cost. */
-export function costUsd(model: string, usage: { inputTokens: number; outputTokens: number; audioSeconds: number }, table = priceTable()): number {
+export function costUsd(model: string, usage: { inputTokens: number; outputTokens: number; audioSeconds: number; costUsd?: number }, table = priceTable()): number {
+  if (typeof usage.costUsd === 'number' && Number.isFinite(usage.costUsd) && usage.costUsd >= 0) return Math.round(usage.costUsd * 1e8) / 1e8
   const p = table[model.replace(/^groq:/, '')]
   if (!p) return 0
   const cost = (usage.inputTokens / 1e6) * p.inputPerM + (usage.outputTokens / 1e6) * p.outputPerM + (usage.audioSeconds / 3600) * p.audioPerHour

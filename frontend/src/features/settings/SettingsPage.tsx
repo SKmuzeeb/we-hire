@@ -101,6 +101,8 @@ export function SettingsPage() {
   const { me } = useAuth()
   const db = useAsync(() => api.healthDb(), [])
   const llm = useAsync(() => api.healthLlm(), [])
+  const llmProvider = llm.data?.provider
+  const llmProviderLabel = llmProvider === 'stub' ? 'Deterministic stub' : llmProvider === 'groq' ? 'Groq' : llmProvider === 'gemini' ? 'Gemini' : llmProvider === 'openrouter' ? 'OpenRouter' : '…'
   return (
     <>
       <PageHeader title="Settings" description="Live backend configuration and workspace identity." breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Settings' }]} />
@@ -117,13 +119,13 @@ export function SettingsPage() {
         </Section>
         <Section title="AI provider" description="Called only by the backend. Keys never reach the browser.">
           <dl className="space-y-2">
-            <Row k="Provider" v={<Badge tone={llm.data?.provider === 'groq' ? 'success' : 'accent'}>{llm.data?.provider === 'groq' ? 'Groq' : llm.data ? 'Deterministic stub' : '…'}</Badge>} />
+            <Row k="Provider" v={<Badge tone={llmProvider && llmProvider !== 'stub' ? 'success' : 'accent'}>{llmProviderLabel}</Badge>} />
             <Row k="Interviewer / plan model" v={<span className="font-mono text-xs">{llm.data?.chatModel ?? '—'}</span>} />
             <Row k="Scoring model" v={<span className="font-mono text-xs">{llm.data?.evalModel ?? '—'}</span>} />
             <Row k="Health" v={llm.data ? `${llm.data.ok ? 'ok' : 'unavailable'} — ${llm.data.detail}` : '—'} />
           </dl>
           <Notice tone="info" icon={KeyRound} title="Switching providers">
-            Set <code className="font-mono">LLM_PROVIDER=groq</code> and <code className="font-mono">GROQ_API_KEY</code> in the backend environment (backend/.env locally, project settings on Vercel), then redeploy.
+            Set <code className="font-mono">LLM_PROVIDER=groq</code> and <code className="font-mono">GROQ_API_KEY</code> for the primary provider. Optionally add <code className="font-mono">GEMINI_API_KEY</code> and <code className="font-mono">OPENROUTER_API_KEY</code> for fallbacks, then redeploy.
           </Notice>
         </Section>
         <Section title="Frontend" description="Non-secret build configuration">
