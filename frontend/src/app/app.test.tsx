@@ -801,7 +801,11 @@ describe('plans & billing', () => {
     expect(await screen.findByText('₹3,500')).toBeInTheDocument()
     expect(screen.getByText('₹1,000')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /buy growth/i }))
+    // The payer's mobile number is required before every payment.
+    await user.type(await screen.findByPlaceholderText(/10-digit mobile number/i), '9876543210')
+    await user.click(screen.getByRole('button', { name: /continue to pay/i }))
     expect(await screen.findByRole('img', { name: /upi qr code/i })).toBeInTheDocument()
+    expect(be.calls.find((c) => c.path === '/billing/purchases')?.body).toMatchObject({ planId: 'growth', phone: '9876543210' })
     // The payee's UPI ID is only inside the QR, never shown as text.
     expect(document.body.textContent).not.toContain('payee@upi.example')
     await user.type(screen.getByLabelText('UPI transaction number'), '412345678901')

@@ -108,7 +108,7 @@ export async function getBilling(ctx: AppContext, p: Principal) {
 }
 
 /** Start buying a plan. An unpaid purchase of the same plan is reused, so double clicks don't pile up. */
-export async function createPurchase(ctx: AppContext, p: Principal, correlationId: string, planId: PlanId) {
+export async function createPurchase(ctx: AppContext, p: Principal, correlationId: string, planId: PlanId, phone: string) {
   requireUser(p, ['admin'])
   if (p.kind !== 'user') throw new AppError(403, 'forbidden', 'Only a company admin can buy a plan')
   const mode = paymentMode(ctx)
@@ -126,6 +126,8 @@ export async function createPurchase(ctx: AppContext, p: Principal, correlationI
       // Reuse only an order with the same interviews and price (a custom plan's price may have changed).
       interviews: plan.interviews,
       amount: plan.amount,
+      // A Cashfree order carries the payer's mobile number: a new number means a new order.
+      ...(method === 'cashfree' ? { customerPhone: phone } : {}),
       status: 'awaiting_payment',
       ...(method === 'upi_manual' ? { method: { $nin: ['razorpay', 'cashfree'] as ('razorpay' | 'cashfree')[] } } : { method }),
       // A Cashfree order only opens in the environment it was made in: after switching sandbox → production, start fresh.
@@ -155,6 +157,7 @@ export async function createPurchase(ctx: AppContext, p: Principal, correlationI
       method,
       gatewayOrderId: null,
       gatewayPaymentId: null,
+      customerPhone: phone,
       createdAt: now,
       updatedAt: now,
     }
@@ -168,8 +171,7 @@ export async function createPurchase(ctx: AppContext, p: Principal, correlationI
       const order = await cashfree.createOrder(cashfreeKeys(ctx), {
         orderId: doc.purchaseId,
         amount: plan.amount,
-        // Cashfree requires a phone number; staff accounts have none, so a placeholder is sent (the payer enters their own in the popup).
-        customer: { id: p.userId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 50), email: user?.email, name: user?.displayName?.slice(0, 100), phone: '9999999999' },
+        customer: { id: p.userId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 50), email: user?.email, name: user?.displayName?.slice(0, 100), phone },
         note: `${PRODUCT_NAME} ${plan.name} ${doc.reference}`,
         returnUrl,
         notifyUrl: cashfreeWebhookUrl(ctx),

@@ -138,7 +138,7 @@ export class ApiClient {
 
   // ---- plans & billing
   billing = () => this.request<Billing>('GET', '/billing')
-  startPurchase = (planId: PlanId) => this.request<StartedPurchase>('POST', '/billing/purchases', { body: { planId } })
+  startPurchase = (planId: PlanId, phone: string) => this.request<StartedPurchase>('POST', '/billing/purchases', { body: { planId, phone } })
   confirmRazorpay = (purchaseId: string, body: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => this.request<Purchase>('POST', `/billing/purchases/${encodeURIComponent(purchaseId)}/razorpay`, { body })
   confirmCashfree = (purchaseId: string) => this.request<Purchase>('POST', `/billing/purchases/${encodeURIComponent(purchaseId)}/cashfree`)
   submitPayment = (purchaseId: string, utr: string) => this.request<Purchase>('POST', `/billing/purchases/${encodeURIComponent(purchaseId)}/submit`, { body: { utr } })

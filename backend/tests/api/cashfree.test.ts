@@ -54,9 +54,9 @@ const admin = () => t.auth(SEED.users.acmeAdmin)
 const OLD_PLANS: Record<string, { interviews: number; amount: number }> = { basic: { interviews: 1, amount: 50 }, growth: { interviews: 30, amount: 1000 }, scale: { interviews: 100, amount: 3500 } }
 async function withPlan(payload?: object | string) {
   const id = (payload as { planId?: string } | undefined)?.planId
-  if (!id || !OLD_PLANS[id]) return payload
+  if (!id || !OLD_PLANS[id]) return payload && typeof payload === 'object' ? { ...payload, phone: '9876543210' } : payload
   await t.ctx.cols.tenants.updateOne({ tenantId: SEED.tenants.acme }, { $set: { customPlan: { ...OLD_PLANS[id], updatedAt: new Date(), updatedBy: 'test' } } })
-  return { planId: 'custom' }
+  return { planId: 'custom', phone: '9876543210' }
 }
 const req = async (method: 'GET' | 'POST', url: string, headers: Record<string, string>, payload?: object | string) => t.app.inject({ method, url, headers, payload: url === '/billing/purchases' ? await withPlan(payload) : payload })
 const credits = async () => (await req('GET', '/billing', admin())).json().credits as number

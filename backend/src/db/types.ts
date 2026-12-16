@@ -416,6 +416,8 @@ export interface PurchaseDoc {
   gatewayEnv?: 'sandbox' | 'production'
   /** Gateway payment that paid the order. Unique: one payment buys once. */
   gatewayPaymentId?: string | null
+  /** The payer's mobile number, asked before every payment (Cashfree requires a real one). */
+  customerPhone?: string
   /** 12-digit UPI transaction number entered by the company. Unique: one payment buys once. */
   utr: string | null
   createdBy: string

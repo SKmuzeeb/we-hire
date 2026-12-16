@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { QueryState } from '@/components/feedback/QueryState'
 import { useAuth } from '@/app/providers/AuthContext'
@@ -83,10 +84,23 @@ export function BillingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [returnedOrder])
 
-  const choose = async (plan: Plan) => {
+  // The payer's mobile number is asked before every payment (Cashfree needs a real one). Remembered on this device.
+  const [askPhoneFor, setAskPhoneFor] = useState<Plan | null>(null)
+  const [phone, setPhone] = useState(() => localStorage.getItem('hirenzo.payPhone') ?? '')
+  const phoneOk = /^[6-9]\d{9}$/.test(phone)
+  const choose = (plan: Plan) => setAskPhoneFor(plan)
+  const startWithPhone = (e: FormEvent) => {
+    e.preventDefault()
+    if (!askPhoneFor || !phoneOk) return
+    localStorage.setItem('hirenzo.payPhone', phone)
+    const plan = askPhoneFor
+    setAskPhoneFor(null)
+    void startPurchase(plan)
+  }
+  const startPurchase = async (plan: Plan) => {
     setStarting(plan.planId)
     try {
-      const started = await api.startPurchase(plan.planId)
+      const started = await api.startPurchase(plan.planId, phone)
       if (started.checkout) {
         await payOnline(plan, started.purchaseId, started.checkout)
         return
@@ -247,6 +261,29 @@ export function BillingPage() {
               {!isAdmin && <p className="text-sm text-ink-muted">Only a company admin can buy a plan.</p>}
               {!b.paymentsEnabled && <p className="text-sm text-ink-muted">Payments are not set up on this deployment yet.</p>}
             </section>
+
+            <Dialog open={askPhoneFor !== null} onOpenChange={(o) => !o && setAskPhoneFor(null)}>
+              <DialogContent>
+                <form onSubmit={startWithPhone}>
+                  <DialogHeader>
+                    <DialogTitle>Your mobile number</DialogTitle>
+                    <DialogDescription>Needed by our payment partner to confirm the payment. Use the number you pay from.</DialogDescription>
+                  </DialogHeader>
+                  <div className="mt-4 space-y-1.5">
+                    <Label htmlFor="pay-phone">Mobile number</Label>
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-10 items-center rounded-xl border border-border bg-surface-muted px-3 text-sm text-ink-secondary">+91</span>
+                      <Input id="pay-phone" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} placeholder="10-digit mobile number" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} aria-invalid={phone.length === 10 && !phoneOk} required autoFocus />
+                    </div>
+                    {phone.length === 10 && !phoneOk && <p className="text-xs text-danger">Enter a valid Indian mobile number (starts with 6, 7, 8 or 9).</p>}
+                  </div>
+                  <DialogFooter className="mt-6">
+                    <Button type="button" variant="ghost" onClick={() => setAskPhoneFor(null)}>Cancel</Button>
+                    <Button type="submit" disabled={!phoneOk}>Continue to pay {askPhoneFor ? inr(askPhoneFor.amount) : ''}</Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
 
             {active && <Checkout key={active.purchaseId} purchase={active} plan={b.plans.find((p) => p.planId === active.planId)} onSubmitted={onSubmitted} />}
 

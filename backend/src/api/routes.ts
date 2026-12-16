@@ -172,7 +172,10 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   // ---- Plans & billing (prepaid interview credits, paid over UPI)
   app.get('/billing', async (req) => getBilling(ctx, principal(req)))
-  app.post('/billing/purchases', async (req, reply) => reply.status(201).send(await createPurchase(ctx, principal(req), req.correlationId, parse(purchaseBody, req.body).planId)))
+  app.post('/billing/purchases', async (req, reply) => {
+    const body = parse(purchaseBody, req.body)
+    return reply.status(201).send(await createPurchase(ctx, principal(req), req.correlationId, body.planId, body.phone))
+  })
   app.post('/billing/purchases/:id/submit', async (req) => submitPayment(ctx, principal(req), req.correlationId, param(req, 'id'), parse(submitPaymentBody, req.body).utr))
   app.post('/billing/purchases/:id/razorpay', async (req) => {
     const b = parse(razorpayConfirmBody, req.body)
