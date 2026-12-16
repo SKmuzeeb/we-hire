@@ -103,7 +103,7 @@ export function OverviewPage() {
     <>
       <PageHeader
         title="Overview"
-        description="Live interview activity, evaluation pipeline, human decisions and model cost for your workspace — read from MongoDB."
+        description="Live interview activity, evaluation pipeline and human decisions for your workspace."
         actions={
           <Button asChild>
             <Link to="/interview-room">
