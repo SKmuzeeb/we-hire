@@ -76,11 +76,11 @@ describe('recruiter workspace (live API, no demo data)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('re••••er@company.example.test')
   })
 
-  it('renders the overview from /dashboard, including cost per interview', async () => {
+  it('renders the overview from /dashboard, without the model cost tile', async () => {
     const be = mockBackend(base)
     renderRoute('/', testServices(be.fetchImpl))
-    expect(await screen.findByText('$0.0007')).toBeInTheDocument()
-    expect(screen.getByText('Senior Backend Engineer (Node.js)')).toBeInTheDocument()
+    expect(await screen.findByText('Senior Backend Engineer (Node.js)')).toBeInTheDocument()
+    expect(screen.queryByText('$0.0007')).not.toBeInTheDocument()
     expect(be.calls.find((c) => c.path === '/dashboard')?.headers.authorization).toBe('Bearer staff-token')
   })
 
@@ -754,7 +754,7 @@ describe('review inbox', () => {
 })
 
 describe('costs', () => {
-  it('shows cost per interview and by purpose, without model names', async () => {
+  it('is hidden from company users (product admin only)', async () => {
     const be = mockBackend({
       ...base,
       'GET /costs': () => ({
@@ -774,10 +774,9 @@ describe('costs', () => {
       }),
     })
     renderRoute('/costs', testServices(be.fetchImpl))
-    expect(await screen.findByText('int_c')).toBeInTheDocument()
-    expect(screen.getAllByText('$0.00108').length).toBeGreaterThan(0)
-    expect(screen.queryByText('openai/gpt-oss-120b')).not.toBeInTheDocument()
-    expect(screen.getByText('charged USD 5')).toBeInTheDocument()
+    // Costs is a product-admin tool: a company user is sent back to the overview and never sees it.
+    await waitFor(() => expect(be.calls.some((c) => c.path === '/costs')).toBe(false))
+    expect(screen.queryByText('int_c')).not.toBeInTheDocument()
   })
 })
 
