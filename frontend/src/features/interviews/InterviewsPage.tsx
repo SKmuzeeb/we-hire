@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CircleSlash,
   Clock3,
+  Copy,
   Gavel,
   ListChecks,
   PauseCircle,
@@ -16,8 +17,8 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge, type BadgeTone } from '@/components/ui/badge'
-import { Input } from '@/components/ui/input'
-import { cn } from '@/utils/cn'
+import { Input, Select } from '@/components/ui/input'
+import { toast } from 'sonner'
 import { Progress } from '@/components/ui/misc'
 import { PAGE_SIZE, Pagination } from '@/components/ui/pagination'
 import { EmptyState } from '@/components/feedback/EmptyState'
@@ -244,27 +245,13 @@ export function InterviewsPage() {
       />
       <Card className="overflow-hidden">
         <div className="border-b border-border bg-surface-muted/40 p-4 sm:p-5">
-          <div role="tablist" aria-label="Filter by status" className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1">
-            {(['', ...statuses] as const).map((item) => {
-              const active = status === item
-              return (
-                <button
-                  key={item || 'all'}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => set('status', item)}
-                  className={cn(
-                    'shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-                    active ? 'border-ink bg-ink text-white shadow-sm' : 'border-border bg-surface text-ink-secondary hover:border-border-strong hover:text-ink',
-                  )}
-                >
-                  {item ? interviewStatusLabel[item] : 'All'}
-                </button>
-              )
-            })}
-          </div>
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
+            <Select aria-label="Filter by status" className="md:w-56" value={status} onChange={(e) => set('status', e.target.value)}>
+              <option value="">All statuses</option>
+              {statuses.map((item) => (
+                <option key={item} value={item}>{interviewStatusLabel[item]}</option>
+              ))}
+            </Select>
             <div className="relative flex-1">
               <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted" />
               <Input aria-label="Search interviews" placeholder="Search candidates or roles" className="pl-9" value={q} onChange={(e) => set('q', e.target.value)} />
@@ -294,7 +281,9 @@ export function InterviewsPage() {
                           {interview.candidateName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase()}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <h2 className="truncate font-semibold text-ink">{interview.candidateName}</h2>
+                          <h2 className="truncate font-semibold text-ink">
+                            <Link to={`/interviews/${encodeURIComponent(interview.interviewId)}`} className="hover:text-primary hover:underline">{interview.candidateName}</Link>
+                          </h2>
                           <p className="mt-0.5 truncate text-sm text-ink-secondary">{interview.title}</p>
                           <p className="mt-1 text-xs text-ink-muted">{channelLabel[interview.channel]} interview · Updated {formatRelative(interview.updatedAt)}</p>
                         </div>
@@ -312,9 +301,25 @@ export function InterviewsPage() {
                           <p className="text-xs text-warning">{interview.interruptionCount} interruption{interview.interruptionCount > 1 ? 's' : ''}</p>
                         )}
                       </div>
-                      <Button variant="primary" size="sm" className="w-full sm:w-auto" onClick={() => setSelectedInterviewId(interview.interviewId)}>
-                        Review answers
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        {(interview.status === 'scheduled' || interview.status === 'in_progress' || interview.status === 'paused' || interview.status === 'interrupted') && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={async () => {
+                              const { url } = await api.candidateLink(interview.interviewId)
+                              await navigator.clipboard?.writeText(url)
+                              toast.success('Candidate link copied')
+                            }}
+                          >
+                            <Copy aria-hidden />
+                            Copy link
+                          </Button>
+                        )}
+                        <Button variant="primary" size="sm" className="w-full sm:w-auto" onClick={() => setSelectedInterviewId(interview.interviewId)}>
+                          Review answers
+                        </Button>
+                      </div>
                     </article>
                   ))}
                 </div>
