@@ -367,11 +367,15 @@ describe('candidate interview room (server-backed)', () => {
 
   it('completes after the last answer with the human-decision message', async () => {
     const be = backend({ session: { progress: [{ questionId: `${ID}_q1`, status: 'answered' }, { questionId: `${ID}_q2`, status: 'not_asked' }], status: 'in_progress', lastSeq: 5 } })
-    const user = userEvent.setup()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     renderRoute(path, services(be), { signedIn: false })
     await start(user)
     await screen.findByText(`Phrased ${ID}_q2`)
-    await user.click(screen.getByRole('button', { name: /skip question/i }))
+    // As in HITA there is no Skip button in the controls: after a silence the room offers to skip.
+    await act(async () => { vi.advanceTimersByTime(25_000) })
+    await user.click(await screen.findByRole('button', { name: /skip question/i }))
+    vi.useRealTimers()
     expect(await screen.findByText('Interview complete. A human reviewer will make the decision.')).toBeInTheDocument()
     expect(be.received.find((e) => e.type === 'answer.segment')?.payload.transcript).toBe('')
   })

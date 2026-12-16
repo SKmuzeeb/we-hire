@@ -17,6 +17,7 @@ import { Avatar3D } from './avatar3d/Avatar3D'
 import { InterviewerStage } from './InterviewerStage'
 import { withAvatarLips, type AvatarDriver } from './avatar3d/talkingAvatar'
 import { useInterviewClock } from './InterviewClock'
+import { usePresenceTracker } from '../presence/usePresenceTracker'
 import { RoomBanners, type BannerSpec } from './RoomBanners'
 import { useEnvironmentMonitor } from './useEnvironmentMonitor'
 import { useIntegrityReporter } from './useIntegrityReporter'
@@ -48,6 +49,8 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
   const [hiddenDismissed, setHiddenDismissed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const level = useAudioLevel(media.stream, micOn)
+  // HITA's on-device face check: "Look at the camera" / "Good eye contact" on the candidate's tile.
+  const presence = usePresenceTracker({ stream: media.stream, enabled: cameraOn && Boolean(media.stream) && typeof MediaStream !== 'undefined', measuring: false })
   const questionId = s.current?.questionId ?? ''
   // Counts from the time used in earlier sittings, so a resumed interview carries on instead of restarting at 0.
   const elapsed = useInterviewClock(session.timeUsedS, monitor.online && !exitOpen)
@@ -240,6 +243,12 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
                     <span className="text-xs">Camera off</span>
                   </div>
                 )}
+                {presence.live && cameraOn && (
+                  <div className="absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-md" aria-live="polite">
+                    <span className={cn('size-2 rounded-full', presence.live.lookingAtCamera ? 'bg-emerald-400' : 'bg-amber-400')} />
+                    {!presence.live.faceVisible ? 'Move into the frame' : presence.live.lookingAtCamera ? 'Good eye contact' : 'Look at the camera'}
+                  </div>
+                )}
                 <div className="absolute bottom-3 left-3 flex max-w-[calc(100%-4.5rem)] items-center gap-2 rounded-full bg-black/55 px-3 py-1.5 text-white ring-1 ring-white/15 backdrop-blur-md">
                   {micOn ? <Mic aria-hidden className={cn('size-3.5 shrink-0', hearing ? 'text-emerald-400' : 'text-white')} /> : <MicOff aria-hidden className="size-3.5 shrink-0 text-amber-300" />}
                   <span className="flex h-3 items-end gap-[2px]" aria-hidden>
@@ -283,6 +292,7 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
               <p className="mt-2 flex flex-wrap items-center justify-center gap-2 rounded-full bg-surface-muted px-3 py-1.5 text-xs text-ink-secondary" role="status">
                 {silence.phase === 'recorded' ? 'No answer yet. Moving on records “no answer” — never a wrong answer.' : 'Take your time. Think it through, then answer when you’re ready.'}
                 <button type="button" onClick={silence.dismiss} className="font-semibold text-link hover:underline">Keep thinking</button>
+                <button type="button" onClick={() => void submit(true)} className="font-semibold text-link hover:underline">Skip question</button>
               </p>
             )}
             {answerError && (
@@ -324,9 +334,6 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
               )}
               <Button variant="ghost" onClick={() => s.setInterviewerVoice(!s.interviewerVoice)} aria-label={s.interviewerVoice ? 'Turn interviewer voice off' : 'Turn interviewer voice on'}>
                 {s.interviewerVoice ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
-              </Button>
-              <Button variant="ghost" onClick={() => void submit(true)} disabled={submitting || interviewerBusy}>
-                Skip question
               </Button>
               <Button onClick={() => void submit()} disabled={submitting || interviewerBusy || !settled} aria-label={question.ordinal === s.total ? 'Submit final answer' : 'Submit answer'} aria-keyshortcuts="Control+Enter">
                 {submitting ? <Loader2 aria-hidden className="animate-spin" /> : <Check aria-hidden />}
