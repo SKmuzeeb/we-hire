@@ -2,7 +2,7 @@
 //
 //   node scripts/catalyst-deploy.mjs --env dev     → AppSail "hirenzo-dev"   (branch dev)
 //   node scripts/catalyst-deploy.mjs --env qa      → AppSail "hirenzo-qa"    (branch qa)
-//   Production deploys are performed in Catalyst Console; the Catalyst CLI deploy command targets Development only.
+//   node scripts/catalyst-deploy.mjs --env prod    → AppSail "hirenzo"       (branch main; production settings)
 //   --url <https://…>   the environment's address (FRONTEND_URL / CORS_ORIGIN); otherwise catalyst/urls.json
 //   --skip-build        reuse catalyst/appsail/build
 //   --write-env         only write catalyst/environments/<development|qa|production>.env (the exact settings that
@@ -17,15 +17,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined)
 const target = arg('--env') ?? 'dev'
-const writeEnvOnly = process.argv.includes('--write-env')
-if (target === 'prod' && !writeEnvOnly) {
-  console.error('Production deployment is not supported by the Catalyst CLI (it targets Development only). Deploy Production from Catalyst Console.')
-  process.exit(2)
-}
-const ENVIRONMENTS = { dev: 'hirenzo-dev', qa: 'hirenzo-qa' }
-const appName = ENVIRONMENTS[target]
-if (!appName && !(target === 'prod' && writeEnvOnly)) {
-  console.error('Usage: node scripts/catalyst-deploy.mjs --env <dev|qa> [--url https://…] [--skip-build]')
+// Like HITA: production is its own AppSail ("hirenzo") deployed by the CLI, with its own settings (HIRENZO_ENV of the
+// GitHub "production" environment) — no Catalyst Console promotion. Point the custom domain at this AppSail.
+const ENVIRONMENTS = { dev: 'hirenzo-dev', qa: 'hirenzo-qa', prod: 'hirenzo' }
+const appName = process.env.APPSAIL_NAME || ENVIRONMENTS[target]
+if (!ENVIRONMENTS[target]) {
+  console.error('Usage: node scripts/catalyst-deploy.mjs --env <dev|qa|prod> [--url https://…] [--skip-build] [--write-env]')
   process.exit(2)
 }
 // The HIRENZO project; "org" is the Catalyst environment/organisation id the CLI needs with a token.

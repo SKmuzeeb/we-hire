@@ -123,7 +123,7 @@ export function OverviewPage() {
               <Stat label="Interrupted" value={d.counts.interrupted ?? 0} hint="Resumable — never restarted" to="/interviews?status=interrupted" icon={PauseCircle} />
               <Stat label="Evaluations queued" value={d.evaluationsQueued} hint="Waiting for the worker" to="/reliability" icon={FileClock} />
               <Stat label="Pending human decisions" value={d.pendingInbox} hint="Review Inbox" to="/inbox" icon={ClipboardCheck} />
-              <Stat label="Avg model cost / interview" value={formatUsd(d.costs.avgCostPerInterviewUsd)} hint={d.costs.estimated ? 'Stub — projected at Groq prices' : 'Groq usage'} to="/costs" icon={CircleDollarSign} />
+              <Stat label="Avg model cost / interview" value={formatUsd(d.costs.avgCostPerInterviewUsd)} hint={d.costs.estimated ? 'Estimated' : 'Reported usage'} to="/costs" icon={CircleDollarSign} />
             </section>
 
             <Card className="mt-6">

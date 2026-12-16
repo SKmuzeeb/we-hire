@@ -150,7 +150,7 @@ describe('validation of malicious or invalid input', () => {
 describe('costs, reliability and simulation endpoints', () => {
   it('reports tenant costs with the price table and per-interview averages', async () => {
     const c = (await t.app.inject({ method: 'GET', url: '/costs', headers: recruiter() })).json()
-    expect(c.priceTable['openai/gpt-oss-120b']).toEqual({ inputPerM: 0.15, outputPerM: 0.6, audioPerHour: 0 })
+    expect(c.priceTable).toBeUndefined() // AI model details are never sent to the browser
     expect(c.avgCostPerInterviewUsd).toBeGreaterThan(0)
     expect(c.estimated).toBe(true)
   })

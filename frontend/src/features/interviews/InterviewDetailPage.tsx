@@ -42,7 +42,7 @@ export function InterviewDetailPage() {
           [iv.startedAt ? 'Deadline' : 'Link valid until', `${formatDateTime(iv.deadlineAt)}${!iv.outcome && new Date(iv.deadlineAt).getTime() < Date.now() ? ' (passed)' : ''}`],
           ['Time used / remaining', `${formatDuration(iv.timeUsedS)} / ${formatDuration(d.remainingS)}`],
           ['Interruptions / continuations', `${iv.interruptionCount} / ${iv.continuationCount}${iv.interruptionCause ? ` (last: ${iv.interruptionCause})` : ''}`],
-          ['Question plan', `${iv.questionPlanSource.provider} · ${iv.questionPlanSource.modelId}`],
+          ['Question plan', 'HIRENZO AI'],
           ['Billing', d.charge ? `Charged once: ${d.charge.currency} ${d.charge.amount.toFixed(2)}` : iv.billable === false ? 'Not charged (not completed)' : 'Not billable yet'],
           ['Decision', iv.decision ? `${decisionLabel[iv.decision]} by ${iv.decidedBy}` : 'Awaiting a human'],
         ]
@@ -242,7 +242,7 @@ export function InterviewDetailPage() {
                   <CardHeader>
                     <div>
                       <CardTitle>Model cost</CardTitle>
-                      <CardDescription>{d.cost.estimated ? 'Stub calls projected at Groq prices' : 'From Groq usage'}</CardDescription>
+                      <CardDescription>{d.cost.estimated ? 'Estimated' : 'From reported usage'}</CardDescription>
                     </div>
                     <span className="text-lg font-semibold text-ink tabular-nums">{formatUsd(d.cost.totalUsd, 5)}</span>
                   </CardHeader>

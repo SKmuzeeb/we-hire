@@ -639,9 +639,7 @@ export interface HealthDb {
 }
 
 export interface HealthLlm {
-  provider: 'stub' | 'groq' | 'gemini' | 'openrouter'
-  chatModel?: string
-  evalModel?: string
+  provider: 'stub' | 'hirenzo'
   ok: boolean
   detail: string
 }

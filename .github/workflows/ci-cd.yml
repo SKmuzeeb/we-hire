@@ -3,7 +3,7 @@
 #
 #   push to dev   -> tests -> AppSail hirenzo-dev   (GitHub environment "development")
 #   push to qa    -> tests -> AppSail hirenzo-qa    (GitHub environment "qa")
-#   push to main  -> tests only; Production AppSail is deployed from Catalyst Console (Vercel deploys main too)
+#   push to main  -> tests -> AppSail hirenzo       (GitHub environment "production"; no Console promotion needed)
 #   pull requests into dev / qa / main -> tests only, shown as checks
 #   Run workflow  -> tests, plus the slow scenario, crash-recovery and load tests
 #
@@ -106,8 +106,8 @@ jobs:
         run: npm run build
 
   deploy:
-    name: Deploy to Catalyst (Development / QA)
-    if: github.event_name == 'push' && github.ref_name != 'main'
+    name: Deploy to Catalyst (${{ github.ref_name == 'main' && 'Production' || github.ref_name == 'qa' && 'QA' || 'Development' }})
+    if: github.event_name == 'push'
     needs: [backend, frontend]
     runs-on: ubuntu-22.04
     timeout-minutes: 15
@@ -116,9 +116,9 @@ jobs:
       group: catalyst-deploy
       cancel-in-progress: false
     environment:
-      name: ${{ github.ref_name == 'qa' && 'qa' || 'development' }}
+      name: ${{ github.ref_name == 'main' && 'production' || github.ref_name == 'qa' && 'qa' || 'development' }}
     env:
-      TARGET: ${{ github.ref_name == 'qa' && 'qa' || 'dev' }}
+      TARGET: ${{ github.ref_name == 'main' && 'prod' || github.ref_name == 'qa' && 'qa' || 'dev' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -754,7 +754,7 @@ describe('review inbox', () => {
 })
 
 describe('costs', () => {
-  it('shows cost per interview, by purpose, and the price table', async () => {
+  it('shows cost per interview and by purpose, without model names', async () => {
     const be = mockBackend({
       ...base,
       'GET /costs': () => ({
@@ -776,7 +776,7 @@ describe('costs', () => {
     renderRoute('/costs', testServices(be.fetchImpl))
     expect(await screen.findByText('int_c')).toBeInTheDocument()
     expect(screen.getAllByText('$0.00108').length).toBeGreaterThan(0)
-    expect(screen.getByText('openai/gpt-oss-120b')).toBeInTheDocument()
+    expect(screen.queryByText('openai/gpt-oss-120b')).not.toBeInTheDocument()
     expect(screen.getByText('charged USD 5')).toBeInTheDocument()
   })
 })

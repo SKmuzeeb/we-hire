@@ -50,6 +50,6 @@ export async function dashboard(ctx: AppContext, p: Principal) {
     recentInterviews: recentInterviews.map((r) => ({ interviewId: r.interviewId, title: r.title, status: r.status, answered: r.progress.filter((x) => x.status === 'answered').length, total: r.progress.length, updatedAt: r.updatedAt })),
     recentEvents,
     costs: { totalUsd: costs.totalUsd, avgCostPerInterviewUsd: costs.avgCostPerInterviewUsd, estimated: costs.estimated, charges: costs.charges, revenue: costs.revenue, currency: costs.currency },
-    system: { outageOpen: outage, jobsPending, jobsFailed, llmProvider: ctx.llm.id },
+    system: { outageOpen: outage, jobsPending, jobsFailed, llmProvider: ctx.llm.id === 'stub' ? 'stub' : 'hirenzo' },
   }
 }

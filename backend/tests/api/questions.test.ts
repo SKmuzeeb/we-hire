@@ -43,7 +43,7 @@ describe('reviewing and editing interview questions', () => {
       [1, edited[0]!.text, generated[0]!.keyPoints.length],
       [2, own.text, 0],
     ])
-    expect(iv.questionPlanSource.provider).toBe('reviewed')
+    expect(iv.questionPlanSource).toBeUndefined() // AI details are never sent to the browser
 
     // Before the candidate starts: delete the first, add two new, reorder — renumbered and saved.
     const put = (questions: Q[], headers = recruiter()) => t.app.inject({ method: 'PUT', url: `/interviews/${iv.interviewId}/questions`, headers, payload: { questions } })

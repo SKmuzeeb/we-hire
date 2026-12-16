@@ -7,7 +7,6 @@ import { Input, Label } from '@/components/ui/input'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Notice } from '@/components/feedback/Notices'
 import { useAuth } from '@/app/providers/AuthContext'
 import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
@@ -101,8 +100,6 @@ export function SettingsPage() {
   const { me } = useAuth()
   const db = useAsync(() => api.healthDb(), [])
   const llm = useAsync(() => api.healthLlm(), [])
-  const llmProvider = llm.data?.provider
-  const llmProviderLabel = llmProvider === 'stub' ? 'Deterministic stub' : llmProvider === 'groq' ? 'Groq' : llmProvider === 'gemini' ? 'Gemini' : llmProvider === 'openrouter' ? 'OpenRouter' : '…'
   return (
     <>
       <PageHeader title="Settings" description="Live backend configuration and workspace identity." breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Settings' }]} />
@@ -117,16 +114,11 @@ export function SettingsPage() {
             <Row k="Outage breaker" v={db.data?.outageOpen ? 'OPEN' : 'closed'} />
           </dl>
         </Section>
-        <Section title="AI provider" description="Called only by the backend. Keys never reach the browser.">
+        <Section title="AI engine" description="Called only by the backend. Keys never reach the browser.">
           <dl className="space-y-2">
-            <Row k="Provider" v={<Badge tone={llmProvider && llmProvider !== 'stub' ? 'success' : 'accent'}>{llmProviderLabel}</Badge>} />
-            <Row k="Interviewer / plan model" v={<span className="font-mono text-xs">{llm.data?.chatModel ?? '—'}</span>} />
-            <Row k="Scoring model" v={<span className="font-mono text-xs">{llm.data?.evalModel ?? '—'}</span>} />
-            <Row k="Health" v={llm.data ? `${llm.data.ok ? 'ok' : 'unavailable'} — ${llm.data.detail}` : '—'} />
+            <Row k="Engine" v={<Badge tone="success">HIRENZO AI</Badge>} />
+            <Row k="Status" v={<Badge tone={llm.data?.ok ? 'success' : 'danger'}>{llm.data ? (llm.data.ok ? 'ready' : 'unavailable') : '…'}</Badge>} />
           </dl>
-          <Notice tone="info" icon={KeyRound} title="Switching providers">
-            Set <code className="font-mono">LLM_PROVIDER=groq</code> and <code className="font-mono">GROQ_API_KEY</code> for the primary provider. Optionally add <code className="font-mono">GEMINI_API_KEY</code> and <code className="font-mono">OPENROUTER_API_KEY</code> for fallbacks, then redeploy.
-          </Notice>
         </Section>
         <Section title="Frontend" description="Non-secret build configuration">
           <dl className="space-y-2">
