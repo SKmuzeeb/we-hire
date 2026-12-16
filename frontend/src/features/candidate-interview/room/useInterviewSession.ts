@@ -107,7 +107,7 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
       setThinking(true)
       let t: InterviewerTurn
       try {
-        t = await api.turn(req)
+        t = await withTimeout(api.turn(req), 12_000)
       } catch {
         const q = session.questions.find((x) => x.questionId === req.questionId)
         t = { say: q ? `Question ${q.ordinal} of ${session.questions.length}. ${q.text}` : 'Let us continue.', questionId: q?.questionId ?? null, source: 'configured_text' }
@@ -216,7 +216,7 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
           writeDraft(draftKey(session.interviewId, key), '')
           setDraftState('')
           setThinking(true)
-          const d: FollowUpDecision = await api.followUp({ questionId: q.questionId, language }).catch(() => ({ ask: false, say: null }))
+          const d: FollowUpDecision = await withTimeout(api.followUp({ questionId: q.questionId, language }), 15_000).catch(() => ({ ask: false, say: null }))
           setThinking(false)
           lineAfter = d.next
           if (d.ask && d.say) {
@@ -324,3 +324,11 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
 }
 
 export type InterviewSession = ReturnType<typeof useInterviewSession>
+
+/** An AI call that takes too long is treated as failed, so the room falls back instead of waiting forever. */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms)
+    p.then((v) => { clearTimeout(t); resolve(v) }, (e) => { clearTimeout(t); reject(e) })
+  })
+}

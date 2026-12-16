@@ -123,11 +123,22 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
       setAnswerError(null)
       silence.dismiss()
       setSubmitting(true)
-      await s.submit({ nonAnswer })
-      setSubmitting(false)
+      // The spinner covers sending the answer only; once the interviewer starts preparing or speaking the
+      // button just waits greyed out (see the effect below), and it never spins for more than 20 s.
+      const limit = setTimeout(() => setSubmitting(false), 20_000)
+      try {
+        await s.submit({ nonAnswer })
+      } finally {
+        clearTimeout(limit)
+        setSubmitting(false)
+      }
     },
     [s, silence],
   )
+
+  useEffect(() => {
+    if (s.thinking || s.speaking) setSubmitting(false)
+  }, [s.thinking, s.speaking])
 
   const handlers = { submit, toggleMic: () => setMicOn((v) => !v), toggleCam: () => setCameraOn((v) => !v) }
   const shortcuts = useRef(handlers)
@@ -191,7 +202,7 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
         onMoveOn={() => void submit(true)}
         onSkip={() => void submit(true)}
         error={answerError}
-        disabled={submitting}
+        disabled={submitting || interviewerBusy}
         followUp={Boolean(s.followUp)}
       />
       <BottomBar
@@ -206,6 +217,7 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
         cameraOn={cameraOn}
         interviewerVoice={s.interviewerVoice}
         submitting={submitting}
+        interviewerBusy={interviewerBusy || !settled}
         onToggleMic={() => setMicOn((v) => !v)}
         onToggleCamera={() => setCameraOn((v) => !v)}
         onToggleVoice={() => s.setInterviewerVoice(!s.interviewerVoice)}

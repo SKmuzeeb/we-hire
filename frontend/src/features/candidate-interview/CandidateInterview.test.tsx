@@ -294,6 +294,8 @@ describe('candidate interview room (server-backed)', () => {
     renderRoute(path, services(be), { signedIn: false })
     await start(user)
     await screen.findByText(`Phrased ${ID}_q1`)
+    // As in HITA, the button waits (greyed) until the interviewer has finished speaking.
+    await waitFor(() => expect(screen.getByRole('button', { name: /submit answer/i })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: /submit answer/i }))
     expect(screen.getByRole('alert')).toHaveTextContent(/nothing recorded yet/i)
     expect(be.received.some((e) => e.type === 'answer.completed')).toBe(false)
