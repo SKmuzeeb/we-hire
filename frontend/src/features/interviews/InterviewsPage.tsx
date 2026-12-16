@@ -16,7 +16,8 @@ import { PageHeader } from '@/components/layout/PageHeader'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge, type BadgeTone } from '@/components/ui/badge'
-import { Input, Select } from '@/components/ui/input'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/utils/cn'
 import { Progress } from '@/components/ui/misc'
 import { PAGE_SIZE, Pagination } from '@/components/ui/pagination'
 import { EmptyState } from '@/components/feedback/EmptyState'
@@ -243,18 +244,30 @@ export function InterviewsPage() {
       />
       <Card className="overflow-hidden">
         <div className="border-b border-border bg-surface-muted/40 p-4 sm:p-5">
+          <div role="tablist" aria-label="Filter by status" className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1">
+            {(['', ...statuses] as const).map((item) => {
+              const active = status === item
+              return (
+                <button
+                  key={item || 'all'}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => set('status', item)}
+                  className={cn(
+                    'shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+                    active ? 'border-ink bg-ink text-white shadow-sm' : 'border-border bg-surface text-ink-secondary hover:border-border-strong hover:text-ink',
+                  )}
+                >
+                  {item ? interviewStatusLabel[item] : 'All'}
+                </button>
+              )
+            })}
+          </div>
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
             <div className="relative flex-1">
               <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted" />
               <Input aria-label="Search interviews" placeholder="Search candidates or roles" className="pl-9" value={q} onChange={(e) => set('q', e.target.value)} />
-            </div>
-            <div className="md:w-56">
-              <Select aria-label="Filter by status" value={status} onChange={(e) => set('status', e.target.value)}>
-                <option value="">All statuses</option>
-                {statuses.map((item) => (
-                  <option key={item} value={item}>{interviewStatusLabel[item]}</option>
-                ))}
-              </Select>
             </div>
             {(status || q) && (
               <Button variant="ghost" onClick={() => setParams(new URLSearchParams(), { replace: true })}>

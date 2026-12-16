@@ -14,7 +14,6 @@ export const primaryNav: NavItem[] = [
   { label: 'AI Interview Room', to: '/interview-room', icon: MessagesSquare },
   { label: 'Evaluation Reports', to: '/reports', icon: FileBarChart2 },
   { label: 'Review Inbox', to: '/inbox', icon: Inbox },
-  { label: 'Costs', to: '/costs', icon: CircleDollarSign },
 ]
 
 export const developerNav: NavItem[] = [
@@ -34,6 +33,13 @@ export const platformNav: NavItem[] = [
   { label: 'Payments', to: '/platform/payments', icon: Receipt },
   { label: 'AI usage', to: '/platform/ai-usage', icon: Bot },
   { label: 'B2B Sales Room', to: '/sales', icon: PhoneCall },
+]
+
+/** Builder tools: only the product admin sees them (companies never do). */
+export const toolsNav: NavItem[] = [
+  { label: 'Costs', to: '/costs', icon: CircleDollarSign },
+  { label: 'Simulation Lab', to: '/simulation', icon: FlaskConical },
+  { label: 'Reliability Center', to: '/reliability', icon: Activity },
 ]
 
 const all = [...primaryNav, ...developerNav, ...footerNav, ...platformNav]
