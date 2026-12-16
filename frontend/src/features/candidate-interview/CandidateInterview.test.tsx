@@ -1,8 +1,11 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeMedia } from '@/test/fakeMedia'
 import { mockBackend, testServices } from '@/test/mockBackend'
+
+// The lobby's system check waits to hear the candidate: the test microphone speaks up.
+vi.mock('./media/useAudioLevel', () => ({ useAudioLevel: () => 1 }))
 import { renderRoute } from '@/test/renderRoute'
 import type { SpeechToTextProvider } from '@/services/speech/types'
 import { createFakeMic } from '@/test/fakeMic'
@@ -73,8 +76,11 @@ beforeEach(() => {
 })
 
 async function start(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('checkbox', { name: /i agree/i }))
-  const btn = screen.getByRole('button', { name: /(start|resume) interview/i })
+  // HITA-style lobby: details → instructions → system check → join.
+  await screen.findByTestId('lobby-wizard')
+  while (!screen.queryByTestId('join-interview')) await user.click(screen.getByTestId('lobby-next'))
+  for (const box of screen.getAllByRole('checkbox')) if (!(box as HTMLInputElement).checked && box.getAttribute('data-testid') !== 'consent-azure-speech') await user.click(box)
+  const btn = screen.getByTestId('join-interview')
   await waitFor(() => expect(btn).toBeEnabled())
   await user.click(btn)
   await screen.findByTestId('interview-room')
