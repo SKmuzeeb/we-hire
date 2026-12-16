@@ -168,7 +168,6 @@ export function LobbyWizard(p: LobbyWizardProps) {
                     ['Company', 'HIRENZO by HireTarget'],
                     ['Role', p.roleTitle || '—'],
                     ['Interview type', `${TYPE_LABEL[p.interviewType ?? ''] ?? p.interviewType ?? '—'} · AI voice`],
-                    ['Language', p.language === 'te' ? 'తెలుగు (Telugu)' : p.language === 'hi' ? 'हिन्दी (Hindi)' : 'English'],
                     ['Level', LEVEL_LABEL[p.experienceLevel ?? ''] ?? p.experienceLevel ?? '—'],
                     ['Duration', `${p.questionCount} questions · about ${Math.max(p.questionCount * 2, 5)} minutes`],
                     ...(p.scheduledFor ? [['Scheduled for', p.formatTime(p.scheduledFor)]] : []),

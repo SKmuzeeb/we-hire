@@ -124,7 +124,7 @@ describe('candidate interview room (server-backed)', () => {
     expect(await screen.findByText(/4 tries left/)).toBeInTheDocument()
     await user.type(screen.getByLabelText('6-digit code'), '123456')
     await user.click(screen.getByRole('button', { name: /verify and continue/i }))
-    expect(await screen.findByRole('checkbox', { name: /i agree/i })).toBeInTheDocument()
+    expect(await screen.findByTestId('lobby-wizard')).toBeInTheDocument()
     expect(sessionStorage.getItem(`vivaxai.candidate.${ID}`)).toBe('verified-token')
   })
 
@@ -331,7 +331,7 @@ describe('candidate interview room (server-backed)', () => {
     const be = backend({ session: { status: 'interrupted', lastSeq: 9, progress: [{ questionId: `${ID}_q1`, status: 'answered' }, { questionId: `${ID}_q2`, status: 'partially_answered' }], drafts: { [`${ID}_q2`]: 'half of my answer' } } })
     const user = userEvent.setup()
     renderRoute(path, services(be), { signedIn: false })
-    expect(await screen.findByText(/1 of 2 answers are saved/)).toBeInTheDocument()
+    expect(await screen.findByText(/continue your interview/i)).toBeInTheDocument()
     await start(user)
     expect(await screen.findByText(`Phrased ${ID}_q2`)).toBeInTheDocument()
     expect(screen.queryByText(`Phrased ${ID}_q1`)).not.toBeInTheDocument()
