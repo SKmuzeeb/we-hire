@@ -11,19 +11,19 @@ import { useAsync } from '@/hooks/useAsync'
 import { inboxKindLabel } from '@/config/labels'
 import { cn } from '@/utils/cn'
 import { SidebarContent } from './Sidebar'
-import { developerNav, footerNav, platformNav, primaryNav, type NavItem } from './navigation'
+import { footerNav, platformNav, primaryNav, toolsNav, type NavItem } from './navigation'
 import { LogoMark, Wordmark } from './Logo'
 
 type MenuGroup = { id: string; label: string; icon: LucideIcon; blurb: string; items: NavItem[] }
 
 const companyGroups: MenuGroup[] = [
-  { id: 'hiring', label: 'Hiring', icon: Briefcase, blurb: 'Plan and run interviews', items: primaryNav.filter((item) => item.to !== '/costs') },
-  { id: 'tools', label: 'Tools', icon: Wrench, blurb: 'Monitor usage and reliability', items: [...primaryNav.filter((item) => item.to === '/costs'), ...developerNav] },
+  { id: 'hiring', label: 'Hiring', icon: Briefcase, blurb: 'Plan and run interviews', items: primaryNav },
   { id: 'workspace', label: 'Workspace', icon: Building2, blurb: 'Manage your company account', items: footerNav },
 ]
 
 const productGroups: MenuGroup[] = [
   { id: 'platform', label: 'Product admin', icon: Activity, blurb: 'Operate HIRENZO across companies', items: platformNav },
+  { id: 'tools', label: 'Tools', icon: Wrench, blurb: 'Costs, simulation and reliability (product admin only)', items: toolsNav },
 ]
 
 const HINTS: Record<string, string> = {

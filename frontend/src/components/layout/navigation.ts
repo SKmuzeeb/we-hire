@@ -16,11 +16,6 @@ export const primaryNav: NavItem[] = [
   { label: 'Review Inbox', to: '/inbox', icon: Inbox },
 ]
 
-export const developerNav: NavItem[] = [
-  { label: 'Simulation Lab', to: '/simulation', icon: FlaskConical },
-  { label: 'Reliability Center', to: '/reliability', icon: Activity },
-]
-
 export const footerNav: NavItem[] = [
   { label: 'Plans & billing', to: '/billing', icon: CreditCard },
   { label: 'Team', to: '/team', icon: Users },
@@ -42,7 +37,7 @@ export const toolsNav: NavItem[] = [
   { label: 'Reliability Center', to: '/reliability', icon: Activity },
 ]
 
-const all = [...primaryNav, ...developerNav, ...footerNav, ...platformNav]
+const all = [...primaryNav, ...footerNav, ...platformNav, ...toolsNav]
 
 export function titleForPath(pathname: string): string {
   if (pathname === '/') return 'Overview'
