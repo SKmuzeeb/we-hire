@@ -91,7 +91,7 @@ export const teamUpdateBody = z
   .strict()
   .refine((b) => b.role || b.status, 'send a role or a status')
 
-export const purchaseBody = z.object({ planId: z.enum(['basic', 'growth', 'scale']) }).strict()
+export const purchaseBody = z.object({ planId: z.enum(['basic', 'growth', 'scale', 'custom']) }).strict()
 /** UPI transaction number (UTR / RRN): 12 digits. */
 export const submitPaymentBody = z.object({ utr: z.string().trim().regex(/^\d{12}$/, 'The UPI transaction number has 12 digits') }).strict()
 /** Razorpay Checkout success response (ids are alphanumeric with an underscore prefix). */

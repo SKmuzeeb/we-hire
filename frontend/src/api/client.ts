@@ -18,6 +18,7 @@ import type {
   SalesStage,
   SalesStatus,
   PlanId,
+  CustomPlan,
   Purchase,
   PurchaseForReview,
   StartedPurchase,
@@ -218,6 +219,9 @@ export class ApiClient {
   recordPayment = (tenantId: string, idempotencyKey: string, body: { amount: number; reference: string; receivedAt?: string }) =>
     this.request<{ payment: Payment; replayed: boolean }>('POST', `/platform/companies/${encodeURIComponent(tenantId)}/payments`, { body, headers: { 'Idempotency-Key': idempotencyKey } })
   /** Free interview credits for a company. Same key on a retry → credited once. */
+  customPlan = (tenantId: string) => this.request<{ customPlan: CustomPlan | null }>('GET', `/platform/companies/${encodeURIComponent(tenantId)}/custom-plan`)
+  setCustomPlan = (tenantId: string, customPlan: { interviews: number; amount: number } | null) =>
+    this.request<{ customPlan: CustomPlan | null }>('PUT', `/platform/companies/${encodeURIComponent(tenantId)}/custom-plan`, { body: { customPlan } })
   grantCredits = (tenantId: string, idempotencyKey: string, body: { credits: number; note: string }) =>
     this.request<{ grant: CreditGrant; credits: number; replayed: boolean }>('POST', `/platform/companies/${encodeURIComponent(tenantId)}/credits`, { body, headers: { 'Idempotency-Key': idempotencyKey } })
 

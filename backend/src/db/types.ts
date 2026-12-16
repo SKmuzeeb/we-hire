@@ -21,6 +21,11 @@ export interface TenantDoc {
   status: 'active' | 'suspended'
   /** Interviews the company has paid for and not yet used (prepaid plans). */
   credits?: number
+  /**
+   * Custom plan set by the product admin: this company buys exactly this many interviews for this amount
+   * (whole rupees) and sees no other plan. Missing or null = the standard plans.
+   */
+  customPlan?: { interviews: number; amount: number; updatedAt: Date; updatedBy: string } | null
   createdAt: Date
   updatedAt: Date
 }

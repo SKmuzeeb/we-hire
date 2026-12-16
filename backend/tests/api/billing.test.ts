@@ -11,7 +11,15 @@ afterAll(async () => t.close())
 const admin = () => t.auth(SEED.users.acmeAdmin)
 const recruiter = () => t.auth(SEED.users.acmeRecruiter)
 const product = () => t.auth(SEED.users.platformAdmin)
-const req = (method: 'GET' | 'POST', url: string, headers: Record<string, string>, payload?: object) => t.app.inject({ method, url, headers, payload })
+/** Standard plans were removed: a company buys only the custom plan the product admin set. Tests set it first. */
+const OLD_PLANS: Record<string, { interviews: number; amount: number }> = { basic: { interviews: 1, amount: 50 }, growth: { interviews: 30, amount: 1000 }, scale: { interviews: 100, amount: 3500 } }
+async function withPlan(payload?: object | string) {
+  const id = (payload as { planId?: string } | undefined)?.planId
+  if (!id || !OLD_PLANS[id]) return payload
+  await t.ctx.cols.tenants.updateOne({ tenantId: SEED.tenants.acme }, { $set: { customPlan: { ...OLD_PLANS[id], updatedAt: new Date(), updatedBy: 'test' } } })
+  return { planId: 'custom' }
+}
+const req = async (method: 'GET' | 'POST', url: string, headers: Record<string, string>, payload?: object) => t.app.inject({ method, url, headers, payload: url === '/billing/purchases' ? await withPlan(payload) : payload })
 
 async function schedule() {
   const jds = (await req('GET', '/job-descriptions', admin())).json() as { jobDescriptionId: string }[]
@@ -25,15 +33,14 @@ async function schedule() {
 }
 
 describe('prepaid plans over UPI', () => {
-  it('lists the three plans and starts with no credits', async () => {
+  it('shows no plans until the product admin sets a custom plan, then only that plan', async () => {
     const r = await req('GET', '/billing', admin())
     expect(r.statusCode, r.body).toBe(200)
-    expect(r.json()).toMatchObject({ credits: 0, creditsRequired: true, paymentsEnabled: true })
-    expect(r.json().plans.map((p: { planId: string; interviews: number; amount: number }) => [p.planId, p.interviews, p.amount])).toEqual([
-      ['basic', 1, 50],
-      ['growth', 30, 1000],
-      ['scale', 100, 3500],
-    ])
+    expect(r.json()).toMatchObject({ credits: 0, creditsRequired: true, paymentsEnabled: true, plans: [] })
+    expect((await t.app.inject({ method: 'POST', url: '/billing/purchases', headers: admin(), payload: { planId: 'growth' } })).statusCode).toBe(400)
+    await t.ctx.cols.tenants.updateOne({ tenantId: SEED.tenants.acme }, { $set: { customPlan: { interviews: 12, amount: 777, updatedAt: new Date(), updatedBy: 'test' } } })
+    const plans = (await req('GET', '/billing', admin())).json().plans
+    expect(plans.map((p: { planId: string; interviews: number; amount: number }) => [p.planId, p.interviews, p.amount])).toEqual([['custom', 12, 777]])
   })
 
   it('refuses to schedule an interview without credits (402)', async () => {

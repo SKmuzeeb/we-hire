@@ -132,7 +132,14 @@ export interface Me {
   creditsRequired?: boolean
 }
 
-export type PlanId = 'basic' | 'growth' | 'scale'
+export type PlanId = 'basic' | 'growth' | 'scale' | 'custom'
+
+/** A company-specific plan set by the product admin (null = standard plans). */
+export interface CustomPlan {
+  interviews: number
+  amount: number
+  updatedAt: string
+}
 export interface Plan {
   planId: PlanId
   name: string

@@ -4,7 +4,7 @@ import type { AppContext, Principal } from '../app/context.ts'
 import { AppError, badRequest, conflict, notFound } from '../app/errors.ts'
 import { requireUser } from '../auth/auth.ts'
 import { isDuplicateKeyError, withTransaction } from '../db/collections.ts'
-import type { PurchaseDoc } from '../db/types.ts'
+import type { PurchaseDoc, TenantDoc } from '../db/types.ts'
 import { newId } from '../domain/ids.ts'
 import { escapeHtml, PRODUCT_NAME } from '../email/sender.ts'
 import { audit } from './audit.ts'
@@ -36,7 +36,14 @@ export const PLANS = [
   { planId: 'growth', name: 'Growth', interviews: 30, amount: 1000 },
   { planId: 'scale', name: 'Scale', interviews: 100, amount: 3500 },
 ] as const
-export type PlanId = (typeof PLANS)[number]['planId']
+export type PlanId = (typeof PLANS)[number]['planId'] | 'custom'
+
+/** The plans a company may buy: only its custom plan when the product admin set one, otherwise the standard plans. */
+export function plansFor(tenant: Pick<TenantDoc, 'customPlan'> | null) {
+  const c = tenant?.customPlan
+  const list: { planId: PlanId; name: string; interviews: number; amount: number }[] = c ? [{ planId: 'custom', name: 'Custom plan', interviews: c.interviews, amount: c.amount }] : []
+  return list
+}
 
 const hide = { projection: { _id: 0 } } as const
 const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -84,7 +91,7 @@ const view = (ctx: AppContext, p: PurchaseDoc) => ({
 export async function getBilling(ctx: AppContext, p: Principal) {
   requireUser(p, ['admin', 'recruiter', 'reviewer'])
   const [tenant, purchases, grants] = await Promise.all([
-    ctx.cols.tenants.findOne({ tenantId: p.tenantId }, { projection: { _id: 0, credits: 1 } }),
+    ctx.cols.tenants.findOne({ tenantId: p.tenantId }, { projection: { _id: 0, credits: 1, customPlan: 1 } }),
     ctx.cols.purchases.find({ tenantId: p.tenantId }, hide).sort({ createdAt: -1 }).limit(50).toArray(),
     // Free credits from the product admin (the note is the admin's own text; who granted it is not shown).
     ctx.cols.creditGrants.find({ tenantId: p.tenantId }, { projection: { _id: 0, credits: 1, note: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(50).toArray(),
@@ -94,7 +101,7 @@ export async function getBilling(ctx: AppContext, p: Principal) {
     creditsRequired: ctx.config.CREDITS_REQUIRED,
     paymentsEnabled: paymentMode(ctx) !== 'none',
     paymentMode: paymentMode(ctx),
-    plans: PLANS.map((x) => ({ ...x, currency: 'INR' as const, perInterview: Math.round((x.amount / x.interviews) * 100) / 100 })),
+    plans: plansFor(tenant).map((x) => ({ ...x, currency: 'INR' as const, perInterview: Math.round((x.amount / x.interviews) * 100) / 100 })),
     purchases: purchases.map((x) => view(ctx, x)),
     grants,
   }
@@ -106,14 +113,19 @@ export async function createPurchase(ctx: AppContext, p: Principal, correlationI
   if (p.kind !== 'user') throw new AppError(403, 'forbidden', 'Only a company admin can buy a plan')
   const mode = paymentMode(ctx)
   if (mode === 'none') throw new AppError(503, 'payments_unavailable', 'Payments are not set up on this deployment yet.')
-  const plan = PLANS.find((x) => x.planId === planId)
-  if (!plan) throw badRequest('Unknown plan')
+  const tenant = await ctx.cols.tenants.findOne({ tenantId: p.tenantId }, { projection: { _id: 0, customPlan: 1 } })
+  // With a custom plan the company can buy only that plan, at the amount the product admin set.
+  const plan = plansFor(tenant).find((x) => x.planId === planId)
+  if (!plan) throw badRequest(tenant?.customPlan ? 'Only your custom plan can be bought' : 'No plan is set up for your company yet. Email contact@hiretarget.in.')
   const method = mode
   const now = ctx.now()
   const open = await ctx.cols.purchases.findOne(
     {
       tenantId: p.tenantId,
       planId,
+      // Reuse only an order with the same interviews and price (a custom plan's price may have changed).
+      interviews: plan.interviews,
+      amount: plan.amount,
       status: 'awaiting_payment',
       ...(method === 'upi_manual' ? { method: { $nin: ['razorpay', 'cashfree'] as ('razorpay' | 'cashfree')[] } } : { method }),
       // A Cashfree order only opens in the environment it was made in: after switching sandbox → production, start fresh.

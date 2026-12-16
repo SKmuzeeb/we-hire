@@ -24,7 +24,7 @@ import { readSnapshot, recordIntegrity, storeSnapshot } from '../services/integr
 import { regeneratePersonality } from '../services/personality.ts'
 import { codingAvailability, finishCodingRound, getCodingResult, getCodingRound, runCodingAttempt, startCodingRound, submitCodingAttempt } from '../services/coding.ts'
 import { LANGUAGES } from '../services/codeRunner.ts'
-import { grantCredits, platformCompanyInterviews, platformOverview, recordPayment } from '../services/platform.ts'
+import { getCustomPlan, grantCredits, setCustomPlan, platformCompanyInterviews, platformOverview, recordPayment } from '../services/platform.ts'
 import { approvePurchase, confirmCashfreePayment, confirmRazorpayPayment, createPurchase, getBilling, listPurchasesForReview, rejectPurchase, submitPayment } from '../services/billing.ts'
 import { heartbeat } from '../services/presence.ts'
 import { confirmVerification, startVerification } from '../services/verification.ts'
@@ -120,6 +120,11 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = parse(z.object({ amount: z.number().positive().max(10_000_000), reference: z.string().trim().min(1).max(200), receivedAt: z.string().datetime().optional() }).strict(), req.body)
     const r = await recordPayment(ctx, principal(req), req.correlationId, param(req, 'id'), key, body)
     return reply.status(r.replayed ? 200 : 201).send(r)
+  })
+  app.get('/platform/companies/:id/custom-plan', async (req) => getCustomPlan(ctx, principal(req), param(req, 'id')))
+  app.put('/platform/companies/:id/custom-plan', async (req) => {
+    const body = parse(z.object({ customPlan: z.object({ interviews: z.number().int().min(1).max(10_000), amount: z.number().int().min(1).max(10_000_000) }).strict().nullable() }).strict(), req.body)
+    return setCustomPlan(ctx, principal(req), req.correlationId, param(req, 'id'), body.customPlan)
   })
   app.post('/platform/companies/:id/credits', async (req, reply) => {
     const key = parse(idempotencyKeyHeader, req.headers['idempotency-key'], 'Idempotency-Key header')
