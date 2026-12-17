@@ -30,7 +30,24 @@ function schema(required: string[], properties: Record<string, Document>): Docum
 export const collections: CollectionDef[] = [
   {
     name: 'tenants',
-    validator: schema(['tenantId', 'name', 'status', 'createdAt'], { tenantId: id, name: str, status: { enum: ['active', 'suspended'] }, createdAt: date }),
+    validator: schema(['tenantId', 'name', 'status', 'createdAt'], {
+      tenantId: id,
+      name: str,
+      status: { enum: ['active', 'suspended'] },
+      createdAt: date,
+      customPlan: {
+        bsonType: ['object', 'null'],
+        properties: {
+          interviews: { bsonType: ['int', 'long'], minimum: 1, maximum: 10_000 },
+          amount: { bsonType: ['int', 'long'], minimum: 1, maximum: 10_000_000 },
+          includeCodingRound: { bsonType: 'bool' },
+          codingQuestionLimit: { bsonType: ['int', 'long', 'null'], minimum: 1, maximum: 3 },
+          questionLimit: { bsonType: ['int', 'long', 'null'], minimum: 1, maximum: 30 },
+          updatedAt: date,
+          updatedBy: id,
+        },
+      },
+    }),
     indexes: [{ name: 'uniq_tenantId', key: { tenantId: 1 }, options: unique }],
   },
   {

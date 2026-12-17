@@ -224,6 +224,7 @@ export function ResumeScreeningPage() {
   const [params, setParams] = useSearchParams()
   const jobDescriptionId = params.get('job') ?? ''
   const jds = useAsync(() => api.jobDescriptions(), [])
+  const billing = useAsync(() => api.billing(), [])
   const [queue, setQueue] = useState<QueueItem[]>([])
   const [busy, setBusy] = useState(false)
   const [filtering, setFiltering] = useState(false)
@@ -235,7 +236,8 @@ export function ResumeScreeningPage() {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const navigate = useNavigate()
   const input = useRef<HTMLInputElement>(null)
-  const canUpload = me?.role === 'admin' || me?.role === 'recruiter'
+  const atsIncluded = billing.data?.plans.find((plan) => plan.planId === 'custom')?.features?.includeResumeAts !== false
+  const canUpload = (me?.role === 'admin' || me?.role === 'recruiter') && atsIncluded
   const jd: JobDescription | undefined = jds.data?.find((j) => j.jobDescriptionId === jobDescriptionId)
 
   const chooseJob = (id: string) => {
@@ -267,7 +269,7 @@ export function ResumeScreeningPage() {
       }
       patch(key, { state: 'reading' })
       try {
-        const result = await api.uploadResume(file)
+        const result = await api.uploadResume(file, jobDescriptionId || undefined)
         uploaded++
         patch(key, {
           state: 'done',
@@ -471,7 +473,9 @@ export function ResumeScreeningPage() {
             </div>
           </CardHeader>
           <CardContent>
-            {canUpload ? (
+            {!atsIncluded ? (
+              <p role="status" className="rounded-lg border border-border bg-surface-muted p-4 text-sm text-ink-secondary">Resume ATS screening is not included in your custom plan. Contact your account owner to update the plan.</p>
+            ) : canUpload ? (
               <div
                 onDragOver={(event) => {
                   event.preventDefault()

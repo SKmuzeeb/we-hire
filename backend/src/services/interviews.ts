@@ -181,6 +181,17 @@ export async function createInterview(ctx: AppContext, p: Principal, correlation
   requireUser(p, ['admin', 'recruiter'])
   const jd = await ctx.cols.jobDescriptions.findOne({ tenantId: p.tenantId, jobDescriptionId: input.jobDescriptionId }, hide)
   if (!jd) throw notFound('Job description')
+  const tenant = await ctx.cols.tenants.findOne({ tenantId: p.tenantId }, { projection: { _id: 0, customPlan: 1 } })
+  const customPlan = tenant?.customPlan
+  if (customPlan?.questionLimit && Math.max(input.questionCount, input.questions?.length ?? 0) > customPlan.questionLimit) {
+    throw new AppError(403, 'plan_question_limit', `Your plan allows up to ${customPlan.questionLimit} interview questions.`)
+  }
+  if (input.coding && customPlan?.includeCodingRound === false) {
+    throw new AppError(403, 'plan_coding_unavailable', 'Coding rounds are not included in your custom plan.')
+  }
+  if (input.coding && customPlan?.codingQuestionLimit && input.coding.questionCount > customPlan.codingQuestionLimit) {
+    throw new AppError(403, 'plan_coding_question_limit', `Your plan allows up to ${customPlan.codingQuestionLimit} coding problem${customPlan.codingQuestionLimit === 1 ? '' : 's'} per interview.`)
+  }
   // Prepaid plans: no credit, no interview (checked again atomically below).
   await requireCredit(ctx, p.tenantId)
   if (input.coding && !codingAvailability(ctx).available) throw new AppError(409, 'coding_unavailable', 'The coding round needs the code runner, which is not set up on this server.')
@@ -281,10 +292,15 @@ export async function issueCandidateLink(ctx: AppContext, p: Principal, intervie
   return candidateLink(ctx, iv)
 }
 
-export async function listInterviews(ctx: AppContext, p: Principal, q: { status?: InterviewStatus; search?: string; page: number; pageSize: number }) {
+export async function listInterviews(ctx: AppContext, p: Principal, q: { status?: InterviewStatus; search?: string; jobDescriptionId?: string; page: number; pageSize: number }) {
   requireUser(p, ['admin', 'recruiter', 'reviewer'])
   const filter: Record<string, unknown> = { tenantId: p.tenantId }
   if (q.status) filter.status = q.status
+  if (q.jobDescriptionId) {
+    const jd = await ctx.cols.jobDescriptions.findOne({ tenantId: p.tenantId, jobDescriptionId: q.jobDescriptionId }, { projection: { _id: 0, jobDescriptionId: 1 } })
+    if (!jd) throw notFound('Job description')
+    filter.jobDescriptionId = jd.jobDescriptionId
+  }
   if (q.search) {
     const rx = new RegExp(q.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
     const cands = await ctx.cols.candidates.find({ tenantId: p.tenantId, name: rx }, { projection: { candidateId: 1 } }).limit(200).toArray()

@@ -7,6 +7,7 @@ import { redact } from '../observability/redact.ts'
 import { audit } from './audit.ts'
 import { enqueueJobTx } from './effects.ts'
 import { candidateLink } from './interviews.ts'
+import { MAX_JOB_ATTEMPTS } from './jobs.ts'
 
 const hide = { projection: { _id: 0 } } as const
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
@@ -108,7 +109,10 @@ export async function sendEmailJob(ctx: AppContext, job: JobDoc) {
     )
   } catch (err) {
     const message = redact(err instanceof Error ? err.message : String(err)).slice(0, 300)
-    await ctx.cols.emails.updateOne({ emailId }, { $set: { status: 'failed', provider: ctx.email.provider, error: message }, $inc: { attempts: 1 } })
+    await ctx.cols.emails.updateOne(
+      { emailId },
+      { $set: { status: job.attempts >= MAX_JOB_ATTEMPTS ? 'failed' : 'queued', provider: ctx.email.provider, error: message }, $inc: { attempts: 1 } },
+    )
     throw err // let the job queue retry with back-off; the row returns to 'sent' on success
   }
 }

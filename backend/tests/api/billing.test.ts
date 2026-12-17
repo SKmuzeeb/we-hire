@@ -41,12 +41,35 @@ describe('prepaid plans over UPI', () => {
     await t.ctx.cols.tenants.updateOne({ tenantId: SEED.tenants.acme }, { $set: { customPlan: { interviews: 12, amount: 777, updatedAt: new Date(), updatedBy: 'test' } } })
     const plans = (await req('GET', '/billing', admin())).json().plans
     expect(plans.map((p: { planId: string; interviews: number; amount: number }) => [p.planId, p.interviews, p.amount])).toEqual([['custom', 12, 777]])
+    expect(plans[0].features).toEqual({ includeCodingRound: true, codingQuestionLimit: null, questionLimit: null, includeResumeAts: true })
   })
 
   it('refuses to schedule an interview without credits (402)', async () => {
     const r = await schedule()
     expect(r.statusCode, r.body).toBe(402)
     expect(r.json().code).toBe('no_credits')
+  })
+
+  it('allows Dev scheduling without credits when credit enforcement is disabled', async () => {
+    const free = await createTestApp({ config: { CREDITS_REQUIRED: false } })
+    try {
+      const created = await free.app.inject({
+        method: 'POST',
+        url: '/interviews',
+        headers: free.auth(SEED.users.acmeRecruiter),
+        payload: {
+          jobDescriptionId: SEED.jd.acme,
+          candidate: { name: 'Free Dev Synthetic', email: `free-${Date.now()}@candidate.example.test` },
+          channel: 'voice',
+          timezone: 'Asia/Kolkata',
+          sendInvite: false,
+        },
+      })
+      expect(created.statusCode, created.body).toBe(201)
+      expect((await free.app.inject({ method: 'GET', url: '/billing', headers: free.auth(SEED.users.acmeAdmin) })).json()).toMatchObject({ credits: 0, creditsRequired: false })
+    } finally {
+      await free.close()
+    }
   })
 
   it('pay → submit UTR → product admin approves → credits added → scheduling uses one', async () => {

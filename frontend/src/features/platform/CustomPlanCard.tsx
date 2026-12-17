@@ -23,25 +23,41 @@ export function CustomPlanCard({ tenantId }: { tenantId: string }) {
   const [enabled, setEnabled] = useState(false)
   const [interviews, setInterviews] = useState('')
   const [amount, setAmount] = useState('')
+  const [includeCodingRound, setIncludeCodingRound] = useState(true)
+  const [codingQuestionLimit, setCodingQuestionLimit] = useState<number | null>(null)
+  const [questionLimit, setQuestionLimit] = useState<number | null>(null)
+  const [includeResumeAts, setIncludeResumeAts] = useState(true)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
     setEnabled(Boolean(current))
     setInterviews(current ? String(current.interviews) : '')
     setAmount(current ? String(current.amount) : '')
+    setIncludeCodingRound(current?.includeCodingRound ?? true)
+    setCodingQuestionLimit(current?.codingQuestionLimit ?? null)
+    setQuestionLimit(current?.questionLimit ?? null)
+    setIncludeResumeAts(current?.includeResumeAts ?? true)
   }, [current])
 
   const n = Number(interviews)
   const a = Number(amount)
   const valid = Number.isInteger(n) && n >= 1 && n <= 10_000 && Number.isInteger(a) && a >= 1 && a <= 10_000_000
-  const changed = enabled !== Boolean(current) || (enabled && (n !== current?.interviews || a !== current?.amount))
+  const changed =
+    enabled !== Boolean(current) ||
+    (enabled &&
+      (n !== current?.interviews ||
+        a !== current?.amount ||
+        includeCodingRound !== (current?.includeCodingRound ?? true) ||
+        codingQuestionLimit !== (current?.codingQuestionLimit ?? null) ||
+        questionLimit !== (current?.questionLimit ?? null) ||
+        includeResumeAts !== (current?.includeResumeAts ?? true)))
 
   async function save(e: FormEvent) {
     e.preventDefault()
     if (enabled && !valid) return
     setSaving(true)
     try {
-      const r = await api.setCustomPlan(tenantId, enabled ? { interviews: n, amount: a } : null)
+      const r = await api.setCustomPlan(tenantId, enabled ? { interviews: n, amount: a, includeCodingRound, codingQuestionLimit, questionLimit, includeResumeAts } : null)
       toast.success(r.customPlan ? `Custom plan saved: ${r.customPlan.interviews} interviews for ${inr(r.customPlan.amount)}` : 'Custom plan turned off — standard plans are back')
       state.reload()
     } catch (err) {
@@ -74,14 +90,42 @@ export function CustomPlanCard({ tenantId }: { tenantId: string }) {
             <input type="checkbox" role="switch" aria-label="Enable custom plan" className="size-5 accent-[var(--color-primary)]" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} disabled={state.loading || saving} />
           </label>
           {enabled && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="cp-interviews">Number of interviews</Label>
-                <Input id="cp-interviews" type="number" inputMode="numeric" min={1} max={10000} step={1} placeholder="e.g. 50" value={interviews} onChange={(e) => setInterviews(e.target.value)} required />
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="cp-interviews">Number of interviews</Label>
+                  <Input id="cp-interviews" type="number" inputMode="numeric" min={1} max={10000} step={1} placeholder="e.g. 50" value={interviews} onChange={(e) => setInterviews(e.target.value)} required />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cp-amount">Total amount (₹)</Label>
+                  <Input id="cp-amount" type="number" inputMode="numeric" min={1} step={1} placeholder="e.g. 15000" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="cp-amount">Total amount (₹)</Label>
-                <Input id="cp-amount" type="number" inputMode="numeric" min={1} step={1} placeholder="e.g. 15000" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex items-start gap-3 rounded-md border border-border p-3">
+                  <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-primary)]" checked={includeCodingRound} onChange={(e) => setIncludeCodingRound(e.target.checked)} />
+                  <span><span className="block text-sm font-medium">Include coding round</span><span className="block text-xs text-ink-muted">Candidates may be assigned a coding round during scheduling.</span></span>
+                </label>
+                <label className="flex items-start gap-3 rounded-md border border-border p-3">
+                  <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-primary)]" checked={includeResumeAts} onChange={(e) => setIncludeResumeAts(e.target.checked)} />
+                  <span><span className="block text-sm font-medium">Include resume ATS screening</span><span className="block text-xs text-ink-muted">Allow resume upload and job matching.</span></span>
+                </label>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="cp-question-limit">Interview question limit</Label>
+                  <select id="cp-question-limit" value={questionLimit ?? ''} onChange={(e) => setQuestionLimit(e.target.value ? Number(e.target.value) : null)} className="h-10 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink">
+                    <option value="">No plan cap (system max 30)</option>
+                    {Array.from({ length: 30 }, (_, i) => i + 1).map((count) => <option key={count} value={count}>{count} questions</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="cp-coding-limit">Coding problems per round</Label>
+                  <select id="cp-coding-limit" value={codingQuestionLimit ?? ''} onChange={(e) => setCodingQuestionLimit(e.target.value ? Number(e.target.value) : null)} disabled={!includeCodingRound} className="h-10 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink disabled:opacity-50">
+                    <option value="">No plan cap (system max 3)</option>
+                    {[1, 2, 3].map((count) => <option key={count} value={count}>{count} problem{count === 1 ? '' : 's'}</option>)}
+                  </select>
+                </div>
               </div>
             </div>
           )}

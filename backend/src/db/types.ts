@@ -15,6 +15,15 @@ export type UserRole = 'admin' | 'recruiter' | 'reviewer' | 'platform_admin'
 export type Channel = 'voice' | 'avatar'
 export type Language = 'en' | 'hi' | 'te'
 
+export interface CustomPlanFeatures {
+  includeCodingRound: boolean
+  /** null means no company-plan cap; platform limits still apply. */
+  codingQuestionLimit: number | null
+  /** null means no company-plan cap; HIRENZO still allows at most 30 questions. */
+  questionLimit: number | null
+  includeResumeAts: boolean
+}
+
 export interface TenantDoc {
   tenantId: string
   name: string
@@ -25,7 +34,7 @@ export interface TenantDoc {
    * Custom plan set by the product admin: this company buys exactly this many interviews for this amount
    * (whole rupees) and sees no other plan. Missing or null = the standard plans.
    */
-  customPlan?: { interviews: number; amount: number; updatedAt: Date; updatedBy: string } | null
+  customPlan?: { interviews: number; amount: number; updatedAt: Date; updatedBy: string } & Partial<CustomPlanFeatures> | null
   createdAt: Date
   updatedAt: Date
 }

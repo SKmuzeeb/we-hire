@@ -129,7 +129,7 @@ Run these from the main folder.
 2. **Schedule:** choose how many questions (1–20). Press **Generate to review** to see them first: edit the wording, skill, weight, answer type and scoring key points; delete, reorder or add your own; **Generate N more** (never repeating ones already listed) or **Regenerate all**. Up to 30 questions. Or skip the review and they are generated when you schedule. On the interview page, **Edit questions** stays available until the candidate starts; after that the questions are locked so every answer is scored against the question that was asked.
 3. **Invite:** the candidate gets an email with a private link. The link is valid until the deadline (default 72 hours).
 4. **Email code:** to open the interview, the candidate types a 6-digit code sent to their email. The code works for 10 minutes and allows 5 tries.
-5. **Interview:** the AI asks each question and the candidate answers by voice (a text box appears only on browsers that cannot record speech); it reacts briefly before the next question. If the candidate says "I don't know", it says "No worries, let's continue with the next one."
+5. **Interview:** the AI asks each configured question and the candidate answers by voice. It waits through a thinking pause, asks an on-topic follow-up when an answer needs more detail, and advances only after the answer is complete or the candidate explicitly skips.
 6. **Problems are handled:**
    - Internet drop under 30 seconds: a **pause**. The same question continues.
    - Longer drop, laptop off or tab closed: an **interruption**. The candidate can come back with the same link and continue from the next unanswered question. Answers are never lost and never asked twice.
@@ -157,6 +157,13 @@ START → collectAnswer → screenAnswer → assessAnswer ─┬─► askFollow
 - **Guard:** a follow-up that repeats an earlier one, judges the answer, or gives away a key point (even reworded) is replaced by a neutral wording.
 - The candidate only hears the question. The question is completed only when the graph finishes, so all answers are scored together. The report shows every round: the answer, the verdict, the progress, the follow-up asked, and why it stopped.
 - Try it with real Groq: `cd backend && npx tsx --env-file=.env scripts/followup-live-check.ts` plays four conversations and prints the route taken.
+
+### Enzo voice
+
+- English interviewer speech uses the Kokoro-82M q8 neural model and `am_fenrir` voice locally in the candidate's browser. The model and voice assets are served from `frontend/public/models/` and are included in the Catalyst AppSail deployment, so interview audio does not depend on a model CDN or send interview text to a speech API. The model download is about 92 MB and is cached by the browser.
+- Hindi and Telugu use the browser's installed speech voice because the local model does not provide those languages. System voice availability and quality vary by device.
+- Enzo is a branded preset, not a voice clone trained from the supplied audio. A distinct trained voice would require an authorized voice dataset and a separate training/deployment process.
+- The bundled model and voice assets are Apache-2.0 licensed; see [`frontend/public/models/kokoro/CREDITS.md`](frontend/public/models/kokoro/CREDITS.md).
 
 ### Integrity (possible cheating)
 
@@ -214,6 +221,10 @@ Open **Resume Screening** in the menu.
 
 On **Job Descriptions**, type the title, seniority and skills, then press **Generate** to write the description. **Try another** writes a new version each time and never repeats an earlier opening.
 
+Open a saved job description to see its scheduled candidates and the resumes screened against that role. Uploading from Resume Screening while a job is selected saves the resume match against that job; the same PDF is deduplicated within the company. Original PDF bytes are not retained: the app keeps extracted text and screening data.
+
+When scheduling, recruiters can review, add, remove and reorder interview questions before sending the invite. An optional coding round is generated in the background. From the newly scheduled interview or its detail page, recruiters can inspect visible and hidden test cases and edit/add cases while the round is ready and before the candidate starts. Hidden case inputs and expected outputs are only returned to recruiter APIs; candidate endpoints continue to expose visible examples only.
+
 ## Plans & billing
 
 Companies buy interview credits in advance. One credit schedules one interview.
@@ -235,6 +246,8 @@ After a new company's first sign-in, the admin sees a welcome screen with the de
 **With Razorpay (automatic).** When `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set, Buy opens the Razorpay window: scan the UPI QR, use a UPI app, card or net banking. The server checks the payment signature, looks the payment up at Razorpay (right order, full amount, captured) and adds the credits at once. A webhook (`order.paid` → `/api/billing/razorpay/webhook`) adds them even if the buyer closes the tab. Razorpay has no setup or monthly fee; it keeps a small percentage of each payment.
 
 **Without a gateway (manual UPI QR).** The company scans your UPI QR, types the 12-digit transaction number, and the product admin approves it on the **Companies** page.
+
+The product admin can configure a company custom plan's included features: coding rounds, a coding-problem cap, a question cap, and resume ATS screening. “No plan cap” does not remove product safeguards: HIRENZO still allows at most 30 interview questions and 3 coding problems per round. The API enforces these limits even if a client bypasses the UI. Resume screening and coding can be switched off for the company.
 
 ## AI providers and speed
 
@@ -321,7 +334,7 @@ All 28 pass. See `reports/scenario-run.md`.
 See **[docs/GAPS-TO-FIX.md](docs/GAPS-TO-FIX.md)** for the full list of what is fixed and what is still open. In short:
 
 - No single sign-on (SAML/OIDC) and no two-factor sign-in yet. Accounts use email + password with email codes.
-- The live interview does not ask follow-up questions yet.
+- English voice generation needs an initial model download; Hindi and Telugu speech quality depends on the candidate's browser and operating-system voices.
 - Leaving full screen or switching tabs is shown to the candidate but not saved on the server.
 - Hindi and Telugu scoring with the real AI is not tested yet.
 - The 3D avatar may only be used non-commercially.

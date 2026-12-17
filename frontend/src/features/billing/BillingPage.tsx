@@ -314,6 +314,24 @@ function PlanCard({ plan, featured, disabled, busy, onChoose }: { plan: Plan; fe
             {f}
           </li>
         ))}
+        {plan.features?.includeCodingRound && (
+          <li className="flex items-start gap-2">
+            <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+            Coding round {plan.features.codingQuestionLimit ? `· up to ${plan.features.codingQuestionLimit} problem${plan.features.codingQuestionLimit === 1 ? '' : 's'}` : '(up to 3 problems)'}
+          </li>
+        )}
+        {plan.features?.includeResumeAts && (
+          <li className="flex items-start gap-2">
+            <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+            Resume ATS screening
+          </li>
+        )}
+        {plan.features && (
+          <li className="flex items-start gap-2">
+            <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+            {plan.features.questionLimit ? `Up to ${plan.features.questionLimit} interview questions` : 'Up to 30 interview questions'}
+          </li>
+        )}
       </ul>
       <Button className="mt-6 w-full" size="lg" variant={featured ? 'primary' : 'secondary'} disabled={disabled} onClick={onChoose}>
         {busy ? 'Preparing…' : `Buy ${plan.name}`}

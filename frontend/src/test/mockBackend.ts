@@ -27,7 +27,7 @@ export function mockBackend(routes: Record<string, Handler>) {
     const out = handler({ method, path: url.pathname, query: url.searchParams, body, headers }) as { status?: number; body?: unknown }
     const status = out && typeof out === 'object' && 'status' in out && typeof out.status === 'number' ? out.status : 200
     const payload = out && typeof out === 'object' && 'body' in out ? out.body : out
-    return new Response(payload === undefined ? '' : JSON.stringify(payload), { status })
+    return new Response(payload === undefined ? '' : JSON.stringify(payload), { status, headers: { 'X-Correlation-Id': 'test-correlation-id' } })
   })
   return { fetchImpl, calls }
 }
