@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight, CircleDollarSign, ClipboardCheck, Crown, FileClock, FileSearch, ListChecks, PauseCircle, PlayCircle, type LucideIcon } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, ClipboardCheck, Crown, FileClock, FileSearch, ListChecks, PauseCircle, PlayCircle, type LucideIcon } from 'lucide-react'
 import { useAuth } from '@/app/providers/AuthContext'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,7 +13,7 @@ import { EventStatusBadge, InterviewStatusBadge } from '@/components/feedback/St
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
-import { formatRelative, formatUsd } from '@/utils/format'
+import { formatRelative } from '@/utils/format'
 
 function Stat({ label, value, hint, to, icon: Icon }: { label: string; value: ReactNode; hint: string; to: string; icon: LucideIcon }) {
   return (
@@ -103,7 +103,7 @@ export function OverviewPage() {
     <>
       <PageHeader
         title="Overview"
-        description="Live interview activity, evaluation pipeline, human decisions and model cost for your workspace — read from MongoDB."
+        description="Live interview activity, evaluation pipeline and human decisions for your workspace."
         actions={
           <Button asChild>
             <Link to="/interview-room">
@@ -117,13 +117,12 @@ export function OverviewPage() {
         {(d) => (
           <>
             <NextStep d={d} />
-            <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
               <Stat label="Total interviews" value={d.total} hint="All states" to="/interviews" icon={ListChecks} />
               <Stat label="In progress" value={(d.counts.in_progress ?? 0) + (d.counts.paused ?? 0)} hint="Answering now or paused" to="/interviews?status=in_progress" icon={PlayCircle} />
               <Stat label="Interrupted" value={d.counts.interrupted ?? 0} hint="Resumable — never restarted" to="/interviews?status=interrupted" icon={PauseCircle} />
               <Stat label="Evaluations queued" value={d.evaluationsQueued} hint="Waiting for the worker" to="/reliability" icon={FileClock} />
               <Stat label="Pending human decisions" value={d.pendingInbox} hint="Review Inbox" to="/inbox" icon={ClipboardCheck} />
-              <Stat label="Avg model cost / interview" value={formatUsd(d.costs.avgCostPerInterviewUsd)} hint={d.costs.estimated ? 'Stub — projected at Groq prices' : 'Groq usage'} to="/costs" icon={CircleDollarSign} />
             </section>
 
             <Card className="mt-6">

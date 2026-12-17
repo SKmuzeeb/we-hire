@@ -91,7 +91,8 @@ export const teamUpdateBody = z
   .strict()
   .refine((b) => b.role || b.status, 'send a role or a status')
 
-export const purchaseBody = z.object({ planId: z.enum(['basic', 'growth', 'scale']) }).strict()
+/** The payer's 10-digit Indian mobile number is required: Cashfree needs a real one (no placeholder). */
+export const purchaseBody = z.object({ planId: z.enum(['basic', 'growth', 'scale', 'custom']), phone: z.string().trim().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit mobile number') }).strict()
 /** UPI transaction number (UTR / RRN): 12 digits. */
 export const submitPaymentBody = z.object({ utr: z.string().trim().regex(/^\d{12}$/, 'The UPI transaction number has 12 digits') }).strict()
 /** Razorpay Checkout success response (ids are alphanumeric with an underscore prefix). */

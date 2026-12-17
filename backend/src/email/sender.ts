@@ -9,7 +9,7 @@ export const PRODUCT_NAME = 'HIRENZO'
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 /**
- * Every email's body is placed in the branded layout: the Hire Target logo and product name on top, a footer below.
+ * Every email's body is placed in the branded layout: the HIRENZO logo and product name on top, a footer below.
  * The logo is an inline attachment (cid), so it shows even when the mail app blocks remote images.
  */
 export function brandEmailHtml(body: string): string {

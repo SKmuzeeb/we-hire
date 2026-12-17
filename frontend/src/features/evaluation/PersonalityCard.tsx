@@ -188,7 +188,7 @@ export function PersonalityCard({ api, reportId, initial, canGenerate }: { api: 
               </details>
             </section>
             <p className="font-mono text-[11px] text-ink-muted">
-              {p.modelId} · {p.promptVersion} · {formatDateTime(p.createdAt)}
+              {p.promptVersion} · {formatDateTime(p.createdAt)}
             </p>
           </>
         )}

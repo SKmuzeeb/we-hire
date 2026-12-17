@@ -76,11 +76,11 @@ describe('recruiter workspace (live API, no demo data)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('re••••er@company.example.test')
   })
 
-  it('renders the overview from /dashboard, including cost per interview', async () => {
+  it('renders the overview from /dashboard, without the model cost tile', async () => {
     const be = mockBackend(base)
     renderRoute('/', testServices(be.fetchImpl))
-    expect(await screen.findByText('$0.0007')).toBeInTheDocument()
-    expect(screen.getByText('Senior Backend Engineer (Node.js)')).toBeInTheDocument()
+    expect(await screen.findByText('Senior Backend Engineer (Node.js)')).toBeInTheDocument()
+    expect(screen.queryByText('$0.0007')).not.toBeInTheDocument()
     expect(be.calls.find((c) => c.path === '/dashboard')?.headers.authorization).toBe('Bearer staff-token')
   })
 
@@ -754,7 +754,7 @@ describe('review inbox', () => {
 })
 
 describe('costs', () => {
-  it('shows cost per interview, by purpose, and the price table', async () => {
+  it('is hidden from company users (product admin only)', async () => {
     const be = mockBackend({
       ...base,
       'GET /costs': () => ({
@@ -774,10 +774,9 @@ describe('costs', () => {
       }),
     })
     renderRoute('/costs', testServices(be.fetchImpl))
-    expect(await screen.findByText('int_c')).toBeInTheDocument()
-    expect(screen.getAllByText('$0.00108').length).toBeGreaterThan(0)
-    expect(screen.getByText('openai/gpt-oss-120b')).toBeInTheDocument()
-    expect(screen.getByText('charged USD 5')).toBeInTheDocument()
+    // Costs is a product-admin tool: a company user is sent back to the overview and never sees it.
+    await waitFor(() => expect(be.calls.some((c) => c.path === '/costs')).toBe(false))
+    expect(screen.queryByText('int_c')).not.toBeInTheDocument()
   })
 })
 
@@ -802,7 +801,11 @@ describe('plans & billing', () => {
     expect(await screen.findByText('₹3,500')).toBeInTheDocument()
     expect(screen.getByText('₹1,000')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /buy growth/i }))
+    // The payer's mobile number is required before every payment.
+    await user.type(await screen.findByPlaceholderText(/10-digit mobile number/i), '9876543210')
+    await user.click(screen.getByRole('button', { name: /continue to pay/i }))
     expect(await screen.findByRole('img', { name: /upi qr code/i })).toBeInTheDocument()
+    expect(be.calls.find((c) => c.path === '/billing/purchases')?.body).toMatchObject({ planId: 'growth', phone: '9876543210' })
     // The payee's UPI ID is only inside the QR, never shown as text.
     expect(document.body.textContent).not.toContain('payee@upi.example')
     await user.type(screen.getByLabelText('UPI transaction number'), '412345678901')

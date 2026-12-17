@@ -7,11 +7,9 @@ import { Input, Label } from '@/components/ui/input'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Notice } from '@/components/feedback/Notices'
 import { useAuth } from '@/app/providers/AuthContext'
 import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
-import { env } from '@/config/env'
 
 function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
@@ -99,40 +97,15 @@ function AccountSection() {
 export function SettingsPage() {
   const { api } = useServices()
   const { me } = useAuth()
-  const db = useAsync(() => api.healthDb(), [])
   const llm = useAsync(() => api.healthLlm(), [])
-  const llmProvider = llm.data?.provider
-  const llmProviderLabel = llmProvider === 'stub' ? 'Deterministic stub' : llmProvider === 'groq' ? 'Groq' : llmProvider === 'gemini' ? 'Gemini' : llmProvider === 'openrouter' ? 'OpenRouter' : '…'
   return (
     <>
       <PageHeader title="Settings" description="Live backend configuration and workspace identity." breadcrumbs={[{ label: 'Overview', to: '/' }, { label: 'Settings' }]} />
       <div className="grid gap-6 xl:grid-cols-2">
-        <Section title="Database" description="MongoDB (Atlas or local replica set), from /health/db">
+        <Section title="AI engine" description="Called only by the backend. Keys never reach the browser.">
           <dl className="space-y-2">
-            <Row k="Status" v={<Badge tone={db.data?.status === 'ok' ? 'success' : 'danger'}>{db.data?.status ?? (db.error ? 'unreachable' : '…')}</Badge>} />
-            <Row k="Database" v={<span className="font-mono text-xs">{db.data?.database ?? '—'}</span>} />
-            <Row k="Ping" v={db.data?.pingMs != null ? `${db.data.pingMs} ms` : '—'} />
-            <Row k="Transactions" v={db.data?.transactionsSupported ? 'supported (replica set)' : 'not supported'} />
-            <Row k="Schema" v={db.data && !db.data.missingCollections?.length && !db.data.missingIndexes?.length ? 'complete' : 'run npm run db:setup'} />
-            <Row k="Outage breaker" v={db.data?.outageOpen ? 'OPEN' : 'closed'} />
-          </dl>
-        </Section>
-        <Section title="AI provider" description="Called only by the backend. Keys never reach the browser.">
-          <dl className="space-y-2">
-            <Row k="Provider" v={<Badge tone={llmProvider && llmProvider !== 'stub' ? 'success' : 'accent'}>{llmProviderLabel}</Badge>} />
-            <Row k="Interviewer / plan model" v={<span className="font-mono text-xs">{llm.data?.chatModel ?? '—'}</span>} />
-            <Row k="Scoring model" v={<span className="font-mono text-xs">{llm.data?.evalModel ?? '—'}</span>} />
-            <Row k="Health" v={llm.data ? `${llm.data.ok ? 'ok' : 'unavailable'} — ${llm.data.detail}` : '—'} />
-          </dl>
-          <Notice tone="info" icon={KeyRound} title="Switching providers">
-            Set <code className="font-mono">LLM_PROVIDER=groq</code> and <code className="font-mono">GROQ_API_KEY</code> for the primary provider. Optionally add <code className="font-mono">GEMINI_API_KEY</code> and <code className="font-mono">OPENROUTER_API_KEY</code> for fallbacks, then redeploy.
-          </Notice>
-        </Section>
-        <Section title="Frontend" description="Non-secret build configuration">
-          <dl className="space-y-2">
-            <Row k="API base URL" v={<span className="font-mono text-xs">{env.apiBaseUrl}</span>} />
-            <Row k="Candidate speech input" v={env.speechInput} />
-            <Row k="Silence prompt after" v={`${env.silenceSeconds}s`} />
+            <Row k="Engine" v={<Badge tone="success">HIRENZO AI</Badge>} />
+            <Row k="Status" v={<Badge tone={llm.data?.ok ? 'success' : 'danger'}>{llm.data ? (llm.data.ok ? 'ready' : 'unavailable') : '…'}</Badge>} />
           </dl>
         </Section>
         <AccountSection />

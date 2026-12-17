@@ -37,7 +37,7 @@ export function ReportsPage() {
                     <TableHead>Overall fit</TableHead>
                     <TableHead className="hidden md:table-cell">Scoring coverage</TableHead>
                     <TableHead className="hidden lg:table-cell">Flags</TableHead>
-                    <TableHead className="hidden lg:table-cell">Model / rubric</TableHead>
+                    <TableHead className="hidden lg:table-cell">Rubric</TableHead>
                     <TableHead className="hidden sm:table-cell">Generated</TableHead>
                     <TableHead className="w-16 text-right">View</TableHead>
                   </TableRow>
@@ -72,8 +72,6 @@ export function ReportsPage() {
                         )}
                       </TableCell>
                       <TableCell className="hidden font-mono text-[11px] lg:table-cell">
-                        {r.modelId}
-                        <br />
                         {r.rubricVersion}
                       </TableCell>
                       <TableCell className="hidden text-xs sm:table-cell">{formatDateTime(r.createdAt)}</TableCell>

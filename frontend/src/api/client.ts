@@ -18,6 +18,7 @@ import type {
   SalesStage,
   SalesStatus,
   PlanId,
+  CustomPlan,
   Purchase,
   PurchaseForReview,
   StartedPurchase,
@@ -137,7 +138,7 @@ export class ApiClient {
 
   // ---- plans & billing
   billing = () => this.request<Billing>('GET', '/billing')
-  startPurchase = (planId: PlanId) => this.request<StartedPurchase>('POST', '/billing/purchases', { body: { planId } })
+  startPurchase = (planId: PlanId, phone: string) => this.request<StartedPurchase>('POST', '/billing/purchases', { body: { planId, phone } })
   confirmRazorpay = (purchaseId: string, body: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => this.request<Purchase>('POST', `/billing/purchases/${encodeURIComponent(purchaseId)}/razorpay`, { body })
   confirmCashfree = (purchaseId: string) => this.request<Purchase>('POST', `/billing/purchases/${encodeURIComponent(purchaseId)}/cashfree`)
   submitPayment = (purchaseId: string, utr: string) => this.request<Purchase>('POST', `/billing/purchases/${encodeURIComponent(purchaseId)}/submit`, { body: { utr } })
@@ -218,6 +219,9 @@ export class ApiClient {
   recordPayment = (tenantId: string, idempotencyKey: string, body: { amount: number; reference: string; receivedAt?: string }) =>
     this.request<{ payment: Payment; replayed: boolean }>('POST', `/platform/companies/${encodeURIComponent(tenantId)}/payments`, { body, headers: { 'Idempotency-Key': idempotencyKey } })
   /** Free interview credits for a company. Same key on a retry → credited once. */
+  customPlan = (tenantId: string) => this.request<{ customPlan: CustomPlan | null }>('GET', `/platform/companies/${encodeURIComponent(tenantId)}/custom-plan`)
+  setCustomPlan = (tenantId: string, customPlan: { interviews: number; amount: number } | null) =>
+    this.request<{ customPlan: CustomPlan | null }>('PUT', `/platform/companies/${encodeURIComponent(tenantId)}/custom-plan`, { body: { customPlan } })
   grantCredits = (tenantId: string, idempotencyKey: string, body: { credits: number; note: string }) =>
     this.request<{ grant: CreditGrant; credits: number; replayed: boolean }>('POST', `/platform/companies/${encodeURIComponent(tenantId)}/credits`, { body, headers: { 'Idempotency-Key': idempotencyKey } })
 

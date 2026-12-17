@@ -40,7 +40,7 @@ writeFileSync(
 // 3. Routing, security headers and the daily background run.
 const csp = [
   "default-src 'self'",
-  "script-src 'self' https://checkout.razorpay.com https://sdk.cashfree.com https://accounts.google.com/gsi/client",
+  "script-src 'self' 'wasm-unsafe-eval' https://checkout.razorpay.com https://sdk.cashfree.com https://accounts.google.com/gsi/client",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://*.razorpay.com https://*.cashfree.com https://*.googleusercontent.com",

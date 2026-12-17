@@ -326,7 +326,8 @@ const memberView = (u: UserDoc) => ({
   email: u.email,
   role: u.role,
   status: u.status,
-  invitePending: !u.passwordHash,
+  // Pending only until they first get in: a password, a linked Google account or any sign-in makes them active.
+  invitePending: !u.passwordHash && !u.googleSub && !u.lastLoginAt,
   emailVerified: Boolean(u.emailVerifiedAt),
   lastLoginAt: u.lastLoginAt ?? null,
   createdAt: u.createdAt,

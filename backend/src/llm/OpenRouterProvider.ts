@@ -58,6 +58,8 @@ export class OpenRouterProvider implements LLMProvider {
     }
 
     if (response.status === 401 || response.status === 403) throw new LLMError('unauthorized', `OpenRouter rejected the API key (${response.status})`)
+    // 402 = prepaid credit used up: hand over to Groq instead of failing the call.
+    if (response.status === 402) throw new LLMError('unavailable', 'OpenRouter credit exhausted (402)')
     if (response.status === 429) throw new LLMError('rate_limited', 'OpenRouter responded 429')
     if (response.status >= 500) throw new LLMError('unavailable', `OpenRouter responded ${response.status}`)
     if (!response.ok) throw new LLMError('invalid_output', `OpenRouter responded ${response.status}`)

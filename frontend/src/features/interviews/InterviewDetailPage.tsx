@@ -14,8 +14,8 @@ import { BandBadge, EvaluationStatusBadge, EventStatusBadge, InterviewStatusBadg
 import { useAuth } from '@/app/providers/AuthContext'
 import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
-import { channelLabel, decisionLabel, inboxKindLabel, purposeLabel } from '@/config/labels'
-import { formatDateTime, formatDuration, formatUsd } from '@/utils/format'
+import { channelLabel, inboxKindLabel } from '@/config/labels'
+import { formatDateTime, formatDuration } from '@/utils/format'
 import { EditQuestions } from './EditQuestions'
 import { InviteEmailList, SendInviteButton } from './InviteEmails'
 
@@ -42,9 +42,7 @@ export function InterviewDetailPage() {
           [iv.startedAt ? 'Deadline' : 'Link valid until', `${formatDateTime(iv.deadlineAt)}${!iv.outcome && new Date(iv.deadlineAt).getTime() < Date.now() ? ' (passed)' : ''}`],
           ['Time used / remaining', `${formatDuration(iv.timeUsedS)} / ${formatDuration(d.remainingS)}`],
           ['Interruptions / continuations', `${iv.interruptionCount} / ${iv.continuationCount}${iv.interruptionCause ? ` (last: ${iv.interruptionCause})` : ''}`],
-          ['Question plan', `${iv.questionPlanSource.provider} · ${iv.questionPlanSource.modelId}`],
-          ['Billing', d.charge ? `Charged once: ${d.charge.currency} ${d.charge.amount.toFixed(2)}` : iv.billable === false ? 'Not charged (not completed)' : 'Not billable yet'],
-          ['Decision', iv.decision ? `${decisionLabel[iv.decision]} by ${iv.decidedBy}` : 'Awaiting a human'],
+          ['Question plan', 'HIRENZO AI'],
         ]
         return (
           <>
@@ -236,28 +234,6 @@ export function InterviewDetailPage() {
                         </div>
                       )}
                     </dl>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardHeader>
-                    <div>
-                      <CardTitle>Model cost</CardTitle>
-                      <CardDescription>{d.cost.estimated ? 'Stub calls projected at Groq prices' : 'From Groq usage'}</CardDescription>
-                    </div>
-                    <span className="text-lg font-semibold text-ink tabular-nums">{formatUsd(d.cost.totalUsd, 5)}</span>
-                  </CardHeader>
-                  <CardContent>
-                    <ul className="space-y-1.5 text-sm">
-                      {Object.entries(d.cost.byPurpose).map(([k, v]) => (
-                        <li key={k} className="flex justify-between">
-                          <span className="text-ink-secondary">
-                            {purposeLabel[k] ?? k} <span className="text-xs text-ink-muted">({v.calls} calls, {v.inputTokens + v.outputTokens} tokens{v.audioSeconds ? `, ${Math.round(v.audioSeconds)}s audio` : ''})</span>
-                          </span>
-                          <span className="tabular-nums">{formatUsd(v.costUsd, 5)}</span>
-                        </li>
-                      ))}
-                      {Object.keys(d.cost.byPurpose).length === 0 && <li className="text-ink-muted">No model calls yet.</li>}
-                    </ul>
                   </CardContent>
                 </Card>
                 <Card>

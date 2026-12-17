@@ -1,9 +1,9 @@
 import { Loader2, RotateCcw } from 'lucide-react'
 import type { CandidateSession, Channel, InterviewerTurn } from '@/api/types'
 import { SpeakingWave } from '@/components/feedback/SpeakingWave'
-import { LogoMark } from '@/components/layout/Logo'
 import { cn } from '@/utils/cn'
 import { Avatar3D } from './avatar3d/Avatar3D'
+import { InterviewerStage } from './InterviewerStage'
 import type { AvatarDriver } from './avatar3d/talkingAvatar'
 import { TypedCaption } from './TypedCaption'
 
@@ -31,14 +31,8 @@ export function InterviewerPanel({
   onAvatarDriver?: (d: AvatarDriver | null) => void
 }) {
   const state = thinking ? 'Preparing the next question…' : speaking ? 'Speaking' : 'Listening to you'
-  const voiceOrb = (
-    <div className="relative flex size-24 items-center justify-center">
-      {speaking && <span aria-hidden className="absolute inset-2 rounded-2xl bg-primary/40" style={{ animation: 'wh-ring 2.4s ease-out infinite' }} />}
-      <span className={cn('relative flex size-20 items-center justify-center rounded-3xl bg-white shadow-[0_10px_40px_-12px_rgba(79,70,229,0.55)] ring-1 transition', speaking ? 'ring-primary/40' : 'ring-room-border')}>
-        <LogoMark animated={speaking || thinking} className="size-12" />
-      </span>
-    </div>
-  )
+  // The same interviewer stage as HITA: the HIRENZO waveform mark whose spikes move while it speaks.
+  const voiceOrb = <InterviewerStage state={thinking ? 'thinking' : speaking ? 'speaking' : 'listening'} className="max-w-2xl" />
   return (
     // Scrolls instead of overflowing; the top padding keeps content clear of the camera tile (top-right).
     // `my-auto` centres the content when it fits and lets it scroll from the top when it doesn't.
