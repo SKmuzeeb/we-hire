@@ -45,6 +45,8 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
   const [chatOpen, setChatOpen] = useState(false)
   const [exitOpen, setExitOpen] = useState(false)
   const [stopOpen, setStopOpen] = useState(false)
+  const [stopping, setStopping] = useState(false)
+  const [stopError, setStopError] = useState<string | null>(null)
   const [answerError, setAnswerError] = useState<string | null>(null)
   const [hiddenDismissed, setHiddenDismissed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -128,6 +130,18 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
     },
     [s, silence],
   )
+
+  const confirmStop = async () => {
+    setStopping(true)
+    setStopError(null)
+    try {
+      await s.stop()
+    } catch {
+      setStopError('The stop request could not be saved. Your interview is still open; check your connection and try again.')
+    } finally {
+      setStopping(false)
+    }
+  }
 
   useEffect(() => {
     if (s.thinking || s.speaking) setSubmitting(false)
@@ -370,12 +384,19 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
             <DialogTitle>Stop the interview?</DialogTitle>
             <DialogDescription>Your answers so far are kept. Stopping is not a rejection — a person at the company will review and decide the next step.</DialogDescription>
           </DialogHeader>
+          {stopError && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{stopError}</p>}
+          {stopping && (
+            <div role="status" className="flex items-center justify-between gap-3 text-sm text-ink-muted">
+              <span>{s.save.kind === 'failed' ? 'Connection issue. Your stop request is queued and will retry automatically.' : 'Saving your stop request…'}</span>
+              {s.save.kind === 'failed' && <Button size="sm" variant="secondary" onClick={s.retrySave}>Retry now</Button>}
+            </div>
+          )}
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="secondary">Keep going</Button>
+              <Button variant="secondary" disabled={stopping}>Keep going</Button>
             </DialogClose>
-            <Button variant="danger" onClick={() => void s.stop()}>
-              I want to stop
+            <Button variant="danger" disabled={stopping} onClick={() => void confirmStop()}>
+              {stopping ? <><Loader2 aria-hidden className="animate-spin" />Saving…</> : stopError ? 'Try again' : 'I want to stop'}
             </Button>
           </DialogFooter>
         </DialogContent>

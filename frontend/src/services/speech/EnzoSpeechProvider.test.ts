@@ -26,6 +26,8 @@ import { EnzoSpeechProvider } from './EnzoSpeechProvider'
 
 const audioContextDescriptor = Object.getOwnPropertyDescriptor(window, 'AudioContext')
 const cachesDescriptor = Object.getOwnPropertyDescriptor(window, 'caches')
+const speechSynthesisDescriptor = Object.getOwnPropertyDescriptor(window, 'speechSynthesis')
+const speechUtteranceDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'SpeechSynthesisUtterance')
 
 class FakeAudioContext {
   static instances: FakeAudioContext[] = []
@@ -54,6 +56,16 @@ class FakeAudioContext {
   })
 }
 
+class FakeSpeechSynthesisUtterance {
+  onend: (() => void) | null = null
+  onerror: (() => void) | null = null
+  lang = ''
+  voice: SpeechSynthesisVoice | null = null
+  rate = 1
+  pitch = 1
+  constructor(readonly text: string) {}
+}
+
 describe('Enzo local speech', () => {
   beforeEach(() => {
     FakeAudioContext.instances = []
@@ -76,6 +88,10 @@ describe('Enzo local speech', () => {
     else Reflect.deleteProperty(window, 'AudioContext')
     if (cachesDescriptor) Object.defineProperty(window, 'caches', cachesDescriptor)
     else Reflect.deleteProperty(window, 'caches')
+    if (speechSynthesisDescriptor) Object.defineProperty(window, 'speechSynthesis', speechSynthesisDescriptor)
+    else Reflect.deleteProperty(window, 'speechSynthesis')
+    if (speechUtteranceDescriptor) Object.defineProperty(globalThis, 'SpeechSynthesisUtterance', speechUtteranceDescriptor)
+    else Reflect.deleteProperty(globalThis, 'SpeechSynthesisUtterance')
   })
 
   it('generates English speech locally with the lower-pitched Enzo voice preset', async () => {
@@ -124,8 +140,22 @@ describe('Enzo local speech', () => {
     expect(mocks.fromPretrained).not.toHaveBeenCalled()
   })
 
-  it('surfaces local model failures instead of silently switching to robotic browser synthesis', async () => {
+  it('uses the browser voice when local English speech fails', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const speech = {
+      cancel: vi.fn(),
+      getVoices: vi.fn(() => []),
+      speak: vi.fn((utterance: FakeSpeechSynthesisUtterance) => utterance.onend?.()),
+    }
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: speech })
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeSpeechSynthesisUtterance)
     mocks.fromPretrained.mockRejectedValueOnce(new Error('model unavailable'))
-    await expect(new EnzoSpeechProvider().speak('Welcome.', 'en')).rejects.toThrow('model unavailable')
+
+    await new EnzoSpeechProvider().speak('Welcome.', 'en')
+
+    expect(speech.speak).toHaveBeenCalledOnce()
+    expect(speech.speak.mock.calls[0]![0].text).toBe('Welcome.')
+    expect(warning).toHaveBeenCalledWith('Local Enzo speech failed; using the browser voice instead.', expect.any(Error))
+    warning.mockRestore()
   })
 })

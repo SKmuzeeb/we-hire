@@ -435,6 +435,32 @@ describe('candidate interview room (server-backed)', () => {
     expect(be.received.at(-1)?.type).toBe('candidate.stop_requested')
   })
 
+  it('shows a retry action when the stop request is rejected by the server', async () => {
+    const be = backend()
+    const user = userEvent.setup()
+    renderRoute(path, services(be), { signedIn: false })
+    await start(user)
+    await screen.findByText(`Phrased ${ID}_q1`)
+    const original = be.fetchImpl.getMockImplementation()!
+    be.fetchImpl.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/events')) {
+        const events = (JSON.parse(String(init?.body)) as { events: { type: string }[] }).events
+        if (events.some((event) => event.type === 'candidate.stop_requested')) {
+          return new Response(JSON.stringify({ title: 'The event could not be saved.' }), { status: 422 })
+        }
+      }
+      return original(input, init)
+    })
+
+    await user.click(screen.getByRole('button', { name: /i want to stop/i }))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /i want to stop/i }))
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/interview is still open/i)
+    expect(within(dialog).getByRole('button', { name: /try again/i })).toBeEnabled()
+    expect(screen.getByTestId('interview-room')).toBeInTheDocument()
+  })
+
   it('completes after the last answer with the human-decision message', async () => {
     const be = backend({ session: { progress: [{ questionId: `${ID}_q1`, status: 'answered' }, { questionId: `${ID}_q2`, status: 'not_asked' }], status: 'in_progress', lastSeq: 5 } })
     vi.useFakeTimers({ shouldAdvanceTime: true })

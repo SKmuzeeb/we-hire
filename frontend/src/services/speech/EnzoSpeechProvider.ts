@@ -55,6 +55,11 @@ export class EnzoSpeechProvider implements TextToSpeechProvider {
     } catch (error) {
       if (request !== this.request) return
       this.stopPlayback()
+      if (this.browserVoice.isSupported()) {
+        console.warn('Local Enzo speech failed; using the browser voice instead.', error)
+        await this.browserVoice.speak(text, language)
+        return
+      }
       throw error
     }
   }
