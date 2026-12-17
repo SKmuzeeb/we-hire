@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, ArrowUpRight, CircleDollarSign, ClipboardCheck, Crown, FileClock, FileSearch, ListChecks, PauseCircle, PlayCircle, type LucideIcon } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, ClipboardCheck, Crown, FileClock, FileSearch, ListChecks, PauseCircle, PlayCircle, type LucideIcon } from 'lucide-react'
 import { useAuth } from '@/app/providers/AuthContext'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,11 +13,11 @@ import { EventStatusBadge, InterviewStatusBadge } from '@/components/feedback/St
 import { EmptyState } from '@/components/feedback/EmptyState'
 import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
-import { formatRelative, formatUsd } from '@/utils/format'
+import { formatRelative } from '@/utils/format'
 
 function Stat({ label, value, hint, to, icon: Icon }: { label: string; value: ReactNode; hint: string; to: string; icon: LucideIcon }) {
   return (
-    <Link to={to} className="group flex flex-col rounded-lg border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-[var(--shadow-elevated)]">
+    <Link to={to} className="group flex flex-col rounded-lg border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[var(--shadow-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 motion-reduce:transition-none">
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-2 text-xs font-medium text-ink-secondary">
           <span className="flex size-7 items-center justify-center rounded-md bg-primary-soft text-primary">
@@ -78,7 +78,7 @@ function NextStep({ d }: { d: { total: number; pendingInbox: number } }) {
           </div>
         </div>
       </div>
-      <Link to="/billing" className="flex flex-col rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-card)] transition-colors hover:border-primary/40">
+      <Link to="/billing" className="flex flex-col rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-card)] transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 motion-reduce:transition-none">
         <span className="flex items-center gap-2 text-xs font-medium text-ink-secondary">
           <span className="flex size-7 items-center justify-center rounded-md bg-primary-soft text-primary">
             <Crown aria-hidden className="size-3.5" />
@@ -103,7 +103,7 @@ export function OverviewPage() {
     <>
       <PageHeader
         title="Overview"
-        description="Live interview activity, evaluation pipeline, human decisions and model cost for your workspace — read from MongoDB."
+        description="Live interview activity, evaluation pipeline and human decisions for your workspace."
         actions={
           <Button asChild>
             <Link to="/interview-room">
@@ -117,13 +117,12 @@ export function OverviewPage() {
         {(d) => (
           <>
             <NextStep d={d} />
-            <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+            <section aria-label="Key metrics" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
               <Stat label="Total interviews" value={d.total} hint="All states" to="/interviews" icon={ListChecks} />
               <Stat label="In progress" value={(d.counts.in_progress ?? 0) + (d.counts.paused ?? 0)} hint="Answering now or paused" to="/interviews?status=in_progress" icon={PlayCircle} />
               <Stat label="Interrupted" value={d.counts.interrupted ?? 0} hint="Resumable — never restarted" to="/interviews?status=interrupted" icon={PauseCircle} />
               <Stat label="Evaluations queued" value={d.evaluationsQueued} hint="Waiting for the worker" to="/reliability" icon={FileClock} />
               <Stat label="Pending human decisions" value={d.pendingInbox} hint="Review Inbox" to="/inbox" icon={ClipboardCheck} />
-              <Stat label="Avg model cost / interview" value={formatUsd(d.costs.avgCostPerInterviewUsd)} hint={d.costs.estimated ? 'Stub — projected at Groq prices' : 'Groq usage'} to="/costs" icon={CircleDollarSign} />
             </section>
 
             <Card className="mt-6">
@@ -153,7 +152,7 @@ export function OverviewPage() {
                     <ul className="divide-y divide-border">
                       {d.recentInterviews.map((i) => (
                         <li key={i.interviewId}>
-                          <Link to={`/interviews/${i.interviewId}`} className="flex items-center gap-4 px-5 py-3 hover:bg-surface-muted/60">
+                          <Link to={`/interviews/${i.interviewId}`} className="flex items-center gap-4 px-5 py-3 transition-colors duration-150 hover:bg-surface-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40">
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-medium text-ink">{i.title}</p>
                               <p className="truncate font-mono text-xs text-ink-muted">{i.interviewId}</p>

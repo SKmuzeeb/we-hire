@@ -20,14 +20,13 @@ Textarea.displayName = 'Textarea'
 /** Native select for robust keyboard and screen-reader behaviour. */
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(
   ({ className, children, ...props }, ref) => (
-    <div className="relative">
-      <select ref={ref} className={cn(fieldBase, 'h-10 appearance-none pr-8 pl-3', className)} {...props}>
+    <div className="group relative">
+      <select ref={ref} className={cn(fieldBase, 'h-10 cursor-pointer appearance-none bg-surface pr-11 pl-3.5 font-medium shadow-sm', className)} {...props}>
         {children}
       </select>
-      <ChevronDown
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-ink-muted"
-      />
+      <span aria-hidden className="pointer-events-none absolute top-1/2 right-2 flex size-6 -translate-y-1/2 items-center justify-center rounded-lg bg-surface-muted text-ink-secondary transition-colors group-hover:bg-primary-soft group-hover:text-primary-ink">
+        <ChevronDown className="size-3.5" />
+      </span>
     </div>
   ),
 )

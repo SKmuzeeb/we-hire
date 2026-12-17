@@ -16,11 +16,71 @@ import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
 import { ApiError } from '@/api/client'
 import type { JobDescription } from '@/api/types'
-import { formatDateTime } from '@/utils/format'
+import { formatDateTime, formatRelative } from '@/utils/format'
 import { cn } from '@/utils/cn'
 
 const SENIORITY: JobDescription['seniority'][] = ['junior', 'mid', 'senior', 'staff']
 const empty = { title: '', seniority: 'mid' as JobDescription['seniority'], skills: '', description: '' }
+
+function JobPipeline({ jobDescriptionId }: { jobDescriptionId: string }) {
+  const { api } = useServices()
+  const interviews = useAsync(() => api.interviews({ jobDescriptionId, pageSize: 100 }), [jobDescriptionId])
+  const resumes = useAsync(() => api.resumes(jobDescriptionId), [jobDescriptionId])
+
+  return (
+    <div className="mt-4 grid gap-4 border-t border-border pt-4 lg:grid-cols-2">
+      <section aria-label="Scheduled interviews">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-sm font-semibold text-ink">Scheduled candidates</h4>
+          {interviews.data && <Badge>{interviews.data.total}</Badge>}
+        </div>
+        {interviews.loading && <p className="mt-2 text-xs text-ink-muted">Loading candidates…</p>}
+        {interviews.error && <p role="alert" className="mt-2 text-xs text-danger">{interviews.error.message}</p>}
+        {interviews.data?.items.length === 0 && <p className="mt-2 text-xs text-ink-muted">No candidates have been scheduled for this role yet.</p>}
+        {interviews.data && interviews.data.items.length > 0 && (
+          <ul className="mt-2 divide-y divide-border rounded-md border border-border">
+            {interviews.data.items.map((item) => (
+              <li key={item.interviewId} className="flex items-center justify-between gap-3 p-2.5">
+                <div className="min-w-0">
+                  <Link to={`/interviews/${encodeURIComponent(item.interviewId)}`} className="block truncate text-sm font-medium text-ink hover:underline">{item.candidateName}</Link>
+                  <p className="mt-0.5 text-xs text-ink-muted">{item.channel} · Updated {formatRelative(item.updatedAt)}</p>
+                </div>
+                <Badge tone={item.status === 'completed' || item.status === 'decided' ? 'success' : item.status === 'platform_failed' || item.status === 'expired' ? 'danger' : 'neutral'}>{item.status.replace(/_/g, ' ')}</Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section aria-label="Saved resumes">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-sm font-semibold text-ink">Resume screening</h4>
+          {resumes.data && <Badge>{resumes.data.counts.total}</Badge>}
+        </div>
+        {resumes.loading && <p className="mt-2 text-xs text-ink-muted">Loading saved resumes…</p>}
+        {resumes.error && <p role="alert" className="mt-2 text-xs text-danger">{resumes.error.message}</p>}
+        {resumes.data?.resumes.length === 0 && <p className="mt-2 text-xs text-ink-muted">No resumes have been screened for this role yet.</p>}
+        {resumes.data && resumes.data.resumes.length > 0 && (
+          <>
+            <ul className="mt-2 divide-y divide-border rounded-md border border-border">
+              {resumes.data.resumes.slice(0, 5).map((resume) => (
+                <li key={resume.resumeId} className="flex items-center justify-between gap-3 p-2.5">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-ink">{resume.candidateName ?? resume.fileName}</p>
+                    <p className="truncate text-xs text-ink-muted">{resume.email ?? resume.fileName}</p>
+                  </div>
+                  <Badge tone={resume.match?.tier === 'best' ? 'success' : resume.match?.tier === 'not_fit' ? 'danger' : 'neutral'}>{resume.match ? `${resume.match.score}% match` : 'Not screened'}</Badge>
+                </li>
+              ))}
+            </ul>
+            <Button asChild size="sm" variant="ghost" className="mt-2 px-0">
+              <Link to={`/resume-screening?job=${encodeURIComponent(jobDescriptionId)}`}>Open resume shortlist</Link>
+            </Button>
+          </>
+        )}
+      </section>
+    </div>
+  )
+}
 
 /** Split "Node.js, REST APIs; MongoDB\nDocker" into distinct skills. */
 export const parseSkills = (s: string) => [...new Set(s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean))].slice(0, 30)
@@ -271,9 +331,13 @@ export function JobDescriptionsPage() {
                                     {expanded ? 'Close full brief' : 'View full brief'}
                                     <ChevronDown aria-hidden className={cn('transition-transform', expanded && 'rotate-180')} />
                                   </Button>
+                                  <Button asChild size="sm" variant="secondary" className="ml-3">
+                                    <Link to={`/interview-room?jobDescriptionId=${encodeURIComponent(j.jobDescriptionId)}`}>Schedule for this role</Link>
+                                  </Button>
                                   <div id={descriptionId} hidden={!expanded} className={cn('mt-3 rounded-xl border border-border bg-surface-muted/40 p-4', !expanded && 'hidden')}>
                                     <p className="mb-2 text-[11px] font-semibold tracking-[0.12em] text-ink-muted uppercase">Full job description</p>
                                     <p className="max-h-72 overflow-y-auto whitespace-pre-wrap text-sm leading-relaxed text-ink-secondary">{j.description}</p>
+                                    {expanded && <JobPipeline jobDescriptionId={j.jobDescriptionId} />}
                                   </div>
                                 </div>
                               </div>

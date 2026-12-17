@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ApiClient } from '@/api/client'
 import type { CandidateSession, FollowUpDecision, InterviewerTurn, Language } from '@/api/types'
 import type { TextToSpeechProvider } from '@/services/speech/types'
-import { isEcho } from './echo'
+import { isEcho, isThinkingRequest } from './echo'
 import { EventOutbox } from './eventOutbox'
 
 /** One line of the conversation shown in the chat panel. */
@@ -53,8 +53,11 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
   const [draft, setDraftState] = useState(() => (current ? readDraft(draftKey(session.interviewId, current.questionId)) : ''))
   const [turn, setTurn] = useState<InterviewerTurn | null>(null)
   const [thinking, setThinking] = useState(false)
+  const [candidateThinking, setCandidateThinking] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const [save, setSave] = useState<SaveState>({ kind: 'idle' })
+  const [decisionError, setDecisionError] = useState<string | null>(null)
+  const [speechError, setSpeechError] = useState<string | null>(null)
   const [pendingEvents, setPendingEvents] = useState(0)
   const [interviewerVoice, setInterviewerVoice] = useState(() => tts.isSupported())
   const voiceRef = useRef(interviewerVoice)
@@ -88,18 +91,41 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
     }
   }, [outbox])
 
+  const speakAloud = useCallback(
+    async (text: string) => {
+      if (!voiceRef.current || !tts.isSupported()) return
+      setSpeaking(true)
+      try {
+        await tts.speak(text, language)
+        setSpeechError(null)
+      } catch (error) {
+        console.error('Interviewer speech playback failed.', error)
+        setSpeechError('Audio could not be played. The interviewer’s words remain on screen; you can continue by reading them.')
+      } finally {
+        setSpeaking(false)
+      }
+    },
+    [language, tts],
+  )
+
   const voice = useCallback(
     async (t: InterviewerTurn) => {
       setTurn(t)
       lastSaid.current = t.say
       setHistory((h) => [...h, { role: 'interviewer', text: t.say, questionId: t.questionId }])
-      if (voiceRef.current && tts.isSupported()) {
-        setSpeaking(true)
-        await tts.speak(t.say, language)
-        setSpeaking(false)
-      }
+      await speakAloud(t.say)
     },
-    [language, tts],
+    [speakAloud],
+  )
+
+  const acknowledgeThinking = useCallback(
+    async (questionId: string) => {
+      const say = 'Of course. Take your time; I’ll wait.'
+      lastSaid.current = say
+      setHistory((h) => [...h, { role: 'interviewer', text: say, questionId }])
+      await speakAloud(say)
+    },
+    [speakAloud],
   )
 
   const speak = useCallback(
@@ -107,7 +133,7 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
       setThinking(true)
       let t: InterviewerTurn
       try {
-        t = await api.turn(req)
+        t = await withTimeout(api.turn(req), 12_000)
       } catch {
         const q = session.questions.find((x) => x.questionId === req.questionId)
         t = { say: q ? `Question ${q.ordinal} of ${session.questions.length}. ${q.text}` : 'Let us continue.', questionId: q?.questionId ?? null, source: 'configured_text' }
@@ -154,7 +180,10 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
       setThinking(false)
       await present(index, false, line)
     })()
-    return () => tts.cancel()
+    return () => {
+      if (tts.dispose) tts.dispose()
+      else tts.cancel()
+    }
     // run once per mount
   }, [])
 
@@ -175,6 +204,13 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
       if (!current || !text.trim()) return
       // The interviewer's own voice coming back through the speakers is not an answer.
       if (isEcho(text, lastSaid.current)) return
+      if (isThinkingRequest(text)) {
+        setCandidateThinking(true)
+        setHistory((h) => [...h, { role: 'candidate', text, questionId: current.questionId }])
+        void acknowledgeThinking(current.questionId)
+        return
+      }
+      setCandidateThinking(false)
       const key = partKey(current.questionId)
       const kind = key === current.questionId ? 'answer' : 'follow_up'
       setCaptured((c) => ({ ...c, [key]: `${c[key] ?? ''} ${text}`.trim() }))
@@ -184,7 +220,7 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
         .then(() => setSave({ kind: 'saved' }))
         .catch(() => {})
     },
-    [current, language, outbox],
+    [acknowledgeThinking, current, language, outbox],
   )
 
   /**
@@ -203,8 +239,9 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
       if (!opts.nonAnswer && !text && !captured[key]) return false
       busy.current = true
       setSave({ kind: 'saving' })
+      setDecisionError(null)
+      setCandidateThinking(false)
       const said = opts.nonAnswer ? '(skipped)' : `${captured[key] ?? ''} ${text}`.trim()
-      setHistory((h) => [...h, { role: 'candidate', text: said, questionId: q.questionId }])
       let lineAfter: FollowUpDecision['next']
       try {
         const events: { type: string; payload: Record<string, unknown> }[] = []
@@ -216,8 +253,17 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
           writeDraft(draftKey(session.interviewId, key), '')
           setDraftState('')
           setThinking(true)
-          const d: FollowUpDecision = await api.followUp({ questionId: q.questionId, language }).catch(() => ({ ask: false, say: null }))
+          let d: FollowUpDecision
+          try {
+            d = await withTimeout(api.followUp({ questionId: q.questionId, language }), 15_000)
+          } catch {
+            setThinking(false)
+            setSave({ kind: 'saved' })
+            setDecisionError('The interviewer could not assess your answer right now. Your answer is saved; press Next to retry. The interview will not advance until the check succeeds.')
+            return false
+          }
           setThinking(false)
+          setHistory((h) => [...h, { role: 'candidate', text: said, questionId: q.questionId }])
           lineAfter = d.next
           if (d.ask && d.say) {
             const prev = followUpRef.current?.questionId === q.questionId ? followUpRef.current : null
@@ -229,6 +275,8 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
             await voice({ say: d.say, questionId: q.questionId, source: 'follow_up' })
             return true
           }
+        } else {
+          setHistory((h) => [...h, { role: 'candidate', text: said, questionId: q.questionId }])
         }
         events.push({ type: 'answer.completed', payload: { questionId: q.questionId } })
         // The next line arrives with the follow-up decision; skips and older servers fetch it as before.
@@ -306,8 +354,11 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
     captureSpeech,
     turn,
     thinking,
+    candidateThinking,
     speaking,
     save,
+    decisionError,
+    speechError,
     pendingEvents,
     interviewerVoice,
     setInterviewerVoice: (on: boolean) => {
@@ -324,3 +375,11 @@ export function useInterviewSession({ api, session, language, tts, onFinished }:
 }
 
 export type InterviewSession = ReturnType<typeof useInterviewSession>
+
+/** An AI call that takes too long is treated as failed, so the room falls back instead of waiting forever. */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms)
+    p.then((v) => { clearTimeout(t); resolve(v) }, (e) => { clearTimeout(t); reject(e) })
+  })
+}

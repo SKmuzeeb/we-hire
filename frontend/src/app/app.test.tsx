@@ -76,12 +76,50 @@ describe('recruiter workspace (live API, no demo data)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('re••••er@company.example.test')
   })
 
-  it('renders the overview from /dashboard, including cost per interview', async () => {
+  it('renders the overview from /dashboard, without the model cost tile', async () => {
     const be = mockBackend(base)
     renderRoute('/', testServices(be.fetchImpl))
-    expect(await screen.findByText('$0.0007')).toBeInTheDocument()
-    expect(screen.getByText('Senior Backend Engineer (Node.js)')).toBeInTheDocument()
+    expect(await screen.findByText('Senior Backend Engineer (Node.js)')).toBeInTheDocument()
+    expect(screen.queryByText('$0.0007')).not.toBeInTheDocument()
     expect(be.calls.find((c) => c.path === '/dashboard')?.headers.authorization).toBe('Bearer staff-token')
+  })
+
+  it('keeps the scheduling flow open when the last credit is used', async () => {
+    localStorage.removeItem('vivaxai.welcomed.tenant_acme')
+    let meReads = 0
+    const now = new Date().toISOString()
+    const invite = { emailId: 'em_1', interviewId: 'int_new', to: 'sam@candidate.example.test', status: 'queued', attempts: 0, lastError: null, nextAttemptAt: null, sentAt: null, createdAt: now }
+    const be = mockBackend({
+      ...base,
+      'GET /me': () => ({ ...ADMIN, credits: meReads++ === 0 ? 1 : 0, creditsRequired: true }),
+      'GET /job-descriptions': () => [{ jobDescriptionId: 'jd_1', title: 'Backend', seniority: 'senior', requiredSkills: ['node'] }],
+      'POST /job-descriptions/jd_1/questions/draft': draftQuestions,
+      'POST /interviews': () => ({
+        status: 201,
+        body: {
+          interview: { interviewId: 'int_new', questions: [], questionPlanSource: { provider: 'stub', modelId: 'stub' } },
+          candidateLink: 'http://localhost:5173/interview/int_new#token=t',
+          invite,
+          emailProvider: 'smtp',
+        },
+      }),
+      'GET /interviews/int_new/emails': () => ({ emails: [{ ...invite, status: 'sent', provider: 'smtp', attempts: 1, sentAt: now }], emailProvider: 'smtp' }),
+    })
+    const user = userEvent.setup()
+    renderRoute('/interview-room', testServices(be.fetchImpl))
+    await user.type(await screen.findByLabelText('Candidate emails'), 'sam@candidate.example.test{Enter}')
+    await user.click(screen.getByRole('button', { name: /continue to interview setup/i }))
+    await user.click(screen.getByRole('button', { name: /generate questions with ai/i }))
+    await user.click(screen.getByRole('button', { name: /continue to review & invite/i }))
+    await user.click(screen.getByRole('button', { name: /schedule & email invite/i }))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Confirm interview scheduling')
+    await user.click(screen.getByRole('button', { name: 'Confirm scheduling' }))
+    expect(await screen.findByRole('heading', { name: 'Interview scheduled' })).toBeInTheDocument()
+    await waitFor(() => expect(meReads).toBeGreaterThanOrEqual(2))
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'AI Interview Room' })).toBeInTheDocument()
+    expect(await screen.findByText('sent')).toBeInTheDocument()
+    expect(be.calls.some((call) => call.method === 'POST' && call.path === '/interviews')).toBe(true)
   })
 
   it('shows a clear error with retry when the backend is down', async () => {
@@ -339,9 +377,99 @@ describe('recruiter workspace (live API, no demo data)', () => {
     expect(screen.getByRole('list', { name: 'Generated questions preview' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /continue to review & invite/i }))
     await user.click(screen.getByRole('button', { name: /schedule & email invite/i }))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Confirm interview scheduling')
+    await user.click(screen.getByRole('button', { name: 'Confirm scheduling' }))
+    expect(await screen.findByRole('heading', { name: 'Interview scheduled' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Schedule API: POST \/interviews · HTTP 201 · Ref test-correlation-id/)
+    expect((await screen.findAllByText('Candidate invite sent')).length).toBeGreaterThan(0)
+    expect(await screen.findByText('Email accepted by the mail server')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Done' }))
     expect(await screen.findByText('sent')).toBeInTheDocument()
     expect(be.calls.find((c) => c.method === 'POST' && c.path === '/interviews')?.body).toMatchObject({ sendInvite: true, candidate: { email: 'sam@candidate.example.test' } })
     expect(screen.getByRole('button', { name: /send invite email/i })).toBeInTheDocument()
+  })
+
+  it('keeps the scheduling popup open and shows a loader while invite delivery is queued', async () => {
+    const now = new Date().toISOString()
+    const invite = { emailId: 'invite:int_waiting:1', interviewId: 'int_waiting', to: 'sam@candidate.example.test', subject: 'Your interview: Backend', status: 'queued', provider: null, error: null, attempts: 0, createdAt: now, sentAt: null }
+    const be = mockBackend({
+      ...base,
+      'GET /job-descriptions': () => [{ jobDescriptionId: 'jd_1', title: 'Backend', seniority: 'senior', requiredSkills: ['node'] }],
+      'POST /job-descriptions/jd_1/questions/draft': draftQuestions,
+      'POST /interviews': () => ({
+        status: 201,
+        body: {
+          interview: { interviewId: 'int_waiting', questions: [], questionPlanSource: { provider: 'stub', modelId: 'stub' } },
+          candidateLink: 'http://localhost:5173/interview/int_waiting#token=t',
+          invite,
+          emailProvider: 'smtp',
+        },
+      }),
+      'GET /interviews/int_waiting/emails': () => ({ emails: [invite], emailProvider: 'smtp' }),
+    })
+    const user = userEvent.setup()
+    renderRoute('/interview-room', testServices(be.fetchImpl))
+    await user.type(await screen.findByLabelText('Candidate emails'), 'sam@candidate.example.test{Enter}')
+    await user.click(screen.getByRole('button', { name: /continue to interview setup/i }))
+    await user.click(screen.getByRole('button', { name: /generate questions with ai/i }))
+    await user.click(screen.getByRole('button', { name: /continue to review & invite/i }))
+    await user.click(screen.getByRole('button', { name: /schedule & email invite/i }))
+    await user.click(await screen.findByRole('button', { name: 'Confirm scheduling' }))
+
+    expect(await screen.findByText('Sending invite email…')).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toHaveTextContent('Interview scheduled')
+    expect(screen.getByRole('dialog')).toHaveTextContent('Email delivery status will update here')
+  })
+
+  it('shows a failure popup and backend reason when scheduling is rejected', async () => {
+    const be = mockBackend({
+      ...base,
+      'GET /job-descriptions': () => [{ jobDescriptionId: 'jd_1', title: 'Backend', seniority: 'senior', requiredSkills: ['node'] }],
+      'POST /job-descriptions/jd_1/questions/draft': draftQuestions,
+      'POST /interviews': () => ({ status: 503, body: { title: 'Interview scheduling is temporarily unavailable.' } }),
+    })
+    const user = userEvent.setup()
+    renderRoute('/interview-room', testServices(be.fetchImpl))
+    await user.type(await screen.findByLabelText('Candidate emails'), 'sam@candidate.example.test{Enter}')
+    await user.click(screen.getByRole('button', { name: /continue to interview setup/i }))
+    await user.click(screen.getByRole('button', { name: /generate questions with ai/i }))
+    await user.click(screen.getByRole('button', { name: /continue to review & invite/i }))
+    await user.click(screen.getByRole('button', { name: /schedule & email invite/i }))
+    await user.click(await screen.findByRole('button', { name: 'Confirm scheduling' }))
+    expect(await screen.findByRole('heading', { name: 'Interview not scheduled' })).toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Schedule API: POST \/interviews · HTTP 503 · Ref test-correlation-id/)
+    expect(screen.getByRole('dialog')).toHaveTextContent('Interview scheduling is temporarily unavailable.')
+  })
+
+  it('shows a separate email-delivery failure popup after scheduling succeeds', async () => {
+    const now = new Date().toISOString()
+    const invite = { emailId: 'invite:int_new:1', interviewId: 'int_new', to: 'sam@candidate.example.test', subject: 'Your interview: Backend', status: 'failed', provider: 'smtp', error: 'SMTP authentication rejected', attempts: 1, createdAt: now, sentAt: null }
+    const be = mockBackend({
+      ...base,
+      'GET /job-descriptions': () => [{ jobDescriptionId: 'jd_1', title: 'Backend', seniority: 'senior', requiredSkills: ['node'] }],
+      'POST /job-descriptions/jd_1/questions/draft': draftQuestions,
+      'POST /interviews': () => ({
+        status: 201,
+        body: {
+          interview: { interviewId: 'int_new', questions: [], questionPlanSource: { provider: 'stub', modelId: 'stub' } },
+          candidateLink: 'http://localhost:5173/interview/int_new#token=t',
+          invite,
+          emailProvider: 'smtp',
+        },
+      }),
+      'GET /interviews/int_new/emails': () => ({ emails: [invite], emailProvider: 'smtp' }),
+    })
+    const user = userEvent.setup()
+    renderRoute('/interview-room', testServices(be.fetchImpl))
+    await user.type(await screen.findByLabelText('Candidate emails'), 'sam@candidate.example.test{Enter}')
+    await user.click(screen.getByRole('button', { name: /continue to interview setup/i }))
+    await user.click(screen.getByRole('button', { name: /generate questions with ai/i }))
+    await user.click(screen.getByRole('button', { name: /continue to review & invite/i }))
+    await user.click(screen.getByRole('button', { name: /schedule & email invite/i }))
+    await user.click(await screen.findByRole('button', { name: 'Confirm scheduling' }))
+    expect(await screen.findByRole('heading', { name: 'Interview scheduled' })).toBeInTheDocument()
+    expect(await screen.findByText('Candidate invite could not be sent')).toBeInTheDocument()
+    expect(screen.getAllByText('SMTP authentication rejected').length).toBeGreaterThan(0)
   })
 
   it('generates questions in Step 2, then manually edits them in Step 3 before scheduling', async () => {
@@ -385,6 +513,7 @@ describe('recruiter workspace (live API, no demo data)', () => {
     expect(draftBodies).toHaveLength(1)
 
     await user.click(screen.getByRole('button', { name: /schedule & email invite/i }))
+    await user.click(await screen.findByRole('button', { name: 'Confirm scheduling' }))
     await waitFor(() => expect(be.calls.some((c) => c.method === 'POST' && c.path === '/interviews')).toBe(true))
     const sent = be.calls.find((c) => c.method === 'POST' && c.path === '/interviews')!.body as { questions: { text: string; competency: string; keyPoints: string[] }[] }
     expect(sent.questions.map((x) => x.text)).toEqual(['How does the Node.js event loop handle slow I/O?', 'Generated question number 3?', 'Tell me about a slow SQL query you fixed.'])
@@ -433,7 +562,8 @@ describe('recruiter workspace (live API, no demo data)', () => {
     expect(screen.getByTestId('unique-questions')).toHaveTextContent('Different questions for every candidate')
     await user.click(screen.getByRole('button', { name: /continue to review & invite/i }))
     await user.click(screen.getByRole('button', { name: /schedule 2 interviews/i }))
-    expect(await screen.findByText('2 of 2 interviews scheduled')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Confirm scheduling' }))
+    expect(await screen.findByRole('heading', { name: '2 of 2 interviews scheduled' })).toBeInTheDocument()
     const posts = be.calls.filter((c) => c.method === 'POST' && c.path === '/interviews').map((c) => c.body as { candidate: { name: string; email: string }; avoid?: string[] })
     expect(posts.map((p) => p.candidate)).toEqual([
       { name: 'Priya Sharma', email: 'priya@candidate.example.test' },
@@ -754,7 +884,7 @@ describe('review inbox', () => {
 })
 
 describe('costs', () => {
-  it('shows cost per interview, by purpose, and the price table', async () => {
+  it('is hidden from company users (product admin only)', async () => {
     const be = mockBackend({
       ...base,
       'GET /costs': () => ({
@@ -774,10 +904,9 @@ describe('costs', () => {
       }),
     })
     renderRoute('/costs', testServices(be.fetchImpl))
-    expect(await screen.findByText('int_c')).toBeInTheDocument()
-    expect(screen.getAllByText('$0.00108').length).toBeGreaterThan(0)
-    expect(screen.getByText('openai/gpt-oss-120b')).toBeInTheDocument()
-    expect(screen.getByText('charged USD 5')).toBeInTheDocument()
+    // Costs is a product-admin tool: a company user is sent back to the overview and never sees it.
+    await waitFor(() => expect(be.calls.some((c) => c.path === '/costs')).toBe(false))
+    expect(screen.queryByText('int_c')).not.toBeInTheDocument()
   })
 })
 
@@ -802,7 +931,11 @@ describe('plans & billing', () => {
     expect(await screen.findByText('₹3,500')).toBeInTheDocument()
     expect(screen.getByText('₹1,000')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /buy growth/i }))
+    // The payer's mobile number is required before every payment.
+    await user.type(await screen.findByPlaceholderText(/10-digit mobile number/i), '9876543210')
+    await user.click(screen.getByRole('button', { name: /continue to pay/i }))
     expect(await screen.findByRole('img', { name: /upi qr code/i })).toBeInTheDocument()
+    expect(be.calls.find((c) => c.path === '/billing/purchases')?.body).toMatchObject({ planId: 'growth', phone: '9876543210' })
     // The payee's UPI ID is only inside the QR, never shown as text.
     expect(document.body.textContent).not.toContain('payee@upi.example')
     await user.type(screen.getByLabelText('UPI transaction number'), '412345678901')

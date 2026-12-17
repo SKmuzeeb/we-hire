@@ -29,7 +29,7 @@ export function CostsPage() {
           <div className="space-y-6">
             {c.estimated && (
               <Notice tone="accent" title="Includes projected costs">
-                Stub calls use estimated tokens. Groq and fallback-provider calls use reported usage; OpenRouter-reported costs are included when available.
+                AI cost is calculated from the usage reported for every call.
               </Notice>
             )}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -74,36 +74,6 @@ export function CostsPage() {
                             {v.audioSeconds ? ` · ${Math.round(v.audioSeconds)}s audio` : ''}
                           </TableCell>
                           <TableCell className="text-right tabular-nums">{formatUsd(v.costUsd, 5)}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </CardContent>
-              </Card>
-              <Card>
-                <CardHeader>
-                  <div>
-                    <CardTitle>Price table</CardTitle>
-                    <CardDescription>USD, Groq reference prices (Oct 2026). OpenRouter calls use the cost returned by its API.</CardDescription>
-                  </div>
-                </CardHeader>
-                <CardContent className="px-0">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Model</TableHead>
-                        <TableHead className="text-right">Input / 1M</TableHead>
-                        <TableHead className="text-right">Output / 1M</TableHead>
-                        <TableHead className="text-right">Audio / hour</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {Object.entries(c.priceTable).map(([m, p]) => (
-                        <TableRow key={m}>
-                          <TableCell className="font-mono text-xs">{m}</TableCell>
-                          <TableCell className="text-right tabular-nums">{p.inputPerM ? `$${p.inputPerM}` : '—'}</TableCell>
-                          <TableCell className="text-right tabular-nums">{p.outputPerM ? `$${p.outputPerM}` : '—'}</TableCell>
-                          <TableCell className="text-right tabular-nums">{p.audioPerHour ? `$${p.audioPerHour}` : '—'}</TableCell>
                         </TableRow>
                       ))}
                     </TableBody>

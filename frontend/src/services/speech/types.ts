@@ -43,6 +43,12 @@ export interface TextToSpeechProvider {
   isSupported(): boolean
   speak(text: string, language: InterviewLanguage): Promise<void>
   cancel(): void
+  /** Unlock browser audio during a user gesture before asynchronous speech/model work starts. */
+  unlock?(): Promise<void>
+  /** Release long-lived audio resources when the interview room unmounts. */
+  dispose?(): void
+  /** Optionally load the speech model before the first interviewer response. */
+  preload?(language: InterviewLanguage): Promise<void>
 }
 
 export const speechLocale: Record<InterviewLanguage, string> = { en: 'en-IN', hi: 'hi-IN', te: 'te-IN' }

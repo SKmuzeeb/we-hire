@@ -87,6 +87,11 @@ export function withAvatarLips(voice: TextToSpeechProvider, driver: () => Avatar
       driver()?.stopLips()
       voice.cancel()
     },
+    dispose: () => {
+      driver()?.stopLips()
+      if (voice.dispose) voice.dispose()
+      else voice.cancel()
+    },
     async speak(text: string, language: Language) {
       const d = driver()
       d?.lipSync(planLips(text, rate.get(language)))

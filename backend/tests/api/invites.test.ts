@@ -78,10 +78,26 @@ describe('candidate invite email', () => {
     smtp.failures = 1
     await t.app.inject({ method: 'POST', url: `/interviews/${id}/invite`, headers: recruiter() })
     await drainAll(t.ctx)
-    expect(await t.ctx.cols.emails.findOne({ emailId: `invite:${id}:1` })).toMatchObject({ status: 'failed', attempts: 1 })
+    expect(await t.ctx.cols.emails.findOne({ emailId: `invite:${id}:1` })).toMatchObject({ status: 'queued', attempts: 1, error: '421 temporary failure' })
     // Jump past the back-off.
     await drainAll({ ...t.ctx, now: () => new Date(Date.now() + 120_000) })
     expect(await t.ctx.cols.emails.findOne({ emailId: `invite:${id}:1` })).toMatchObject({ status: 'sent', attempts: 2, error: null })
+  })
+
+  it('marks an invite failed only after the final SMTP retry', async () => {
+    const { id } = await schedule(false)
+    smtp.failures = 6
+    await t.app.inject({ method: 'POST', url: `/interviews/${id}/invite`, headers: recruiter() })
+
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      await drainAll({ ...t.ctx, now: () => new Date(Date.now() + attempt * 120_000) })
+      const email = await t.ctx.cols.emails.findOne({ emailId: `invite:${id}:1` })
+      expect(email).toMatchObject({
+        status: attempt === 6 ? 'failed' : 'queued',
+        attempts: attempt,
+        error: '421 temporary failure',
+      })
+    }
   })
 
   it('a do-not-contact candidate is never emailed', async () => {

@@ -28,8 +28,10 @@ export function AppShell() {
   const navigate = useNavigate()
   // A new company's admin sees the welcome screen (demo video + plans) once, after the first sign-in.
   useEffect(() => {
-    if (me?.role === 'admin' && me.creditsRequired && !me.credits && firstVisit(me.tenantId)) navigate('/billing?welcome=1', { replace: true })
-  }, [me, navigate])
+    if (pathname === '/' && me?.role === 'admin' && me.creditsRequired && !me.credits && firstVisit(me.tenantId)) {
+      navigate('/billing?welcome=1', { replace: true })
+    }
+  }, [me, navigate, pathname])
   if (loading) return <div className="mx-auto max-w-xl p-10"><LoadingBlock /></div>
   if (!me) return <LoginPage />
   // Send each user to their side of the app: the product admin only has cross-company views; company users never see them.

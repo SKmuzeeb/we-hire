@@ -15,12 +15,26 @@ export type UserRole = 'admin' | 'recruiter' | 'reviewer' | 'platform_admin'
 export type Channel = 'voice' | 'avatar'
 export type Language = 'en' | 'hi' | 'te'
 
+export interface CustomPlanFeatures {
+  includeCodingRound: boolean
+  /** null means no company-plan cap; platform limits still apply. */
+  codingQuestionLimit: number | null
+  /** null means no company-plan cap; HIRENZO still allows at most 30 questions. */
+  questionLimit: number | null
+  includeResumeAts: boolean
+}
+
 export interface TenantDoc {
   tenantId: string
   name: string
   status: 'active' | 'suspended'
   /** Interviews the company has paid for and not yet used (prepaid plans). */
   credits?: number
+  /**
+   * Custom plan set by the product admin: this company buys exactly this many interviews for this amount
+   * (whole rupees) and sees no other plan. Missing or null = the standard plans.
+   */
+  customPlan?: { interviews: number; amount: number; updatedAt: Date; updatedBy: string } & Partial<CustomPlanFeatures> | null
   createdAt: Date
   updatedAt: Date
 }
@@ -411,6 +425,8 @@ export interface PurchaseDoc {
   gatewayEnv?: 'sandbox' | 'production'
   /** Gateway payment that paid the order. Unique: one payment buys once. */
   gatewayPaymentId?: string | null
+  /** The payer's mobile number, asked before every payment (Cashfree requires a real one). */
+  customerPhone?: string
   /** 12-digit UPI transaction number entered by the company. Unique: one payment buys once. */
   utr: string | null
   createdBy: string

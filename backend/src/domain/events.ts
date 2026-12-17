@@ -34,7 +34,7 @@ export const envelopeSchema = z
     seq: z.number().int().min(1).max(1_000_000),
     occurredAt: z.string().datetime({ offset: true }),
     source: z.enum(['vendor', 'client', 'simulator']),
-    payload: z.record(z.unknown()).default({}),
+    payload: z.record(z.string(), z.unknown()).default({}),
   })
   .strict()
 export type EventEnvelope = z.infer<typeof envelopeSchema>

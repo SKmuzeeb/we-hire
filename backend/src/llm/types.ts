@@ -95,7 +95,7 @@ export const turnOutputSchema = z.object({ reaction: z.string().max(400).optiona
 export type TurnOutput = z.infer<typeof turnOutputSchema>
 
 // ---- live follow-up (LangGraph: assess each answer, ask a targeted follow-up only when needed) ----
-export const FOLLOWUP_PROMPT_VERSION = 'follow-up@2.0.0'
+export const FOLLOWUP_PROMPT_VERSION = 'follow-up@2.1.0'
 export interface FollowUpContext {
   title: string
   /** keyPoints are server-only: they let the model find what is missing, and must never be revealed. */

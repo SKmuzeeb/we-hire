@@ -16,6 +16,7 @@ import { useAsync } from '@/hooks/useAsync'
 import type { InterviewStatus, PlatformCompany, PlatformCompanyInterviews } from '@/api/types'
 import { formatDateTime, formatRelative, formatUsd } from '@/utils/format'
 import { GrantCreditsDialog } from './GrantCreditsDialog'
+import { CustomPlanCard } from './CustomPlanCard'
 import { HealthBadge, inr, plansText } from './PlatformOverviewPage'
 
 const STATUS_FILTERS: { value: InterviewStatus | ''; label: string }[] = [
@@ -124,7 +125,10 @@ export function PlatformCompanyPage() {
                 <Pagination page={page} pageSize={v.pageSize} total={v.total} noun="interviews" onPageChange={setPage} />
               </CardContent>
             </Card>
-            <PlansCard purchases={v.purchases} grants={v.grants} onGive={() => setGranting(true)} />
+            <div className="space-y-6">
+              <CustomPlanCard tenantId={tenantId} />
+              <PlansCard purchases={v.purchases} grants={v.grants} onGive={() => setGranting(true)} />
+            </div>
           </div>
           <GrantCreditsDialog company={summary ? { tenantId, name: summary.name, credits: summary.credits } : null} open={granting} onOpenChange={setGranting} onGranted={reload} />
         </>

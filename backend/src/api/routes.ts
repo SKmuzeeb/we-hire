@@ -22,9 +22,9 @@ import { ingestEvents } from '../services/pipeline.ts'
 import { decideFollowUp } from '../services/followUpGraph.ts'
 import { readSnapshot, recordIntegrity, storeSnapshot } from '../services/integrity.ts'
 import { regeneratePersonality } from '../services/personality.ts'
-import { codingAvailability, finishCodingRound, getCodingResult, getCodingRound, runCodingAttempt, startCodingRound, submitCodingAttempt } from '../services/coding.ts'
+import { codingAvailability, finishCodingRound, getCodingResult, getCodingRound, runCodingAttempt, startCodingRound, submitCodingAttempt, updateCodingTests } from '../services/coding.ts'
 import { LANGUAGES } from '../services/codeRunner.ts'
-import { grantCredits, platformCompanyInterviews, platformOverview, recordPayment } from '../services/platform.ts'
+import { getCustomPlan, grantCredits, setCustomPlan, platformCompanyInterviews, platformOverview, recordPayment } from '../services/platform.ts'
 import { approvePurchase, confirmCashfreePayment, confirmRazorpayPayment, createPurchase, getBilling, listPurchasesForReview, rejectPurchase, submitPayment } from '../services/billing.ts'
 import { heartbeat } from '../services/presence.ts'
 import { confirmVerification, startVerification } from '../services/verification.ts'
@@ -58,6 +58,7 @@ import {
   createInterviewBody,
   draftQuestionsBody,
   questionListBody,
+  codingTestCasesBody,
   createJobDescriptionBody,
   draftJobDescriptionBody,
   screenResumeBody,
@@ -121,6 +122,26 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const r = await recordPayment(ctx, principal(req), req.correlationId, param(req, 'id'), key, body)
     return reply.status(r.replayed ? 200 : 201).send(r)
   })
+  app.get('/platform/companies/:id/custom-plan', async (req) => getCustomPlan(ctx, principal(req), param(req, 'id')))
+  app.put('/platform/companies/:id/custom-plan', async (req) => {
+    const body = parse(
+      z.object({
+        customPlan: z
+          .object({
+            interviews: z.number().int().min(1).max(10_000),
+            amount: z.number().int().min(1).max(10_000_000),
+            includeCodingRound: z.boolean().default(true),
+            codingQuestionLimit: z.number().int().min(1).max(3).nullable().default(null),
+            questionLimit: z.number().int().min(1).max(30).nullable().default(null),
+            includeResumeAts: z.boolean().default(true),
+          })
+          .strict()
+          .nullable(),
+      }).strict(),
+      req.body,
+    )
+    return setCustomPlan(ctx, principal(req), req.correlationId, param(req, 'id'), body.customPlan)
+  })
   app.post('/platform/companies/:id/credits', async (req, reply) => {
     const key = parse(idempotencyKeyHeader, req.headers['idempotency-key'], 'Idempotency-Key header')
     const body = parse(z.object({ credits: z.number().int().min(1).max(500), note: z.string().trim().min(3).max(200) }).strict(), req.body)
@@ -167,7 +188,10 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   // ---- Plans & billing (prepaid interview credits, paid over UPI)
   app.get('/billing', async (req) => getBilling(ctx, principal(req)))
-  app.post('/billing/purchases', async (req, reply) => reply.status(201).send(await createPurchase(ctx, principal(req), req.correlationId, parse(purchaseBody, req.body).planId)))
+  app.post('/billing/purchases', async (req, reply) => {
+    const body = parse(purchaseBody, req.body)
+    return reply.status(201).send(await createPurchase(ctx, principal(req), req.correlationId, body.planId, body.phone))
+  })
   app.post('/billing/purchases/:id/submit', async (req) => submitPayment(ctx, principal(req), req.correlationId, param(req, 'id'), parse(submitPaymentBody, req.body).utr))
   app.post('/billing/purchases/:id/razorpay', async (req) => {
     const b = parse(razorpayConfirmBody, req.body)
@@ -215,11 +239,11 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/interviews/:id/emails', async (req) => ({ emails: await listInvites(ctx, principal(req), param(req, 'id')), emailProvider: ctx.email.provider }))
   app.get('/interviews', async (req) => {
     const q = parse(
-      z.object({ status: z.enum(['scheduled', 'in_progress', 'paused', 'interrupted', 'completed', 'withdrawn', 'expired', 'platform_failed', 'decided']).optional(), q: z.string().max(100).optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) }).strict(),
+      z.object({ status: z.enum(['scheduled', 'in_progress', 'paused', 'interrupted', 'completed', 'withdrawn', 'expired', 'platform_failed', 'decided']).optional(), q: z.string().max(100).optional(), jobDescriptionId: idSchema.optional(), page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) }).strict(),
       req.query,
       'query',
     )
-    return listInterviews(ctx, principal(req), { status: q.status, search: q.q, page: q.page, pageSize: q.pageSize })
+    return listInterviews(ctx, principal(req), { status: q.status, search: q.q, jobDescriptionId: q.jobDescriptionId, page: q.page, pageSize: q.pageSize })
   })
   app.get('/interviews/:id', async (req) => interviewDetail(ctx, principal(req), param(req, 'id')))
   // Edit, delete, add or reorder the questions, until the candidate starts.
@@ -229,6 +253,7 @@ export function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   // Coding round: whether it can be offered (code runner set up), and the result for the recruiter.
   app.get('/coding/availability', async () => codingAvailability(ctx))
   app.get('/interviews/:id/coding', async (req) => ({ coding: await getCodingResult(ctx, principal(req), param(req, 'id')) }))
+  app.put('/interviews/:id/coding/tests', async (req) => updateCodingTests(ctx, principal(req), req.correlationId, param(req, 'id'), parse(codingTestCasesBody, req.body)))
   app.get('/interviews/:id/cost', async (req) => {
     const p = principal(req)
     requireUser(p, ['admin', 'recruiter', 'reviewer'])

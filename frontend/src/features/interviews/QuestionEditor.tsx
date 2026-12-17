@@ -15,10 +15,10 @@ const parsePoints = (s: string) =>
     .slice(0, 5)
 
 /** Problems that would stop the list from being saved, one per question, in plain words. */
-export function questionProblems(list: EditableQuestion[]): string[] {
+export function questionProblems(list: EditableQuestion[], maxQuestions = MAX_QUESTIONS): string[] {
   const out: string[] = []
   if (list.length === 0) out.push('Add at least one question.')
-  if (list.length > MAX_QUESTIONS) out.push(`At most ${MAX_QUESTIONS} questions.`)
+  if (list.length > maxQuestions) out.push(`Your plan allows at most ${maxQuestions} questions.`)
   list.forEach((q, i) => {
     if (q.text.trim().length < 10) out.push(`Question ${i + 1}: write at least 10 characters.`)
     if (!q.competency.trim()) out.push(`Question ${i + 1}: choose a skill.`)
@@ -37,6 +37,7 @@ export function QuestionEditor({
   onGenerate,
   allowGenerate = true,
   busy = false,
+  maxQuestions = MAX_QUESTIONS,
 }: {
   questions: EditableQuestion[]
   onChange: (next: EditableQuestion[]) => void
@@ -46,6 +47,7 @@ export function QuestionEditor({
   onGenerate: (count: number, mode: 'more' | 'replace') => void
   allowGenerate?: boolean
   busy?: boolean
+  maxQuestions?: number
 }) {
   // Free typing in the box; 1–20 is applied when generating.
   const [more, setMore] = useState(3)
@@ -125,7 +127,7 @@ export function QuestionEditor({
         })}
       </ol>
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border-strong p-3">
-        <Button type="button" variant="secondary" size="sm" disabled={busy || questions.length >= MAX_QUESTIONS} onClick={add}>
+        <Button type="button" variant="secondary" size="sm" disabled={busy || questions.length >= maxQuestions} onClick={add}>
           <Plus aria-hidden />
           Add question
         </Button>
@@ -147,7 +149,7 @@ export function QuestionEditor({
           </>
         )}
         <span className="ml-auto text-xs text-ink-muted tabular-nums">
-          {questions.length}/{MAX_QUESTIONS} questions
+          {questions.length}/{maxQuestions} questions
         </span>
       </div>
     </div>

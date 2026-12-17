@@ -125,9 +125,35 @@ export function rankVoice(v: Pick<SpeechSynthesisVoice, 'name' | 'lang' | 'local
   return score
 }
 
-/** Sentences are spoken one by one: natural pauses, and Chrome does not cut off long utterances. */
 /** A sentence ends at . ! ? followed by a space or the end, so "Node.js" or "React.memo" stays in one piece. */
 export const toSentences = (text: string) => (text.match(/[\s\S]*?(?:[.!?]+(?=\s|$)|$)/g) ?? [text]).map((s) => s.trim()).filter(Boolean)
+
+/** Keep short answers in one utterance for natural phrasing; split only when a line gets long. */
+export function toSpeechChunks(text: string, maxLength = 220) {
+  const chunks: string[] = []
+  let chunk = ''
+  const flush = () => {
+    if (chunk) chunks.push(chunk)
+    chunk = ''
+  }
+  for (const sentence of toSentences(text)) {
+    if (sentence.length > maxLength) {
+      flush()
+      for (const word of sentence.split(/\s+/)) {
+        if (chunk && chunk.length + word.length + 1 > maxLength) flush()
+        chunk = chunk ? `${chunk} ${word}` : word
+      }
+      flush()
+    } else if (chunk && chunk.length + sentence.length + 1 > maxLength) {
+      flush()
+      chunk = sentence
+    } else {
+      chunk = chunk ? `${chunk} ${sentence}` : sentence
+    }
+  }
+  flush()
+  return chunks
+}
 
 export class BrowserSpeechSynthesisProvider implements TextToSpeechProvider {
   isSupported() {
@@ -150,7 +176,7 @@ export class BrowserSpeechSynthesisProvider implements TextToSpeechProvider {
     const synth = window.speechSynthesis
     synth.cancel()
     const voice = this.voiceFor(language)
-    const parts = toSentences(text)
+    const parts = toSpeechChunks(text)
     return new Promise<void>((resolve) => {
       let finished = false
       const done = () => {
@@ -167,7 +193,7 @@ export class BrowserSpeechSynthesisProvider implements TextToSpeechProvider {
         if (voice) u.voice = voice
         // Natural voices sound best at their own pace; the robotic ones a touch slower.
         u.rate = voice && /natural|neural|online|google/i.test(voice.name) ? 1 : 0.95
-        u.pitch = 1
+        u.pitch = language === 'en' ? 0.88 : 1
         if (i === parts.length - 1) u.onend = done
         u.onerror = done
         synth.speak(u)

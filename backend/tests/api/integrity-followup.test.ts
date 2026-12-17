@@ -41,7 +41,9 @@ describe('live follow-up questions (LangGraph, state checkpointed per question)'
     // Round 0: partial → askFollowUp.
     const a = await followUp(cand, q1!.questionId)
     expect(a.statusCode, a.body).toBe(200)
-    expect(a.json()).toEqual({ ask: true, say: 'Could you give a specific example from your own work?' })
+    expect(a.json().ask).toBe(true)
+    expect(a.json().say).toMatch(/queue/i)
+    expect(a.json().say.match(/\?/g)).toHaveLength(1)
     // The candidate never sees the assessment; a retry with nothing new asks the same pending question (state kept).
     expect(a.body).not.toContain('partial')
     expect((await followUp(cand, q1!.questionId)).json()).toEqual(a.json())
@@ -72,9 +74,10 @@ describe('live follow-up questions (LangGraph, state checkpointed per question)'
     const byQ = (qid: string) => report.followUps.find((f: { questionId: string }) => f.questionId === qid)
     expect(byQ(q1!.questionId)).toMatchObject({ assessment: 'complete', done: true })
     expect(byQ(q1!.questionId).rounds).toMatchObject([
-      { round: 0, assessment: 'partial', progress: 'first', gaps: ['no concrete example'], question: 'Could you give a specific example from your own work?', stop: null, answer: expect.stringContaining('queue') },
+      { round: 0, assessment: 'partial', progress: 'first', gaps: ['no concrete example'], question: expect.stringContaining('queue'), stop: null, answer: expect.stringContaining('queue') },
       { round: 1, assessment: 'complete', progress: 'improved', question: null, stop: 'complete', answer: expect.stringContaining('backoff') },
     ])
+    expect(byQ(q1!.questionId).rounds[0].question.match(/\?/g)).toHaveLength(1)
     expect(byQ(q2!.questionId).rounds).toMatchObject([{ round: 0, assessment: 'complete', stop: 'complete', question: null }])
     expect(byQ(q3!.questionId).rounds).toMatchObject([{ round: 0, assessment: 'non_answer', stop: 'non_answer', question: null }])
     // The follow-up answer is scored together with the main answer.
@@ -115,11 +118,58 @@ describe('live follow-up questions (LangGraph, state checkpointed per question)'
     ])
   })
 
+  it('returns an error when assessment fails so the answer is not falsely completed', async () => {
+    const { id, questions, cand } = await schedule(t)
+    const ev = events(id)
+    const q = questions[0]!
+    await send(t, cand, [ev('interview.started'), ev('question.asked', { questionId: q.questionId }), seg(ev, q.questionId, 'I would use a queue and retry failed jobs safely.')])
+
+    const assessment = vi.spyOn(t.ctx.llm, 'followUp').mockRejectedValueOnce(new Error('provider unavailable'))
+    try {
+      const failed = await followUp(cand, q.questionId)
+      expect(failed.statusCode).toBeGreaterThanOrEqual(500)
+      expect((await t.ctx.cols.interviews.findOne({ interviewId: id }))!.progress.find((p) => p.questionId === q.questionId)!.status).not.toBe('answered')
+
+      const retry = await followUp(cand, q.questionId)
+      expect(retry.statusCode, retry.body).toBe(200)
+      expect(retry.json().ask).toBe(true)
+      expect(assessment).toHaveBeenCalledTimes(2)
+    } finally {
+      assessment.mockRestore()
+    }
+  })
+
   it('never puts a key point of the question into the follow-up', () => {
     const question = 'How would you make a payment API safe to retry?'
     expect(revealsKeyPoint('How would you use an idempotency key here?', ['idempotency key'], question)).toBe(true)
     expect(revealsKeyPoint('Would the client get the same response again?', ['same response on retry'], question)).toBe(true)
     expect(revealsKeyPoint('What would you do to avoid charging twice?', ['idempotency key', 'same response on retry'], question)).toBe(false)
+    expect(revealsKeyPoint('You mentioned an idempotency key; how did you decide when to retry?', ['idempotency key'], question, ['I used an idempotency key.'])).toBe(false)
+  })
+
+  it('replaces an unrelated model follow-up with a connected question based on the candidate answer', async () => {
+    const { id, questions, cand } = await schedule(t)
+    const ev = events(id)
+    const q = questions[0]!
+    const answer = 'I would use a queue to retry failed payment notifications after a temporary outage.'
+    await send(t, cand, [ev('interview.started'), ev('question.asked', { questionId: q.questionId }), seg(ev, q.questionId, answer)])
+
+    const assessment = vi.spyOn(t.ctx.llm, 'followUp').mockResolvedValueOnce({
+      value: { assessment: 'partial', progress: 'first', gaps: ['needs an example'], followUp: 'What kind of music do you listen to?', reason: 'The answer is incomplete.' },
+      modelId: 'test',
+      usage: { inputTokens: 1, outputTokens: 1, audioSeconds: 0, estimated: true },
+      latencyMs: 1,
+    })
+    try {
+      const result = await followUp(cand, q.questionId)
+
+      expect(result.statusCode, result.body).toBe(200)
+      expect(result.json().say).toMatch(/queue|retry/i)
+      expect(result.json().say).not.toMatch(/music/i)
+      expect(result.json().say.match(/\?/g)).toHaveLength(1)
+    } finally {
+      assessment.mockRestore()
+    }
   })
 
   it('only the candidate of the interview can ask, and only for its configured questions', async () => {

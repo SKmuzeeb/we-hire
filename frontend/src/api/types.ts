@@ -132,7 +132,18 @@ export interface Me {
   creditsRequired?: boolean
 }
 
-export type PlanId = 'basic' | 'growth' | 'scale'
+export type PlanId = 'basic' | 'growth' | 'scale' | 'custom'
+
+/** A company-specific plan set by the product admin (null = standard plans). */
+export interface CustomPlan {
+  interviews: number
+  amount: number
+  includeCodingRound: boolean
+  codingQuestionLimit: number | null
+  questionLimit: number | null
+  includeResumeAts: boolean
+  updatedAt: string
+}
 export interface Plan {
   planId: PlanId
   name: string
@@ -141,6 +152,12 @@ export interface Plan {
   amount: number
   currency: 'INR'
   perInterview: number
+  features?: {
+    includeCodingRound: boolean
+    codingQuestionLimit: number | null
+    questionLimit: number | null
+    includeResumeAts: boolean
+  }
 }
 export interface Purchase {
   purchaseId: string
@@ -639,9 +656,7 @@ export interface HealthDb {
 }
 
 export interface HealthLlm {
-  provider: 'stub' | 'groq' | 'gemini' | 'openrouter'
-  chatModel?: string
-  evalModel?: string
+  provider: 'stub' | 'hirenzo'
   ok: boolean
   detail: string
 }
@@ -746,7 +761,7 @@ export interface CodingResult {
   startedAt: string | null
   completedAt: string | null
   attempts: number
-  questions: { questionId: string; position: number; title: string; difficulty: 'easy' | 'medium'; topic: string; statement: string; totalTests: number; best: CodingBest | null }[]
+  questions: { questionId: string; position: number; title: string; difficulty: 'easy' | 'medium'; topic: string; statement: string; totalTests: number; tests: { input: string; expected: string; visible: boolean; explanation: string }[]; best: CodingBest | null }[]
 }
 
 export interface InterviewerTurn {

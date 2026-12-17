@@ -20,20 +20,9 @@ export function createLLM(cfg: AppConfig): LLMProvider {
 
 function baseLLM(cfg: AppConfig): LLMProvider {
   if (cfg.LLM_PROVIDER === 'groq') {
-    let backup: LLMProvider | undefined
-    if (cfg.OPENROUTER_API_KEY) {
-      backup = new OpenRouterProvider({
-        apiKey: cfg.OPENROUTER_API_KEY,
-        appUrl: cfg.FRONTEND_URL,
-        fastModel: cfg.OPENROUTER_FAST_MODEL,
-        smartModel: cfg.OPENROUTER_SMART_MODEL,
-        timeoutMs: cfg.LLM_TIMEOUT_MS,
-      })
-    }
-    if (cfg.GEMINI_API_KEY) {
-      const gemini = new GeminiProvider({ apiKey: cfg.GEMINI_API_KEY, model: cfg.GEMINI_MODEL, timeoutMs: cfg.GEMINI_TIMEOUT_MS })
-      backup = backup ? new FallbackProvider(gemini, backup) : gemini
-    }
+    // Order: prepaid OpenRouter first (paid, most reliable), then Groq, then Gemini. Each later provider
+    // takes over only when the earlier one is rate-limited, down, slow or returns bad output.
+    const gemini = cfg.GEMINI_API_KEY ? new GeminiProvider({ apiKey: cfg.GEMINI_API_KEY, model: cfg.GEMINI_MODEL, timeoutMs: cfg.GEMINI_TIMEOUT_MS }) : undefined
     const groq = new GroqProvider({
       apiKey: cfg.GROQ_API_KEY,
       baseUrl: cfg.GROQ_BASE_URL,
@@ -41,10 +30,19 @@ function baseLLM(cfg: AppConfig): LLMProvider {
       evalModel: cfg.GROQ_EVAL_MODEL,
       sttModel: cfg.GROQ_STT_MODEL,
       timeoutMs: cfg.LLM_TIMEOUT_MS,
-      hasBackup: Boolean(backup),
+      hasBackup: Boolean(gemini),
     })
-    // Keep Groq primary; Gemini and then prepaid OpenRouter take over only when the earlier provider fails.
-    return backup ? new FallbackProvider(groq, backup) : groq
+    const groqChain: LLMProvider = gemini ? new FallbackProvider(groq, gemini) : groq
+    if (!cfg.OPENROUTER_API_KEY) return groqChain
+    const openRouter = new OpenRouterProvider({
+      apiKey: cfg.OPENROUTER_API_KEY,
+      appUrl: cfg.FRONTEND_URL,
+      fastModel: cfg.OPENROUTER_FAST_MODEL,
+      smartModel: cfg.OPENROUTER_SMART_MODEL,
+      timeoutMs: cfg.LLM_TIMEOUT_MS,
+    })
+    // Speech-to-text has no OpenRouter model: FallbackProvider sends it on to Groq Whisper.
+    return new FallbackProvider(openRouter, groqChain)
   }
   return new StubProvider(cfg.GROQ_CHAT_MODEL, cfg.GROQ_EVAL_MODEL)
 }

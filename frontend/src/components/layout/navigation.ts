@@ -14,12 +14,6 @@ export const primaryNav: NavItem[] = [
   { label: 'AI Interview Room', to: '/interview-room', icon: MessagesSquare },
   { label: 'Evaluation Reports', to: '/reports', icon: FileBarChart2 },
   { label: 'Review Inbox', to: '/inbox', icon: Inbox },
-  { label: 'Costs', to: '/costs', icon: CircleDollarSign },
-]
-
-export const developerNav: NavItem[] = [
-  { label: 'Simulation Lab', to: '/simulation', icon: FlaskConical },
-  { label: 'Reliability Center', to: '/reliability', icon: Activity },
 ]
 
 export const footerNav: NavItem[] = [
@@ -36,7 +30,14 @@ export const platformNav: NavItem[] = [
   { label: 'B2B Sales Room', to: '/sales', icon: PhoneCall },
 ]
 
-const all = [...primaryNav, ...developerNav, ...footerNav, ...platformNav]
+/** Builder tools: only the product admin sees them (companies never do). */
+export const toolsNav: NavItem[] = [
+  { label: 'Costs', to: '/costs', icon: CircleDollarSign },
+  { label: 'Simulation Lab', to: '/simulation', icon: FlaskConical },
+  { label: 'Reliability Center', to: '/reliability', icon: Activity },
+]
+
+const all = [...primaryNav, ...footerNav, ...platformNav, ...toolsNav]
 
 export function titleForPath(pathname: string): string {
   if (pathname === '/') return 'Overview'
