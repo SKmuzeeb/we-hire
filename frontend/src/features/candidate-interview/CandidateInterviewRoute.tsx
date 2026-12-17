@@ -119,6 +119,14 @@ export function CandidateInterviewRoute() {
     void load()
   }, [load])
 
+  // Warm the local English model during device checks so its first spoken response is ready at "Start".
+  useEffect(() => {
+    if (stage.kind !== 'preflight' || !services.speechOutput.preload) return
+    void services.speechOutput.preload(language).catch((error) => {
+      console.warn('Enzo local speech preloading failed.', error)
+    })
+  }, [language, services.speechOutput, stage.kind])
+
   // Avatar interviews: start downloading the 3D interviewer during the device check so it's ready at "Start".
   const avatarChannel = (stage.kind === 'preflight' || stage.kind === 'interview') && stage.session.channel === 'avatar'
   useEffect(() => {
@@ -199,6 +207,10 @@ export function CandidateInterviewRoute() {
           starting={starting}
           onStart={() => {
             setStarting(true)
+            // Resume the shared audio context synchronously inside this user gesture.
+            void services.speechOutput.unlock?.().catch((error) => {
+              console.warn('Could not unlock Enzo audio during interview start.', error)
+            })
             // Must run inside the click handler: the Fullscreen API needs a user gesture.
             void enterFullscreen().finally(() => {
               setStarting(false)

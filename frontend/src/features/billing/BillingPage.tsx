@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { toast } from 'sonner'
-import { CheckCircle2, Clock3, Gift, PlayCircle, QrCode, ShieldCheck, Sparkles, XCircle } from 'lucide-react'
+import { CheckCircle2, Clock3, Gift, Mail, QrCode, ShieldCheck, Sparkles, XCircle } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input, Label } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { QueryState } from '@/components/feedback/QueryState'
 import { useAuth } from '@/app/providers/AuthContext'
@@ -26,6 +27,7 @@ const PLAN_NOTE: Record<PlanId, string> = {
   basic: 'Try it with one candidate',
   growth: 'For a hiring round',
   scale: 'For teams hiring all year',
+  custom: 'Your plan, set up for your company',
 }
 
 /** The product walkthrough, so a new company sees what HIRENZO does before paying. */
@@ -82,10 +84,23 @@ export function BillingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [returnedOrder])
 
-  const choose = async (plan: Plan) => {
+  // The payer's mobile number is asked before every payment (Cashfree needs a real one). Remembered on this device.
+  const [askPhoneFor, setAskPhoneFor] = useState<Plan | null>(null)
+  const [phone, setPhone] = useState(() => localStorage.getItem('hirenzo.payPhone') ?? '')
+  const phoneOk = /^[6-9]\d{9}$/.test(phone)
+  const choose = (plan: Plan) => setAskPhoneFor(plan)
+  const startWithPhone = (e: FormEvent) => {
+    e.preventDefault()
+    if (!askPhoneFor || !phoneOk) return
+    localStorage.setItem('hirenzo.payPhone', phone)
+    const plan = askPhoneFor
+    setAskPhoneFor(null)
+    void startPurchase(plan)
+  }
+  const startPurchase = async (plan: Plan) => {
     setStarting(plan.planId)
     try {
-      const started = await api.startPurchase(plan.planId)
+      const started = await api.startPurchase(plan.planId, phone)
       if (started.checkout) {
         await payOnline(plan, started.purchaseId, started.checkout)
         return
@@ -154,7 +169,7 @@ export function BillingPage() {
         <div className="relative mb-8 overflow-hidden rounded-2xl bg-[#0b0d2a] px-6 py-8 text-white sm:px-10">
           <div aria-hidden className="pointer-events-none absolute -top-24 -right-16 size-80 rounded-full bg-primary/50 blur-3xl" />
           <div aria-hidden className="pointer-events-none absolute -bottom-24 left-10 size-72 rounded-full bg-accent/40 blur-3xl" />
-          <div className="relative grid items-center gap-8 lg:grid-cols-2">
+          <div className="relative grid items-center gap-8">
             <div>
               <Badge tone="primary" className="border-white/20 bg-white/10 text-blue-100">
                 <Sparkles aria-hidden className="size-3.5" /> Welcome
@@ -172,7 +187,6 @@ export function BillingPage() {
                 </Button>
               </div>
             </div>
-            <DemoVideo className="border-white/10" />
           </div>
         </div>
       ) : (
@@ -182,9 +196,14 @@ export function BillingPage() {
       <QueryState state={billing} rows={6}>
         {(b) => (
           <div className="space-y-8">
-            {!welcome && (
-              <div className="grid gap-6 lg:grid-cols-5">
-                <Card className="lg:col-span-2">
+            <section id="plans" className="scroll-mt-6 space-y-4">
+              {confirming && (
+                <p role="status" className="flex items-center gap-2 rounded-lg bg-primary-soft px-3 py-2 text-sm text-primary-ink">
+                  <Clock3 aria-hidden className="size-4 animate-spin" /> Confirming your payment… this can take up to 2 minutes.
+                </p>
+              )}
+              <div className="grid items-stretch gap-6 md:grid-cols-2">
+                <Card className="h-full">
                   <CardHeader>
                     <div>
                       <CardTitle>Interview credits</CardTitle>
@@ -213,38 +232,58 @@ export function BillingPage() {
                     )}
                   </CardContent>
                 </Card>
-                <Card className="lg:col-span-3">
-                  <CardHeader>
-                    <div>
-                      <CardTitle className="flex items-center gap-2">
-                        <PlayCircle aria-hidden className="size-4 text-primary" /> How HIRENZO works
-                      </CardTitle>
-                      <CardDescription>A short walkthrough of scheduling, the AI interview and the report.</CardDescription>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <DemoVideo />
-                  </CardContent>
-                </Card>
+                {b.plans.length > 0 ? (
+                  b.plans.map((plan) => (
+                    <PlanCard key={plan.planId} plan={plan} featured disabled={!isAdmin || !b.paymentsEnabled || starting !== null || confirming} busy={starting === plan.planId} onChoose={() => void choose(plan)} />
+                  ))
+                ) : (
+                  <Card className="h-full">
+                    <CardHeader>
+                      <div>
+                        <CardTitle className="flex items-center gap-2">
+                          <Mail aria-hidden className="size-4 text-primary" /> Custom plan
+                        </CardTitle>
+                        <CardDescription>A plan made for your company: the interviews you need, at one price.</CardDescription>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-4 text-sm text-ink-secondary">
+                      <p>
+                        {b.credits > 0 ? 'Need more interviews?' : 'You have no interview credits yet.'} Email us with how many interviews you need. We'll set up your plan, and it will appear here to pay.
+                      </p>
+                      <Button asChild>
+                        <a href="mailto:contact@hiretarget.in?subject=HIRENZO%20plan%20request">Email contact@hiretarget.in</a>
+                      </Button>
+                    </CardContent>
+                  </Card>
+                )}
               </div>
-            )}
-
-            <section id="plans" className="scroll-mt-6">
-              <h2 className="text-lg font-semibold text-ink">Choose a plan</h2>
-              <p className="mt-1 text-sm text-ink-secondary">{b.paymentMode === 'razorpay' || b.paymentMode === 'cashfree' ? 'Pay by UPI (scan the QR), card or net banking. Credits are added the moment the payment goes through and never expire.' : 'Pay once by UPI. Credits never expire.'}</p>
-              {confirming && (
-                <p role="status" className="mt-4 flex items-center gap-2 rounded-lg bg-primary-soft px-3 py-2 text-sm text-primary-ink">
-                  <Clock3 aria-hidden className="size-4 animate-spin" /> Confirming your payment… this can take up to 2 minutes.
-                </p>
-              )}
-              <div className="mt-5 grid gap-5 md:grid-cols-3">
-                {b.plans.map((plan) => (
-                  <PlanCard key={plan.planId} plan={plan} featured={plan.planId === 'growth'} disabled={!isAdmin || !b.paymentsEnabled || starting !== null || confirming} busy={starting === plan.planId} onChoose={() => void choose(plan)} />
-                ))}
-              </div>
-              {!isAdmin && <p className="mt-4 text-sm text-ink-muted">Only a company admin can buy a plan.</p>}
-              {!b.paymentsEnabled && <p className="mt-4 text-sm text-ink-muted">Payments are not set up on this deployment yet.</p>}
+              <p className="text-sm text-ink-secondary">{b.paymentMode === 'razorpay' || b.paymentMode === 'cashfree' ? 'Pay by UPI (scan the QR), card or net banking. Credits are added the moment the payment goes through and never expire.' : 'Pay once by UPI. Credits never expire.'}</p>
+              {!isAdmin && <p className="text-sm text-ink-muted">Only a company admin can buy a plan.</p>}
+              {!b.paymentsEnabled && <p className="text-sm text-ink-muted">Payments are not set up on this deployment yet.</p>}
             </section>
+
+            <Dialog open={askPhoneFor !== null} onOpenChange={(o) => !o && setAskPhoneFor(null)}>
+              <DialogContent>
+                <form onSubmit={startWithPhone}>
+                  <DialogHeader>
+                    <DialogTitle>Your mobile number</DialogTitle>
+                    <DialogDescription>Needed by our payment partner to confirm the payment. Use the number you pay from.</DialogDescription>
+                  </DialogHeader>
+                  <div className="mt-4 space-y-1.5">
+                    <Label htmlFor="pay-phone">Mobile number</Label>
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-10 items-center rounded-xl border border-border bg-surface-muted px-3 text-sm text-ink-secondary">+91</span>
+                      <Input id="pay-phone" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} placeholder="10-digit mobile number" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} aria-invalid={phone.length === 10 && !phoneOk} required autoFocus />
+                    </div>
+                    {phone.length === 10 && !phoneOk && <p className="text-xs text-danger">Enter a valid Indian mobile number (starts with 6, 7, 8 or 9).</p>}
+                  </div>
+                  <DialogFooter className="mt-6">
+                    <Button type="button" variant="ghost" onClick={() => setAskPhoneFor(null)}>Cancel</Button>
+                    <Button type="submit" disabled={!phoneOk}>Continue to pay {askPhoneFor ? inr(askPhoneFor.amount) : ''}</Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
 
             {active && <Checkout key={active.purchaseId} purchase={active} plan={b.plans.find((p) => p.planId === active.planId)} onSubmitted={onSubmitted} />}
 
@@ -275,6 +314,24 @@ function PlanCard({ plan, featured, disabled, busy, onChoose }: { plan: Plan; fe
             {f}
           </li>
         ))}
+        {plan.features?.includeCodingRound && (
+          <li className="flex items-start gap-2">
+            <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+            Coding round {plan.features.codingQuestionLimit ? `· up to ${plan.features.codingQuestionLimit} problem${plan.features.codingQuestionLimit === 1 ? '' : 's'}` : '(up to 3 problems)'}
+          </li>
+        )}
+        {plan.features?.includeResumeAts && (
+          <li className="flex items-start gap-2">
+            <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+            Resume ATS screening
+          </li>
+        )}
+        {plan.features && (
+          <li className="flex items-start gap-2">
+            <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
+            {plan.features.questionLimit ? `Up to ${plan.features.questionLimit} interview questions` : 'Up to 30 interview questions'}
+          </li>
+        )}
       </ul>
       <Button className="mt-6 w-full" size="lg" variant={featured ? 'primary' : 'secondary'} disabled={disabled} onClick={onChoose}>
         {busy ? 'Preparing…' : `Buy ${plan.name}`}

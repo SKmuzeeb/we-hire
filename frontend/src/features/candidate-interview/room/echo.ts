@@ -11,3 +11,15 @@ export function isEcho(heard: string, interviewerSaid: string | null | undefined
   const said = new Set(words(interviewerSaid))
   return h.filter((w) => said.has(w)).length / h.length >= 0.7
 }
+
+/** A short, standalone pause request is not an interview answer. */
+export function isThinkingRequest(heard: string) {
+  const text = heard
+    .trim()
+    .toLowerCase()
+    .replace(/[,!?…]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\.+$/g, '')
+    .trim()
+  return text.length <= 80 && /^(?:(?:no|okay|ok|uh|um|sure)\s+)*(?:wait(?:\s+(?:(?:a|just a)\s+)?(?:moment|minute|second))?|hold on(?:\s+(?:a\s+)?moment)?|give me\s+(?:just\s+)?(?:a\s+)?(?:moment|minute|second)|let me\s+(?:think|remember)(?:\s+for\s+(?:a\s+)?(?:moment|minute|second))?|one\s+sec(?:ond)?|just\s+a\s+second|not yet|i need\s+(?:a moment|a second|to think))(?:\s+please)?$/i.test(text)
+}

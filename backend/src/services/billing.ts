@@ -4,7 +4,7 @@ import type { AppContext, Principal } from '../app/context.ts'
 import { AppError, badRequest, conflict, notFound } from '../app/errors.ts'
 import { requireUser } from '../auth/auth.ts'
 import { isDuplicateKeyError, withTransaction } from '../db/collections.ts'
-import type { PurchaseDoc } from '../db/types.ts'
+import type { PurchaseDoc, TenantDoc } from '../db/types.ts'
 import { newId } from '../domain/ids.ts'
 import { escapeHtml, PRODUCT_NAME } from '../email/sender.ts'
 import { audit } from './audit.ts'
@@ -36,7 +36,27 @@ export const PLANS = [
   { planId: 'growth', name: 'Growth', interviews: 30, amount: 1000 },
   { planId: 'scale', name: 'Scale', interviews: 100, amount: 3500 },
 ] as const
-export type PlanId = (typeof PLANS)[number]['planId']
+export type PlanId = (typeof PLANS)[number]['planId'] | 'custom'
+
+/** The plans a company may buy: only its custom plan when the product admin set one, otherwise the standard plans. */
+export function plansFor(tenant: Pick<TenantDoc, 'customPlan'> | null) {
+  const c = tenant?.customPlan
+  const list: { planId: PlanId; name: string; interviews: number; amount: number; features?: { includeCodingRound: boolean; codingQuestionLimit: number | null; questionLimit: number | null; includeResumeAts: boolean } }[] = c
+    ? [{
+        planId: 'custom',
+        name: 'Custom plan',
+        interviews: c.interviews,
+        amount: c.amount,
+        features: {
+          includeCodingRound: c.includeCodingRound ?? true,
+          codingQuestionLimit: c.codingQuestionLimit ?? null,
+          questionLimit: c.questionLimit ?? null,
+          includeResumeAts: c.includeResumeAts ?? true,
+        },
+      }]
+    : []
+  return list
+}
 
 const hide = { projection: { _id: 0 } } as const
 const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -84,7 +104,7 @@ const view = (ctx: AppContext, p: PurchaseDoc) => ({
 export async function getBilling(ctx: AppContext, p: Principal) {
   requireUser(p, ['admin', 'recruiter', 'reviewer'])
   const [tenant, purchases, grants] = await Promise.all([
-    ctx.cols.tenants.findOne({ tenantId: p.tenantId }, { projection: { _id: 0, credits: 1 } }),
+    ctx.cols.tenants.findOne({ tenantId: p.tenantId }, { projection: { _id: 0, credits: 1, customPlan: 1 } }),
     ctx.cols.purchases.find({ tenantId: p.tenantId }, hide).sort({ createdAt: -1 }).limit(50).toArray(),
     // Free credits from the product admin (the note is the admin's own text; who granted it is not shown).
     ctx.cols.creditGrants.find({ tenantId: p.tenantId }, { projection: { _id: 0, credits: 1, note: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(50).toArray(),
@@ -94,26 +114,33 @@ export async function getBilling(ctx: AppContext, p: Principal) {
     creditsRequired: ctx.config.CREDITS_REQUIRED,
     paymentsEnabled: paymentMode(ctx) !== 'none',
     paymentMode: paymentMode(ctx),
-    plans: PLANS.map((x) => ({ ...x, currency: 'INR' as const, perInterview: Math.round((x.amount / x.interviews) * 100) / 100 })),
+    plans: plansFor(tenant).map((x) => ({ ...x, currency: 'INR' as const, perInterview: Math.round((x.amount / x.interviews) * 100) / 100 })),
     purchases: purchases.map((x) => view(ctx, x)),
     grants,
   }
 }
 
 /** Start buying a plan. An unpaid purchase of the same plan is reused, so double clicks don't pile up. */
-export async function createPurchase(ctx: AppContext, p: Principal, correlationId: string, planId: PlanId) {
+export async function createPurchase(ctx: AppContext, p: Principal, correlationId: string, planId: PlanId, phone: string) {
   requireUser(p, ['admin'])
   if (p.kind !== 'user') throw new AppError(403, 'forbidden', 'Only a company admin can buy a plan')
   const mode = paymentMode(ctx)
   if (mode === 'none') throw new AppError(503, 'payments_unavailable', 'Payments are not set up on this deployment yet.')
-  const plan = PLANS.find((x) => x.planId === planId)
-  if (!plan) throw badRequest('Unknown plan')
+  const tenant = await ctx.cols.tenants.findOne({ tenantId: p.tenantId }, { projection: { _id: 0, customPlan: 1 } })
+  // With a custom plan the company can buy only that plan, at the amount the product admin set.
+  const plan = plansFor(tenant).find((x) => x.planId === planId)
+  if (!plan) throw badRequest(tenant?.customPlan ? 'Only your custom plan can be bought' : 'No plan is set up for your company yet. Email contact@hiretarget.in.')
   const method = mode
   const now = ctx.now()
   const open = await ctx.cols.purchases.findOne(
     {
       tenantId: p.tenantId,
       planId,
+      // Reuse only an order with the same interviews and price (a custom plan's price may have changed).
+      interviews: plan.interviews,
+      amount: plan.amount,
+      // A Cashfree order carries the payer's mobile number: a new number means a new order.
+      ...(method === 'cashfree' ? { customerPhone: phone } : {}),
       status: 'awaiting_payment',
       ...(method === 'upi_manual' ? { method: { $nin: ['razorpay', 'cashfree'] as ('razorpay' | 'cashfree')[] } } : { method }),
       // A Cashfree order only opens in the environment it was made in: after switching sandbox → production, start fresh.
@@ -143,6 +170,7 @@ export async function createPurchase(ctx: AppContext, p: Principal, correlationI
       method,
       gatewayOrderId: null,
       gatewayPaymentId: null,
+      customerPhone: phone,
       createdAt: now,
       updatedAt: now,
     }
@@ -156,8 +184,7 @@ export async function createPurchase(ctx: AppContext, p: Principal, correlationI
       const order = await cashfree.createOrder(cashfreeKeys(ctx), {
         orderId: doc.purchaseId,
         amount: plan.amount,
-        // Cashfree requires a phone number; staff accounts have none, so a placeholder is sent (the payer enters their own in the popup).
-        customer: { id: p.userId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 50), email: user?.email, name: user?.displayName?.slice(0, 100), phone: '9999999999' },
+        customer: { id: p.userId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 50), email: user?.email, name: user?.displayName?.slice(0, 100), phone },
         note: `${PRODUCT_NAME} ${plan.name} ${doc.reference}`,
         returnUrl,
         notifyUrl: cashfreeWebhookUrl(ctx),

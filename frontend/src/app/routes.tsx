@@ -17,6 +17,7 @@ import { ReportsPage } from '@/features/evaluation/ReportsPage'
 import { ReportDetailPage } from '@/features/evaluation/ReportDetailPage'
 import { InboxPage } from '@/features/inbox/InboxPage'
 import { CostsPage } from '@/features/costs/CostsPage'
+import { ProductAdminOnly } from '@/components/layout/ProductAdminOnly'
 import { SimulationLabPage } from '@/features/simulation/SimulationLabPage'
 import { ReliabilityPage } from '@/features/reliability/ReliabilityPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
@@ -44,9 +45,9 @@ export const routes: RouteObject[] = [
       { path: 'reports', element: <ReportsPage /> },
       { path: 'reports/:reportId', element: <ReportDetailPage /> },
       { path: 'inbox', element: <InboxPage /> },
-      { path: 'costs', element: <CostsPage /> },
-      { path: 'simulation', element: <SimulationLabPage /> },
-      { path: 'reliability', element: <ReliabilityPage /> },
+      { path: 'costs', element: <ProductAdminOnly><CostsPage /></ProductAdminOnly> },
+      { path: 'simulation', element: <ProductAdminOnly><SimulationLabPage /></ProductAdminOnly> },
+      { path: 'reliability', element: <ProductAdminOnly><ReliabilityPage /></ProductAdminOnly> },
       { path: 'billing', element: <BillingPage /> },
       { path: 'team', element: <TeamPage /> },
       { path: 'settings', element: <SettingsPage /> },

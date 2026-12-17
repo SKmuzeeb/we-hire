@@ -18,6 +18,7 @@ import type {
   SalesStage,
   SalesStatus,
   PlanId,
+  CustomPlan,
   Purchase,
   PurchaseForReview,
   StartedPurchase,
@@ -60,13 +61,17 @@ import type {
 
 /** An error returned by the backend as application/problem+json (or a network failure, status 0). */
 export class ApiError extends Error {
+  readonly correlationId: string | null
+
   constructor(
     readonly status: number,
     message: string,
     readonly body: Record<string, unknown> = {},
+    correlationId?: string | null,
   ) {
     super(message)
     this.name = 'ApiError'
+    this.correlationId = correlationId ?? (typeof body.correlationId === 'string' ? body.correlationId : null)
   }
   get isNetwork() {
     return this.status === 0
@@ -92,6 +97,10 @@ export class ApiClient {
    * `Authorization: Bearer <token>`. Calls made with `auth: false` (sign-up, sign-in) are sent without it.
    */
   async request<T>(method: string, path: string, opts: { body?: unknown; headers?: Record<string, string>; raw?: Blob; auth?: boolean } = {}): Promise<T> {
+    return (await this.requestWithMetadata<T>(method, path, opts)).data
+  }
+
+  private async requestWithMetadata<T>(method: string, path: string, opts: { body?: unknown; headers?: Record<string, string>; raw?: Blob; auth?: boolean } = {}) {
     const headers: Record<string, string> = { ...opts.headers }
     const token = opts.auth === false ? null : this.token()
     if (token) headers.Authorization = `Bearer ${token}`
@@ -114,13 +123,13 @@ export class ApiClient {
     try {
       data = text ? (JSON.parse(text) as unknown) : undefined
     } catch {
-      throw new ApiError(res.status || 502, `Unexpected response from the server (${res.status})`)
+      throw new ApiError(res.status || 502, `Unexpected response from the server (${res.status})`, {}, res.headers.get('X-Correlation-Id'))
     }
     if (!res.ok) {
       const b = (data ?? {}) as Record<string, unknown>
-      throw new ApiError(res.status, String(b.title ?? b.message ?? `Request failed (${res.status})`), b)
+      throw new ApiError(res.status, String(b.title ?? b.message ?? `Request failed (${res.status})`), b, res.headers.get('X-Correlation-Id'))
     }
-    return data as T
+    return { data: data as T, status: res.status, correlationId: res.headers.get('X-Correlation-Id') }
   }
 
   // ---- accounts (no token needed)
@@ -137,7 +146,7 @@ export class ApiClient {
 
   // ---- plans & billing
   billing = () => this.request<Billing>('GET', '/billing')
-  startPurchase = (planId: PlanId) => this.request<StartedPurchase>('POST', '/billing/purchases', { body: { planId } })
+  startPurchase = (planId: PlanId, phone: string) => this.request<StartedPurchase>('POST', '/billing/purchases', { body: { planId, phone } })
   confirmRazorpay = (purchaseId: string, body: { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }) => this.request<Purchase>('POST', `/billing/purchases/${encodeURIComponent(purchaseId)}/razorpay`, { body })
   confirmCashfree = (purchaseId: string) => this.request<Purchase>('POST', `/billing/purchases/${encodeURIComponent(purchaseId)}/cashfree`)
   submitPayment = (purchaseId: string, utr: string) => this.request<Purchase>('POST', `/billing/purchases/${encodeURIComponent(purchaseId)}/submit`, { body: { utr } })
@@ -167,7 +176,7 @@ export class ApiClient {
     this.request<UploadedResume>('POST', `/resumes?${new URLSearchParams({ fileName: file.name, ...(jobDescriptionId ? { jobDescriptionId } : {}) })}`, { raw: new Blob([file], { type: 'application/pdf' }) })
   screenResume = (resumeId: string, jobDescriptionId: string, refresh = false) => this.request<ResumeMatch>('POST', `/resumes/${encodeURIComponent(resumeId)}/screen`, { body: { jobDescriptionId, refresh } })
   deleteResume = (resumeId: string) => this.request<{ deleted: true }>('DELETE', `/resumes/${encodeURIComponent(resumeId)}`)
-  interviews = (q: { status?: InterviewStatus; q?: string; page?: number; pageSize?: number }) => {
+  interviews = (q: { status?: InterviewStatus; q?: string; jobDescriptionId?: string; page?: number; pageSize?: number }) => {
     const p = new URLSearchParams()
     for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') p.set(k, String(v))
     return this.request<Paged<InterviewListItem>>('GET', `/interviews?${p}`)
@@ -175,8 +184,13 @@ export class ApiClient {
   /** "Continue with Google": the button's client id (null = not set up), and sign-in / sign-up with Google's ID token. */
   googleConfig = () => this.request<{ clientId: string | null }>('GET', '/auth/google/config')
   googleSignIn = (body: { credential: string; mode: 'signin' | 'register'; companyName?: string }) => this.request<{ token: string; expiresInS: number; created: boolean }>('POST', '/auth/google', { body })
-  createInterview = (body: { candidate: { name: string; email: string }; jobDescriptionId: string; channel: string; timezone: string; plannedDurationMin: number; deadlineHours: number; questionCount: number; sendInvite?: boolean; questions?: EditableQuestion[]; avoid?: string[]; coding?: { questionCount: number; visibleTests: number } | null }) =>
-    this.request<{ interview: Interview; candidateLink: string; invite: InviteEmail | null; emailProvider: EmailProvider }>('POST', '/interviews', { body })
+  createInterview = async (body: { candidate: { name: string; email: string }; jobDescriptionId: string; channel: string; timezone: string; plannedDurationMin: number; deadlineHours: number; questionCount: number; sendInvite?: boolean; questions?: EditableQuestion[]; avoid?: string[]; coding?: { questionCount: number; visibleTests: number } | null }) => {
+    const response = await this.requestWithMetadata<{ interview: Interview; candidateLink: string; invite: InviteEmail | null; emailProvider: EmailProvider }>('POST', '/interviews', { body })
+    return {
+      ...response.data,
+      apiRequest: { method: 'POST' as const, path: '/interviews' as const, status: response.status, correlationId: response.correlationId },
+    }
+  }
   /** Generate questions to review (nothing is scheduled); `avoid` = questions already in the list. */
   draftQuestions = (jobDescriptionId: string, body: { count: number; avoid: string[] }) =>
     this.request<{ questions: EditableQuestion[]; skills: string[] }>('POST', `/job-descriptions/${encodeURIComponent(jobDescriptionId)}/questions/draft`, { body })
@@ -187,6 +201,8 @@ export class ApiClient {
   interview = (id: string) => this.request<InterviewDetail>('GET', `/interviews/${encodeURIComponent(id)}`)
   /** The coding round's result (problems, best code, score, review); null when the interview has none. */
   interviewCoding = (id: string) => this.request<{ coding: CodingResult | null }>('GET', `/interviews/${encodeURIComponent(id)}/coding`)
+  updateCodingTests = (id: string, questions: { questionId: string; tests: { input: string; expected: string; visible: boolean; explanation: string }[] }[]) =>
+    this.request<CodingResult>('PUT', `/interviews/${encodeURIComponent(id)}/coding/tests`, { body: { questions } })
   codingAvailability = () => this.request<CodingAvailability>('GET', '/coding/availability')
   candidateLink = (id: string) => this.request<{ url: string }>('POST', `/interviews/${encodeURIComponent(id)}/candidate-link`)
   platformFailure = (id: string, reason: string) => this.request<Interview>('POST', `/interviews/${encodeURIComponent(id)}/platform-failure`, { body: { reason } })
@@ -218,6 +234,9 @@ export class ApiClient {
   recordPayment = (tenantId: string, idempotencyKey: string, body: { amount: number; reference: string; receivedAt?: string }) =>
     this.request<{ payment: Payment; replayed: boolean }>('POST', `/platform/companies/${encodeURIComponent(tenantId)}/payments`, { body, headers: { 'Idempotency-Key': idempotencyKey } })
   /** Free interview credits for a company. Same key on a retry → credited once. */
+  customPlan = (tenantId: string) => this.request<{ customPlan: CustomPlan | null }>('GET', `/platform/companies/${encodeURIComponent(tenantId)}/custom-plan`)
+  setCustomPlan = (tenantId: string, customPlan: { interviews: number; amount: number; includeCodingRound: boolean; codingQuestionLimit: number | null; questionLimit: number | null; includeResumeAts: boolean } | null) =>
+    this.request<{ customPlan: CustomPlan | null }>('PUT', `/platform/companies/${encodeURIComponent(tenantId)}/custom-plan`, { body: { customPlan } })
   grantCredits = (tenantId: string, idempotencyKey: string, body: { credits: number; note: string }) =>
     this.request<{ grant: CreditGrant; credits: number; replayed: boolean }>('POST', `/platform/companies/${encodeURIComponent(tenantId)}/credits`, { body, headers: { 'Idempotency-Key': idempotencyKey } })
 

@@ -1,17 +1,12 @@
-import { useEffect, useId, useMemo, useState } from 'react'
-import { Camera, Mic, PlayCircle, RefreshCw, RotateCcw, ShieldCheck, Volume2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Label, Select } from '@/components/ui/input'
-import { Notice } from '@/components/feedback/Notices'
+import { LobbyWizard } from './LobbyWizard'
+import { useEffect, useMemo, useState } from 'react'
 import { useServices } from '@/app/providers/ServicesContext'
 import type { ApiClient } from '@/api/client'
 import type { CandidateSession, HealthLlm, Language } from '@/api/types'
 import { hasLiveTrack, type MediaSession } from '../media/useMediaSession'
 import { useAudioLevel } from '../media/useAudioLevel'
-import { VideoPreview } from '../media/VideoPreview'
-import { PreflightChecks, type PreflightCheck } from './PreflightChecks'
+import type { PreflightCheck } from './PreflightChecks'
 
-const LANGS: Record<Language, string> = { en: 'English', hi: 'Hindi', te: 'Telugu' }
 
 function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine)
@@ -30,9 +25,7 @@ function useOnline() {
 
 export function PreflightScreen({ api, session, media, language, onLanguageChange, onStart, starting }: { api: ApiClient; session: CandidateSession; media: MediaSession; language: Language; onLanguageChange: (l: Language) => void; onStart: () => void; starting: boolean }) {
   const services = useServices()
-  const id = useId()
   const online = useOnline()
-  const [consent, setConsent] = useState(false)
   const [llm, setLlm] = useState<HealthLlm | null>(null)
   const [backendOk, setBackendOk] = useState<boolean | null>(null)
   const level = useAudioLevel(media.stream)
@@ -65,106 +58,24 @@ export function PreflightScreen({ api, session, media, language, onLanguageChang
   }, [media.status, media.stream, media.error, online, backendOk, speechInput, llm])
 
   const requiredPass = checks.every((c) => !c.required || c.state === 'pass')
-  const canStart = requiredPass && consent && !starting
 
+  void onLanguageChange
+  // Same lobby as HITA: details → instructions → system check → join, in one pop-up.
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
-      <h1 className="text-2xl font-semibold tracking-tight text-ink">{session.title}</h1>
-      <p className="mt-1 text-sm text-ink-secondary">
-        {session.questions.length} questions · about {Math.round(session.questions.reduce((n, q) => n + q.expectedSeconds, 0) / 60)} minutes
-      </p>
-      {resuming && (
-        <Notice tone="info" icon={RotateCcw} title="Welcome back — your interview will continue" className="mt-5">
-          {answered} of {session.questions.length} answers are saved. You continue from the next unanswered question; nothing you answered is asked again.
-        </Notice>
-      )}
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section className="space-y-4" aria-label="Camera and microphone">
-          <div className="relative aspect-video overflow-hidden rounded-lg border border-border bg-room">
-            <VideoPreview stream={media.stream} hidden={!hasLiveTrack(media.stream, 'video')} />
-            {!hasLiveTrack(media.stream, 'video') && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-room-muted">
-                <Camera aria-hidden className="size-6" />
-                <p className="text-sm">{media.status === 'requesting' ? 'Requesting camera…' : 'Camera preview unavailable'}</p>
-              </div>
-            )}
-          </div>
-          {media.error && (
-            <div role="alert" className="rounded-lg border border-danger/20 bg-danger-soft p-4">
-              <p className="text-sm font-medium text-danger">{media.error.title}</p>
-              <p className="mt-1 text-sm text-ink-secondary">{media.error.help}</p>
-              <Button variant="secondary" size="sm" className="mt-3" onClick={() => void media.request()}>
-                <RefreshCw aria-hidden />
-                Retry
-              </Button>
-            </div>
-          )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-cam`}>Camera</Label>
-              <Select id={`${id}-cam`} value={media.cameraId} disabled={media.cameras.length === 0} onChange={(e) => void media.selectCamera(e.target.value)}>
-                {media.cameras.length === 0 && <option value="">No cameras found</option>}
-                {media.cameras.map((d) => (
-                  <option key={d.deviceId} value={d.deviceId}>
-                    {d.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor={`${id}-mic`}>Microphone</Label>
-              <Select id={`${id}-mic`} value={media.microphoneId} disabled={media.microphones.length === 0} onChange={(e) => void media.selectMicrophone(e.target.value)}>
-                {media.microphones.length === 0 && <option value="">No microphones found</option>}
-                {media.microphones.map((d) => (
-                  <option key={d.deviceId} value={d.deviceId}>
-                    {d.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <Mic aria-hidden className="size-4 shrink-0 text-ink-muted" />
-            <div role="meter" aria-label="Microphone input level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)} className="h-2 flex-1 overflow-hidden rounded-full bg-surface-sunken">
-              <div className="h-full rounded-full bg-success transition-[width] duration-75" style={{ width: `${Math.round(level * 100)}%` }} />
-            </div>
-            <Button variant="secondary" size="sm" disabled={!services.speechOutput.isSupported()} onClick={() => void services.speechOutput.speak('This is the HIRENZO speaker test. If you can hear this, your speakers work.', language)}>
-              <Volume2 aria-hidden />
-              Test speakers
-            </Button>
-          </div>
-        </section>
-        <section className="space-y-4">
-          <PreflightChecks checks={checks} />
-          <div className="space-y-1.5">
-            <Label htmlFor={`${id}-lang`}>Answer language</Label>
-            <Select id={`${id}-lang`} value={language} onChange={(e) => onLanguageChange(e.target.value as Language)}>
-              {(Object.keys(LANGS) as Language[]).map((l) => (
-                <option key={l} value={l}>
-                  {LANGS[l]}
-                </option>
-              ))}
-            </Select>
-            <p className="text-xs text-ink-muted">Answers in English, Hindi or Telugu are scored on content only. Language is never penalised.</p>
-          </div>
-          <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border bg-surface p-3 text-sm text-ink has-[:checked]:border-primary">
-            <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            <span>I agree to camera and microphone use for this interview. Video is not recorded. The camera picture is checked on this device for a phone, another person, or no one in view. If that happens, or I leave the interview window, exit full screen or paste text into an answer, a still photo from my camera may be saved for the hiring team to review. Photos are never used for scoring.</span>
-          </label>
-          <Notice tone="info" icon={ShieldCheck} title="How this interview works">
-            AI conducts the interview; a person makes every hiring decision. Saying “I don’t know” is fine and is never marked as a wrong answer.
-          </Notice>
-          <Button size="lg" className="w-full" disabled={!canStart} onClick={onStart}>
-            {resuming ? <RotateCcw aria-hidden /> : <PlayCircle aria-hidden />}
-            {starting ? 'Starting…' : resuming ? 'Resume interview' : 'Start interview'}
-          </Button>
-          {!canStart && !starting && (
-            <p className="text-center text-xs text-ink-muted" aria-live="polite">
-              {!requiredPass ? 'Complete the required checks above to continue.' : 'Tick the consent box to continue.'}
-            </p>
-          )}
-        </section>
-      </div>
-    </div>
+    <LobbyWizard
+      roleTitle={session.title}
+      language={language}
+      questionCount={session.questions.length}
+      scheduledFor={null}
+      now={Date.now()}
+      resuming={resuming}
+      media={media}
+      level={level}
+      ready={requiredPass && !starting}
+      onJoin={() => onStart()}
+      onCancel={() => window.history.back()}
+      formatTime={(d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+      timeLeft={(ms) => `${Math.max(1, Math.ceil(ms / 60000))} min`}
+    />
   )
 }

@@ -63,6 +63,8 @@ export function BottomBar(props: {
   cameraOn: boolean
   interviewerVoice: boolean
   submitting: boolean
+  /** The interviewer is preparing or speaking: the button waits (greyed, no spinner), as in HITA. */
+  interviewerBusy?: boolean
   onToggleMic: () => void
   onToggleCamera: () => void
   onToggleVoice: () => void
@@ -115,7 +117,7 @@ export function BottomBar(props: {
         <button
           type="button"
           onClick={props.onSubmit}
-          disabled={props.submitting}
+          disabled={props.submitting || props.interviewerBusy}
           aria-keyshortcuts="Control+Enter"
           className="ml-1 inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
         >

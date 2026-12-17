@@ -6,7 +6,7 @@ import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
 import { cn } from '@/utils/cn'
 import { Logo } from './Logo'
-import { developerNav, footerNav, platformNav, primaryNav, type NavItem } from './navigation'
+import { footerNav, platformNav, primaryNav, toolsNav, type NavItem } from './navigation'
 
 function NavGroup({ items, label, pending, onNavigate }: { items: NavItem[]; label?: string; pending: number; onNavigate?: () => void }) {
   return (
@@ -57,11 +57,13 @@ export function SidebarContent({ onNavigate, onClose }: { onNavigate?: () => voi
       </div>
       <nav aria-label="Main" className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
         {isPlatform ? (
-          <NavGroup items={platformNav} label="Product admin" pending={0} onNavigate={onNavigate} />
+          <>
+            <NavGroup items={platformNav} label="Product admin" pending={0} onNavigate={onNavigate} />
+            <NavGroup items={toolsNav} label="Tools" pending={0} onNavigate={onNavigate} />
+          </>
         ) : (
           <>
             <NavGroup items={primaryNav} pending={count} onNavigate={onNavigate} />
-            <NavGroup items={developerNav} label="Developer" pending={count} onNavigate={onNavigate} />
             <div className="mt-auto">
               <NavGroup items={footerNav} pending={count} onNavigate={onNavigate} />
             </div>

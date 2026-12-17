@@ -60,9 +60,14 @@ export class FallbackProvider implements LLMProvider {
   coding(task: CodingTask) {
     return this.run(`coding-${task.kind}`, () => this.primary.coding(task), () => this.backup.coding(task))
   }
-  /** Speech-to-text stays on the primary (Groq Whisper); the backup has none. */
-  transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te') {
-    return this.primary.transcribe(audio, mimeType, language)
+  /** Speech-to-text runs on the first provider that has it (Groq Whisper); an `unsupported` primary hands it over. */
+  async transcribe(audio: Buffer, mimeType: string, language: 'en' | 'hi' | 'te') {
+    try {
+      return await this.primary.transcribe(audio, mimeType, language)
+    } catch (err) {
+      if (!(err instanceof LLMError) || err.code !== 'unsupported') throw err
+      return this.backup.transcribe(audio, mimeType, language)
+    }
   }
   async health() {
     const [p, b] = await Promise.all([this.primary.health(), this.backup.health()])

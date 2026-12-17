@@ -9,7 +9,7 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HIRENZO_STAGE: z.enum(['dev', 'qa', 'prod']).optional(),
   MONGODB_URI: z
-    .string({ required_error: 'MONGODB_URI is required (set it in backend/.env — see .env.example)' })
+    .string({ error: 'MONGODB_URI is required (set it in backend/.env — see .env.example)' })
     .min(1, 'MONGODB_URI is required (set it in backend/.env — see .env.example)'),
   MONGODB_DB_NAME: z
     .string()

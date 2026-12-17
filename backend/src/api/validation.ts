@@ -35,6 +35,33 @@ export const editedQuestion = z
   })
   .strict()
 export const questionListBody = z.object({ questions: z.array(editedQuestion).min(1, 'add at least one question').max(30) }).strict()
+export const codingTestCasesBody = z
+  .object({
+    questions: z
+      .array(
+        z
+          .object({
+            questionId: idSchema,
+            tests: z
+              .array(
+                z
+                  .object({
+                    input: z.string().max(3_000),
+                    expected: z.string().max(3_000),
+                    visible: z.boolean(),
+                    explanation: z.string().max(500),
+                  })
+                  .strict(),
+              )
+              .min(2)
+              .max(30),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(3),
+  })
+  .strict()
 export const draftQuestionsBody = z.object({ count: z.number().int().min(1).max(20), avoid: z.array(z.string().max(600)).max(30).default([]) }).strict()
 
 export const createInterviewBody = z
@@ -60,7 +87,7 @@ export const createInterviewBody = z
   })
   .strict()
 
-export const eventsBody = z.union([z.object({ events: z.array(z.unknown()).min(1).max(500) }).strict(), z.record(z.unknown())])
+export const eventsBody = z.union([z.object({ events: z.array(z.unknown()).min(1).max(500) }).strict(), z.record(z.string(), z.unknown())])
 
 export const decisionBody = z.object({ decision: z.enum(['advance', 'reject', 'hold', 'extend']), reason: text(2000) }).strict()
 export const platformFailureBody = z.object({ reason: text(300) }).strict()
@@ -91,7 +118,8 @@ export const teamUpdateBody = z
   .strict()
   .refine((b) => b.role || b.status, 'send a role or a status')
 
-export const purchaseBody = z.object({ planId: z.enum(['basic', 'growth', 'scale']) }).strict()
+/** The payer's 10-digit Indian mobile number is required: Cashfree needs a real one (no placeholder). */
+export const purchaseBody = z.object({ planId: z.enum(['basic', 'growth', 'scale', 'custom']), phone: z.string().trim().regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit mobile number') }).strict()
 /** UPI transaction number (UTR / RRN): 12 digits. */
 export const submitPaymentBody = z.object({ utr: z.string().trim().regex(/^\d{12}$/, 'The UPI transaction number has 12 digits') }).strict()
 /** Razorpay Checkout success response (ids are alphanumeric with an underscore prefix). */
@@ -112,7 +140,7 @@ export function assertNoOperators(value: unknown, path = 'body'): void {
   }
 }
 
-export function parse<T>(schema: z.ZodType<T, z.ZodTypeDef, unknown>, value: unknown, label = 'body'): T {
+export function parse<T extends z.ZodType>(schema: T, value: unknown, label = 'body'): z.output<T> {
   const r = schema.safeParse(value)
   if (!r.success) throw badRequest(`Invalid ${label}`, { issues: r.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) })
   return r.data

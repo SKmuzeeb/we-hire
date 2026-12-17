@@ -168,6 +168,38 @@ export async function grantCredits(ctx: AppContext, p: Principal, correlationId:
   return { grant, credits: tenant?.credits ?? 0, replayed }
 }
 
+/** The company's custom plan (null = standard plans). Product admin only. */
+export async function getCustomPlan(ctx: AppContext, p: Principal, tenantId: string) {
+  requireUser(p, ['platform_admin'])
+  await companyOrThrow(ctx, tenantId)
+  const t = await ctx.cols.tenants.findOne({ tenantId }, { projection: { _id: 0, customPlan: 1 } })
+  return {
+    customPlan: t?.customPlan
+      ? {
+          interviews: t.customPlan.interviews,
+          amount: t.customPlan.amount,
+          includeCodingRound: t.customPlan.includeCodingRound ?? true,
+          codingQuestionLimit: t.customPlan.codingQuestionLimit ?? null,
+          questionLimit: t.customPlan.questionLimit ?? null,
+          includeResumeAts: t.customPlan.includeResumeAts ?? true,
+          updatedAt: t.customPlan.updatedAt,
+        }
+      : null,
+  }
+}
+
+/** Turn a company's custom plan on (interviews + amount) or off (null). Unpaid orders at an old price are not reused. */
+export async function setCustomPlan(ctx: AppContext, p: Principal, correlationId: string, tenantId: string, input: ({ interviews: number; amount: number } & import('../db/types.ts').CustomPlanFeatures) | null) {
+  requireUser(p, ['platform_admin'])
+  if (p.kind !== 'user') throw badRequest('Product admin only')
+  await companyOrThrow(ctx, tenantId)
+  const now = ctx.now()
+  const customPlan = input ? { ...input, updatedAt: now, updatedBy: p.userId } : null
+  await ctx.cols.tenants.updateOne({ tenantId }, { $set: { customPlan, updatedAt: now } })
+  await audit(ctx, p, correlationId, { action: input ? 'platform.custom_plan_set' : 'platform.custom_plan_removed', resourceType: 'tenant', resourceId: tenantId, metadata: input ? { interviews: input.interviews, amount: input.amount, includeCodingRound: input.includeCodingRound, codingQuestionLimit: input.codingQuestionLimit, questionLimit: input.questionLimit, includeResumeAts: input.includeResumeAts } : {} })
+  return getCustomPlan(ctx, p, tenantId)
+}
+
 async function companyOrThrow(ctx: AppContext, tenantId: string) {
   if (tenantId === PLATFORM) throw notFound('Company')
   const t = await ctx.cols.tenants.findOne({ tenantId }, { projection: { _id: 0, tenantId: 1, name: 1, status: 1 } })

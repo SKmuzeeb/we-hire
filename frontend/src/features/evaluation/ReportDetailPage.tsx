@@ -240,7 +240,7 @@ export function ReportDetailPage() {
                                     {e.reasoning}
                                   </p>
                                   <p className="font-mono text-[11px] text-ink-muted">
-                                    {e.modelId} · {e.rubricVersion} · {e.promptVersion} · cache {e.cacheKey.slice(0, 12)}
+                                    {e.rubricVersion} · {e.promptVersion} · cache {e.cacheKey.slice(0, 12)}
                                   </p>
                                 </div>
                               </details>
@@ -266,10 +266,6 @@ export function ReportDetailPage() {
                         <div className="flex justify-between gap-3">
                           <dt className="text-ink-muted">Scoring policy</dt>
                           <dd className="font-mono text-xs">{v.report.scoringPolicyVersion}</dd>
-                        </div>
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-ink-muted">Model</dt>
-                          <dd className="font-mono text-xs">{v.report.modelId}</dd>
                         </div>
                         <div className="flex justify-between gap-3">
                           <dt className="text-ink-muted">Rubric</dt>

@@ -20,7 +20,7 @@ const headers = { 'x-client-id': cfg.CASHFREE_APP_ID, 'x-client-secret': cfg.CAS
 
 try {
   console.log('payment mode:', (await import('../src/services/billing.ts')).paymentMode(ctx))
-  const started = await createPurchase(ctx, p, 'cf-live-check', 'basic')
+  const started = await createPurchase(ctx, p, 'cf-live-check', 'custom', '9876543210')
   const checkout = started.checkout as { provider: string; orderId: string; paymentSessionId: string }
   console.log('order created at Cashfree:', checkout.provider, checkout.orderId, '| session id received:', !!checkout.paymentSessionId)
 

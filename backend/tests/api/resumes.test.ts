@@ -96,6 +96,19 @@ describe('resume screening API', () => {
     expect((await t.app.inject({ method: 'GET', url: `/resumes?jobDescriptionId=${jdId}`, headers: t.auth(SEED.users.globexAdmin) })).statusCode).toBe(404)
   })
 
+  it('blocks ATS operations when the custom company plan excludes resume screening', async () => {
+    await t.ctx.cols.tenants.updateOne({ tenantId: SEED.tenants.acme }, { $set: { customPlan: { interviews: 10, amount: 100, includeCodingRound: true, codingQuestionLimit: null, questionLimit: null, includeResumeAts: false, updatedAt: new Date(), updatedBy: SEED.users.platformAdmin } } })
+    try {
+      const uploadResult = await upload(makePdf(strongResume), 'fileName=blocked.pdf')
+      expect(uploadResult.statusCode).toBe(403)
+      expect(uploadResult.json().code).toBe('plan_ats_unavailable')
+      const list = await t.app.inject({ method: 'GET', url: '/resumes', headers: admin() })
+      expect(list.statusCode).toBe(403)
+    } finally {
+      await t.ctx.cols.tenants.updateOne({ tenantId: SEED.tenants.acme }, { $unset: { customPlan: '' } })
+    }
+  })
+
   it('deletes a resume and its verdicts', async () => {
     const list = (await t.app.inject({ method: 'GET', url: '/resumes', headers: admin() })).json()
     const id = list.resumes[0].resumeId

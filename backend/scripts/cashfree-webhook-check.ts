@@ -21,7 +21,7 @@ const tenantId = `tnt_cfhook_${Date.now()}`
 const p: Principal = { kind: 'user', userId: 'usr_cfhook', tenantId, role: 'admin' }
 
 try {
-  const started = await createPurchase(ctx, p, 'cf-webhook-check', 'basic')
+  const started = await createPurchase(ctx, p, 'cf-webhook-check', 'custom', '9876543210')
   const checkout = started.checkout as { paymentSessionId: string }
   const pay = await fetch('https://sandbox.cashfree.com/pg/orders/sessions', {
     method: 'POST',

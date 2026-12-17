@@ -77,6 +77,8 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
   app.addContentTypeParser('*', { parseAs: 'buffer' }, (_req, body, done) => (body.length === 0 ? done(null, undefined) : done(Object.assign(new Error('Unsupported content type'), { statusCode: 415 }), undefined)))
 
   app.decorateRequest('correlationId', '')
+  // AI provider and model details never leave the server (they stay in the database, logs and Langfuse).
+  app.addHook('preSerialization', async (_req, _reply, payload) => stripAiDetails(payload))
   app.addHook('onRequest', async (req, reply) => {
     const given = req.headers['x-correlation-id']
     req.correlationId = typeof given === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(given) ? given : req.id
@@ -131,7 +133,11 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
       return reply.status(503).send({ status: 'down', database: ctx.database.db.databaseName, pingMs: null, transactionsSupported: ctx.database.transactionsSupported })
     }
   })
-  app.get('/health/llm', async () => ({ provider: ctx.llm.id, chatModel: ctx.llm.chatModel, evalModel: ctx.llm.evalModel, ...(await ctx.llm.health()) }))
+  // Public: says only whether the AI is ready. Provider and model names stay on the server (see logs / Langfuse).
+  app.get('/health/llm', async () => {
+    const { ok } = await ctx.llm.health()
+    return { provider: ctx.llm.id === 'stub' ? 'stub' : 'hirenzo', ok, detail: ok ? 'ready' : 'unavailable' }
+  })
 
   // ---------- Sign-up and sign-in (no token needed). Business rules live in services/accounts.ts.
   const authLimit = ipLimiter(30, 10 * 60_000)
@@ -220,4 +226,16 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
     registerRoutes(scope, ctx)
   })
   return app
+}
+
+/** Response keys that would name the AI provider or model; removed from every JSON response. */
+const AI_DETAIL_KEYS = new Set(['modelId', 'priceTable', 'questionPlanSource', 'chatModel', 'evalModel'])
+
+export function stripAiDetails(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripAiDetails)
+  if (!value || typeof value !== 'object' || value instanceof Date || Buffer.isBuffer(value)) return value
+  if (typeof (value as { toHexString?: unknown }).toHexString === 'function') return value // ObjectId
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(value)) if (!AI_DETAIL_KEYS.has(k)) out[k] = stripAiDetails(v)
+  return out
 }

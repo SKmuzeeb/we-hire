@@ -21,7 +21,7 @@ import { GrantCreditsDialog } from './GrantCreditsDialog'
 
 export const money = (currency: string, n: number) => `${currency} ${n.toFixed(2)}`
 export const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`
-const PLAN_NAMES: Record<PlanId, string> = { basic: 'Basic', growth: 'Growth', scale: 'Scale' }
+const PLAN_NAMES: Record<PlanId, string> = { basic: 'Basic', growth: 'Growth', scale: 'Scale', custom: 'Custom' }
 export const plansText = (plans: PlatformCompany['plansBought']) =>
   Object.entries(plans)
     .map(([id, n]) => `${PLAN_NAMES[id as PlanId] ?? id}${n && n > 1 ? ` ×${n}` : ''}`)
