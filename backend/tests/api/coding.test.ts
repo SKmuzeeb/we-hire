@@ -41,6 +41,22 @@ describe('technical coding round (round 2)', () => {
     const raw = JSON.stringify(round)
     expect(raw).not.toContain('referenceCode')
     expect(raw).not.toContain(STUB_CODING_PROBLEMS[0]!.tests[4]!.input.replace('\n', '\\n'))
+    const recruiterCoding = (await t.app.inject({ method: 'GET', url: `/interviews/${id}/coding`, headers: recruiter() })).json().coding
+    expect(recruiterCoding.questions[0].tests).toHaveLength(q1.examples.length + q1.hiddenTests)
+    expect(recruiterCoding.questions[0].tests.some((test: { visible: boolean; input: string }) => !test.visible && test.input.length > 0)).toBe(true)
+    const hiddenInput = STUB_CODING_PROBLEMS[0]!.tests[4]!.input.replace(/\n/g, '\\n')
+    expect(JSON.stringify(recruiterCoding)).toContain(hiddenInput)
+
+    const editableTests = recruiterCoding.questions.map((question: { questionId: string; tests: { input: string; expected: string; visible: boolean; explanation: string }[] }) => ({
+      questionId: question.questionId,
+      tests: question.tests,
+    }))
+    const expectedTestCount = editableTests[0].tests.length + 1
+    editableTests[0].tests.push({ ...editableTests[0].tests[0], visible: false })
+    const update = await t.app.inject({ method: 'PUT', url: `/interviews/${id}/coding/tests`, headers: recruiter(), payload: { questions: editableTests } })
+    expect(update.statusCode, update.body).toBe(200)
+    expect(update.json().questions[0].totalTests).toBe(expectedTestCount)
+    expect(JSON.stringify((await t.app.inject({ method: 'GET', url: '/candidate/coding', headers: cand })).json())).not.toContain(hiddenInput)
 
     // Run: visible tests + own input. A wrong program fails, the reference passes.
     const ref = STUB_CODING_PROBLEMS.find((p) => p.title === q1.title)!.referenceSolution
@@ -54,6 +70,10 @@ describe('technical coding round (round 2)', () => {
     const py = await t.app.inject({ method: 'POST', url: `/candidate/coding/${q1.questionId}/run`, headers: cand, payload: { language: 'python', code: 'print(1)' } })
     expect(py.statusCode).toBe(503)
     expect(py.json().code).toBe('runner_unavailable')
+
+    await t.app.inject({ method: 'POST', url: '/candidate/coding/start', headers: cand })
+    const locked = await t.app.inject({ method: 'PUT', url: `/interviews/${id}/coding/tests`, headers: recruiter(), payload: { questions: editableTests } })
+    expect(locked.statusCode).toBe(409)
 
     // Submit: all tests; hidden ones show pass/fail only.
     const sub = (await t.app.inject({ method: 'POST', url: `/candidate/coding/${q1.questionId}/submit`, headers: cand, payload: { language: 'javascript', code: ref } })).json()
@@ -93,6 +113,36 @@ describe('technical coding round (round 2)', () => {
     expect((await t.app.inject({ method: 'GET', url: '/candidate/session', headers: none.cand })).json().coding).toBeNull()
     expect((await t.app.inject({ method: 'GET', url: '/candidate/coding', headers: none.cand })).statusCode).toBe(404)
     expect((await t.app.inject({ method: 'GET', url: `/interviews/${none.id}/coding`, headers: recruiter() })).json()).toEqual({ coding: null })
+    const roleInterviews = await t.app.inject({ method: 'GET', url: `/interviews?jobDescriptionId=${SEED.jd.acme}`, headers: recruiter() })
+    expect(roleInterviews.statusCode).toBe(200)
+    expect(roleInterviews.json().items.some((item: { interviewId: string }) => item.interviewId === a.id)).toBe(true)
+    expect((await t.app.inject({ method: 'GET', url: `/interviews?jobDescriptionId=${SEED.jd.acme}`, headers: t.auth(SEED.users.globexAdmin) })).statusCode).toBe(404)
+  })
+
+  it('enforces custom-plan question and coding limits before scheduling', async () => {
+    const now = new Date()
+    await t.ctx.cols.tenants.updateOne({ tenantId: SEED.tenants.acme }, { $set: { customPlan: { interviews: 10, amount: 100, includeCodingRound: false, codingQuestionLimit: 1, questionLimit: 2, includeResumeAts: false, updatedAt: now, updatedBy: SEED.users.platformAdmin } } })
+    try {
+      const questionLimit = await t.app.inject({
+        method: 'POST',
+        url: '/interviews',
+        headers: recruiter(),
+        payload: { candidate: { name: 'Plan Test', email: `limit-${randomUUID()}@candidate.example.test` }, jobDescriptionId: SEED.jd.acme, sendInvite: false, questionCount: 3 },
+      })
+      expect(questionLimit.statusCode).toBe(403)
+      expect(questionLimit.json().code).toBe('plan_question_limit')
+
+      const codingDisabled = await t.app.inject({
+        method: 'POST',
+        url: '/interviews',
+        headers: recruiter(),
+        payload: { candidate: { name: 'Plan Test', email: `coding-${randomUUID()}@candidate.example.test` }, jobDescriptionId: SEED.jd.acme, sendInvite: false, questionCount: 2, coding: { questionCount: 1, visibleTests: 1 } },
+      })
+      expect(codingDisabled.statusCode).toBe(403)
+      expect(codingDisabled.json().code).toBe('plan_coding_unavailable')
+    } finally {
+      await t.ctx.cols.tenants.updateOne({ tenantId: SEED.tenants.acme }, { $unset: { customPlan: '' } })
+    }
   })
 
   it('passes the batch avoid list to question writing, so candidates scheduled together get different questions', async () => {

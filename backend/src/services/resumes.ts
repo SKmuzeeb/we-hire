@@ -18,6 +18,11 @@ export const MAX_RESUME_BYTES = 4 * 1024 * 1024
 const MAX_TEXT = 20_000
 const hide = { projection: { _id: 0 } } as const
 
+async function requireAtsPlan(ctx: AppContext, tenantId: string) {
+  const tenant = await ctx.cols.tenants.findOne({ tenantId }, { projection: { _id: 0, 'customPlan.includeResumeAts': 1 } })
+  if (tenant?.customPlan?.includeResumeAts === false) throw new AppError(403, 'plan_ats_unavailable', 'Resume ATS screening is not included in your custom plan.')
+}
+
 /** Text of every page, keeping line breaks (section headings are found line by line). */
 export async function readPdf(bytes: Buffer): Promise<{ text: string; pages: number }> {
   if (bytes.length < 5 || bytes.subarray(0, 5).toString('latin1') !== '%PDF-') throw badRequest('This file is not a PDF. Upload resumes as .pdf files.')
@@ -112,6 +117,7 @@ async function screen(ctx: AppContext, p: Extract<Principal, { kind: 'user' }>, 
  */
 export async function uploadResume(ctx: AppContext, p: Principal, correlationId: string, input: { bytes: Buffer; fileName: string; jobDescriptionId?: string }) {
   requireUser(p, ['admin', 'recruiter'])
+  await requireAtsPlan(ctx, p.tenantId)
   if (input.bytes.length > MAX_RESUME_BYTES) throw new AppError(413, 'too_large', 'This PDF is larger than 4 MB.')
   const jd = input.jobDescriptionId ? await loadJd(ctx, p.tenantId, input.jobDescriptionId) : null
   const fileHash = createHash('sha256').update(input.bytes).digest('hex')
@@ -159,6 +165,7 @@ export async function uploadResume(ctx: AppContext, p: Principal, correlationId:
 /** Screen an already-uploaded resume against a job (e.g. after choosing a different job). */
 export async function screenResume(ctx: AppContext, p: Principal, correlationId: string, resumeId: string, jobDescriptionId: string, refresh: boolean) {
   requireUser(p, ['admin', 'recruiter'])
+  await requireAtsPlan(ctx, p.tenantId)
   const [resume, jd] = await Promise.all([ctx.cols.resumes.findOne({ tenantId: p.tenantId, resumeId }, hide), loadJd(ctx, p.tenantId, jobDescriptionId)])
   if (!resume) throw notFound('Resume')
   const match = await screen(ctx, p, resume, jd, refresh)
@@ -169,6 +176,7 @@ export async function screenResume(ctx: AppContext, p: Principal, correlationId:
 /** All resumes (newest first); with a job, each carries its verdict and the list is ranked best first. */
 export async function listResumes(ctx: AppContext, p: Principal, jobDescriptionId?: string) {
   requireUser(p, ['admin', 'recruiter', 'reviewer'])
+  await requireAtsPlan(ctx, p.tenantId)
   if (jobDescriptionId) await loadJd(ctx, p.tenantId, jobDescriptionId)
   const resumes = await ctx.cols.resumes.find({ tenantId: p.tenantId }, { projection: { _id: 0, text: 0 } }).sort({ createdAt: -1 }).limit(500).toArray()
   const matches = jobDescriptionId ? await ctx.cols.resumeMatches.find({ tenantId: p.tenantId, jobDescriptionId }, hide).toArray() : []

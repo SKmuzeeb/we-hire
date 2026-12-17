@@ -41,7 +41,20 @@ export type PlanId = (typeof PLANS)[number]['planId'] | 'custom'
 /** The plans a company may buy: only its custom plan when the product admin set one, otherwise the standard plans. */
 export function plansFor(tenant: Pick<TenantDoc, 'customPlan'> | null) {
   const c = tenant?.customPlan
-  const list: { planId: PlanId; name: string; interviews: number; amount: number }[] = c ? [{ planId: 'custom', name: 'Custom plan', interviews: c.interviews, amount: c.amount }] : []
+  const list: { planId: PlanId; name: string; interviews: number; amount: number; features?: { includeCodingRound: boolean; codingQuestionLimit: number | null; questionLimit: number | null; includeResumeAts: boolean } }[] = c
+    ? [{
+        planId: 'custom',
+        name: 'Custom plan',
+        interviews: c.interviews,
+        amount: c.amount,
+        features: {
+          includeCodingRound: c.includeCodingRound ?? true,
+          codingQuestionLimit: c.codingQuestionLimit ?? null,
+          questionLimit: c.questionLimit ?? null,
+          includeResumeAts: c.includeResumeAts ?? true,
+        },
+      }]
+    : []
   return list
 }
 

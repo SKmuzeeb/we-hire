@@ -17,7 +17,7 @@ import { formatRelative } from '@/utils/format'
 
 function Stat({ label, value, hint, to, icon: Icon }: { label: string; value: ReactNode; hint: string; to: string; icon: LucideIcon }) {
   return (
-    <Link to={to} className="group flex flex-col rounded-lg border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition-[border-color,box-shadow] hover:border-primary/40 hover:shadow-[var(--shadow-elevated)]">
+    <Link to={to} className="group flex flex-col rounded-lg border border-border bg-surface p-4 shadow-[var(--shadow-card)] transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[var(--shadow-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 motion-reduce:transition-none">
       <div className="flex items-center justify-between">
         <span className="flex items-center gap-2 text-xs font-medium text-ink-secondary">
           <span className="flex size-7 items-center justify-center rounded-md bg-primary-soft text-primary">
@@ -78,7 +78,7 @@ function NextStep({ d }: { d: { total: number; pendingInbox: number } }) {
           </div>
         </div>
       </div>
-      <Link to="/billing" className="flex flex-col rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-card)] transition-colors hover:border-primary/40">
+      <Link to="/billing" className="flex flex-col rounded-xl border border-border bg-surface p-5 shadow-[var(--shadow-card)] transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 motion-reduce:transition-none">
         <span className="flex items-center gap-2 text-xs font-medium text-ink-secondary">
           <span className="flex size-7 items-center justify-center rounded-md bg-primary-soft text-primary">
             <Crown aria-hidden className="size-3.5" />
@@ -152,7 +152,7 @@ export function OverviewPage() {
                     <ul className="divide-y divide-border">
                       {d.recentInterviews.map((i) => (
                         <li key={i.interviewId}>
-                          <Link to={`/interviews/${i.interviewId}`} className="flex items-center gap-4 px-5 py-3 hover:bg-surface-muted/60">
+                          <Link to={`/interviews/${i.interviewId}`} className="flex items-center gap-4 px-5 py-3 transition-colors duration-150 hover:bg-surface-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40">
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-medium text-ink">{i.title}</p>
                               <p className="truncate font-mono text-xs text-ink-muted">{i.interviewId}</p>

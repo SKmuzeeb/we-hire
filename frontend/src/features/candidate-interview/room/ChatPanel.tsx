@@ -32,7 +32,7 @@ export function ChatPanel({ open, onClose, history }: { open: boolean; onClose: 
             ) : (
               <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-[11px] font-semibold text-white">You</span>
             )}
-            <p className={cn('max-w-[80%] rounded-2xl px-3 py-2 text-sm leading-relaxed', line.role === 'interviewer' ? 'rounded-tl-sm bg-room-raised text-ink' : 'rounded-tr-sm bg-primary-soft text-primary-ink')}>
+            <p className={cn('max-w-[80%] rounded-2xl px-3 py-2 text-sm leading-relaxed', line.role === 'interviewer' ? 'rounded-tl-sm bg-room-raised text-white' : 'rounded-tr-sm bg-primary-soft text-ink')}>
               {line.text || <span className="italic opacity-70">(no answer)</span>}
             </p>
           </li>

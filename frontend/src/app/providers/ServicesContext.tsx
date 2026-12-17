@@ -1,7 +1,8 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { ApiClient } from '@/api/client'
 import { env } from '@/config/env'
-import { BrowserSpeechRecognitionProvider, BrowserSpeechSynthesisProvider } from '@/services/speech/BrowserSpeechProvider'
+import { BrowserSpeechRecognitionProvider } from '@/services/speech/BrowserSpeechProvider'
+import { EnzoSpeechProvider } from '@/services/speech/EnzoSpeechProvider'
 import type { SpeechToTextProvider, TextToSpeechProvider } from '@/services/speech/types'
 import { WhisperTranscriptionProvider } from '@/services/speech/WhisperTranscriptionProvider'
 import { loadDetector, type Detector } from '@/features/candidate-interview/room/cameraCheck'
@@ -58,7 +59,7 @@ export function createServices(overrides: Partial<Services> = {}): Services {
     candidateApi: (token) => new ApiClient(() => token),
     speechInputs: (api) =>
       env.speechInput === 'none' ? [] : env.speechInput === 'whisper' ? [new WhisperTranscriptionProvider((blob, lang) => api.transcribe(blob, lang)), browserStt] : [browserStt],
-    speechOutput: new BrowserSpeechSynthesisProvider(),
+    speechOutput: new EnzoSpeechProvider(),
     cameraDetector: loadDetector,
     ...overrides,
   }

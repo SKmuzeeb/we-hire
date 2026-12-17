@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CheckCircle2, ChevronDown, Code2, Loader2, MinusCircle, XCircle } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -6,6 +6,10 @@ import { useServices } from '@/app/providers/ServicesContext'
 import { useAsync } from '@/hooks/useAsync'
 import type { CodeLanguage, CodingResult } from '@/api/types'
 import { cn } from '@/utils/cn'
+import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/input'
+import { toast } from 'sonner'
+import { ApiError } from '@/api/client'
 import { FitProgress } from './FitProgress'
 
 const LANG: Record<CodeLanguage, string> = { python: 'Python', javascript: 'JavaScript', java: 'Java', cpp: 'C++', c: 'C' }
@@ -20,8 +24,30 @@ export function CodingCard({ interviewId }: { interviewId: string }) {
   const { api } = useServices()
   const state = useAsync(() => api.interviewCoding(interviewId), [interviewId], { pollMs: 20_000 })
   const c = state.data?.coding
+  const [editing, setEditing] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [tests, setTests] = useState<CodingResult['questions']>([])
+  useEffect(() => {
+    if (c && !editing) setTests(c.questions.map((q) => ({ ...q, tests: (q.tests ?? []).map((test) => ({ ...test })) })))
+  }, [c, editing])
   if (!c) return null
   const done = c.status === 'completed'
+  const canEdit = c.status === 'ready' && !c.startedAt
+  const changeTest = (questionId: string, index: number, patch: Partial<CodingResult['questions'][number]['tests'][number]>) =>
+    setTests((current) => current.map((q) => q.questionId === questionId ? { ...q, tests: q.tests.map((test, i) => i === index ? { ...test, ...patch } : test) } : q))
+  const saveTests = async () => {
+    setSaving(true)
+    try {
+      await api.updateCodingTests(interviewId, tests.map((q) => ({ questionId: q.questionId, tests: q.tests })))
+      await state.reload()
+      setEditing(false)
+      toast.success('Coding test cases saved')
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : 'Could not save coding test cases')
+    } finally {
+      setSaving(false)
+    }
+  }
   return (
     <Card data-testid="coding-card">
       <CardHeader>
@@ -44,6 +70,19 @@ export function CodingCard({ interviewId }: { interviewId: string }) {
         )}
       </CardHeader>
       <CardContent className="space-y-4">
+        {canEdit && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-surface-muted/40 p-3">
+            <p className="text-xs text-ink-secondary">Review visible and hidden tests before the candidate starts. Hidden cases stay private from the candidate.</p>
+            {editing ? (
+              <div className="flex gap-2">
+                <Button size="sm" variant="ghost" disabled={saving} onClick={() => { setTests(c.questions.map((q) => ({ ...q, tests: (q.tests ?? []).map((test) => ({ ...test })) }))); setEditing(false) }}>Cancel</Button>
+                <Button size="sm" disabled={saving} onClick={() => void saveTests()}>{saving ? 'Saving…' : 'Save test cases'}</Button>
+              </div>
+            ) : (
+              <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>Edit test cases</Button>
+            )}
+          </div>
+        )}
         {done && c.score !== null && <FitProgress value={c.score} label="Coding score progress" />}
         {done && !c.review && (
           <p className="flex items-center gap-2 text-xs text-ink-muted" role="status">
@@ -53,16 +92,44 @@ export function CodingCard({ interviewId }: { interviewId: string }) {
         {c.review?.summary && <p className="text-sm leading-relaxed text-ink-secondary">{c.review.summary}</p>}
         <ul className="space-y-2">
           {c.questions.map((q) => (
-            <Problem key={q.questionId} q={q} review={c.review?.problems.find((p) => p.title === q.title) ?? c.review?.problems[q.position - 1]} />
+            <Problem
+              key={q.questionId}
+              q={q}
+              review={c.review?.problems.find((p) => p.title === q.title) ?? c.review?.problems[q.position - 1]}
+              tests={tests.find((x) => x.questionId === q.questionId)?.tests ?? q.tests ?? []}
+              editing={editing}
+              canEdit={canEdit}
+              onChange={(index, patch) => changeTest(q.questionId, index, patch)}
+              onAdd={() => setTests((current) => current.map((item) => item.questionId === q.questionId ? { ...item, tests: [...item.tests, { input: '', expected: '', visible: false, explanation: '' }] } : item))}
+              onRemove={(index) => setTests((current) => current.map((item) => item.questionId === q.questionId ? { ...item, tests: item.tests.filter((_, i) => i !== index) } : item))}
+            />
           ))}
         </ul>
-        <p className="text-[11px] text-ink-muted">Hidden tests check every submission. The score counts tests passed only; a person weighs the code and the review.</p>
+        <p className="text-[11px] text-ink-muted">The candidate sees visible cases only. All hidden cases are executed on submit; the score counts tests passed, and a person weighs the code and review.</p>
       </CardContent>
     </Card>
   )
 }
 
-function Problem({ q, review }: { q: CodingResult['questions'][number]; review?: NonNullable<CodingResult['review']>['problems'][number] }) {
+function Problem({
+  q,
+  review,
+  tests,
+  editing,
+  canEdit,
+  onChange,
+  onAdd,
+  onRemove,
+}: {
+  q: CodingResult['questions'][number]
+  review?: NonNullable<CodingResult['review']>['problems'][number]
+  tests: CodingResult['questions'][number]['tests']
+  editing: boolean
+  canEdit: boolean
+  onChange: (index: number, patch: Partial<CodingResult['questions'][number]['tests'][number]>) => void
+  onAdd: () => void
+  onRemove: (index: number) => void
+}) {
   const [open, setOpen] = useState(false)
   const b = q.best
   const Icon = b?.status === 'accepted' ? CheckCircle2 : b ? MinusCircle : XCircle
@@ -116,6 +183,39 @@ function Problem({ q, review }: { q: CodingResult['questions'][number]; review?:
               )}
             </div>
           )}
+          <section aria-label={`Test cases for ${q.title}`} className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-xs font-semibold text-ink">Test cases · {tests.filter((test) => test.visible).length} visible · {tests.filter((test) => !test.visible).length} hidden</h4>
+              {editing && canEdit && <Button size="sm" variant="secondary" onClick={onAdd}>Add test case</Button>}
+            </div>
+            {tests.map((test, index) => (
+              <div key={`${q.questionId}-${index}`} className="rounded-md border border-border bg-surface-muted/40 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <Badge tone={test.visible ? 'neutral' : 'warning'}>{test.visible ? 'Visible' : 'Hidden'}</Badge>
+                  {editing && canEdit ? (
+                    <div className="flex items-center gap-2">
+                      <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
+                        <input type="checkbox" className="size-4 accent-[var(--color-primary)]" checked={test.visible} onChange={(event) => onChange(index, { visible: event.target.checked })} />
+                        Visible to candidate
+                      </label>
+                      <Button size="sm" variant="ghost" disabled={tests.length <= 2} onClick={() => onRemove(index)}>Remove</Button>
+                    </div>
+                  ) : null}
+                </div>
+                {editing && canEdit ? (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Textarea aria-label={`Test ${index + 1} input`} rows={3} maxLength={3000} value={test.input} onChange={(event) => onChange(index, { input: event.target.value })} placeholder="Input" />
+                    <Textarea aria-label={`Test ${index + 1} expected output`} rows={3} maxLength={3000} value={test.expected} onChange={(event) => onChange(index, { expected: event.target.value })} placeholder="Expected output" />
+                  </div>
+                ) : (
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <pre className="overflow-auto rounded bg-surface px-2 py-1.5 text-xs text-ink-secondary">{test.input}</pre>
+                    <pre className="overflow-auto rounded bg-surface px-2 py-1.5 text-xs text-ink-secondary">{test.expected}</pre>
+                  </div>
+                )}
+              </div>
+            ))}
+          </section>
           {b ? (
             <pre className="max-h-80 overflow-auto rounded-md bg-navy-deep p-3 font-mono text-[12px] leading-relaxed text-white" aria-label={`Code for ${q.title}`}>
               {b.code}

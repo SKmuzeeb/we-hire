@@ -138,6 +138,10 @@ export type PlanId = 'basic' | 'growth' | 'scale' | 'custom'
 export interface CustomPlan {
   interviews: number
   amount: number
+  includeCodingRound: boolean
+  codingQuestionLimit: number | null
+  questionLimit: number | null
+  includeResumeAts: boolean
   updatedAt: string
 }
 export interface Plan {
@@ -148,6 +152,12 @@ export interface Plan {
   amount: number
   currency: 'INR'
   perInterview: number
+  features?: {
+    includeCodingRound: boolean
+    codingQuestionLimit: number | null
+    questionLimit: number | null
+    includeResumeAts: boolean
+  }
 }
 export interface Purchase {
   purchaseId: string
@@ -751,7 +761,7 @@ export interface CodingResult {
   startedAt: string | null
   completedAt: string | null
   attempts: number
-  questions: { questionId: string; position: number; title: string; difficulty: 'easy' | 'medium'; topic: string; statement: string; totalTests: number; best: CodingBest | null }[]
+  questions: { questionId: string; position: number; title: string; difficulty: 'easy' | 'medium'; topic: string; statement: string; totalTests: number; tests: { input: string; expected: string; visible: boolean; explanation: string }[]; best: CodingBest | null }[]
 }
 
 export interface InterviewerTurn {

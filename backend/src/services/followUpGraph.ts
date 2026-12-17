@@ -46,6 +46,8 @@ const State = Annotation.Root({
   asked: last<string[]>([]),
   /** Answer segments up to this seq have been read. */
   consumedSeq: last(0),
+  /** Highest segment seen in the current attempt; committed only after assessment succeeds. */
+  latestSeq: last(0),
   /** The conversation on this question is over: no more follow-ups. */
   done: last(false),
   // ---- per call (reset by the input of every invocation)
@@ -77,13 +79,35 @@ export function novelty(latest: string, earlier: string[]) {
  * A follow-up gives a key point away when it contains all of that key point's words (apart from words the
  * question itself already uses), in any order: "use an idempotency key", "return the same response".
  */
-export function revealsKeyPoint(followUp: string, keyPoints: string[], questionText: string) {
-  const inQuestion = new Set(contentWords(questionText))
+export function revealsKeyPoint(followUp: string, keyPoints: string[], questionText: string, candidateAnswers: string[] = []) {
+  const inQuestion = new Set([...contentWords(questionText), ...candidateAnswers.flatMap(contentWords)])
   const asked = new Set(contentWords(followUp))
   return keyPoints.some((k) => {
     const words = contentWords(k).filter((w) => !inQuestion.has(w))
     return words.length > 0 && words.every((w) => asked.has(w))
   })
+}
+
+const FOLLOW_UP_FILLER = new Set(['about', 'again', 'could', 'first', 'from', 'have', 'more', 'next', 'question', 'specific', 'that', 'their', 'there', 'this', 'what', 'when', 'where', 'which', 'while', 'with', 'work', 'would', 'your'])
+
+function referencesLatestAnswer(followUp: string, answer: string) {
+  const answerWords = new Set(contentWords(answer).filter((word) => !FOLLOW_UP_FILLER.has(word)))
+  return contentWords(followUp).some((word) => answerWords.has(word) && !FOLLOW_UP_FILLER.has(word))
+}
+
+function contextualFallback(s: S, d: Deps, kind: 'partial' | 'wrong' | 'off_topic') {
+  if (kind === 'off_topic') return `I hear you. Let's come back to this interview question: ${d.q.text}`
+  const anchor = s.latest
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(/[.!?]/, 1)[0]!
+    .replace(/["“”]/g, '')
+    .slice(0, 72)
+    .trim()
+  const bridge = anchor ? `You mentioned "${anchor}". ` : ''
+  return kind === 'wrong'
+    ? `${bridge}How would you verify that approach before relying on it?`
+    : `${bridge}What would you do next in that situation, and why?`
 }
 
 const pending = (s: S) => (s.asked.length > s.rounds.filter((r) => r.round > 0).length ? s.asked.at(-1)! : null)
@@ -103,7 +127,7 @@ async function collectAnswer(s: S, config: LangGraphRunnableConfig): Promise<Par
   const text = detectInjection(segs.map((x) => x.transcript).join(' ')).sanitized.trim()
   // Nothing new while a follow-up is waiting for its answer (a retry or a reload): ask the same question again.
   if (!text && pending(s)) return { ask: pending(s) }
-  return { latest: text.slice(0, 3000), consumedSeq: segs.at(-1)?.seq ?? s.consumedSeq }
+  return { latest: text.slice(0, 3000), latestSeq: segs.at(-1)?.seq ?? s.consumedSeq }
 }
 
 /** "I don't know", silence, filler or a few words end the conversation on this question: no probing. */
@@ -116,6 +140,7 @@ function screenAnswer(s: S, config: LangGraphRunnableConfig): Partial<S> {
   const first = s.rounds.length === 0
   return {
     done: true,
+    consumedSeq: s.latestSeq,
     rounds: [round(d, s, { assessment: 'non_answer', progress: first ? 'first' : 'no_change', gaps: [], reason: first ? `No follow-up: ${reason}` : `Stopped: the candidate could not add more (${reason})`, question: null, stop: 'non_answer', modelId: 'rules@1' })],
   }
 }
@@ -129,25 +154,21 @@ async function assessAnswer(s: S, config: LangGraphRunnableConfig): Promise<Part
     if (r.question) transcript.push({ role: 'interviewer', text: r.question })
   })
   transcript.push({ role: 'candidate', text: s.latest })
-  try {
-    const r = await d.ctx.llm.followUp({ title: d.iv.title, question: { text: d.q.text, competency: d.q.competency, keyPoints: d.q.keyPoints }, transcript, round: s.rounds.length, language: d.language, jobSkills: [...new Set(d.iv.questions.map((x) => x.competency))] })
-    await recordLlmCall(d.ctx, { tenantId: d.iv.tenantId, interviewId: d.iv.interviewId, purpose: 'follow_up', pricedModel: d.ctx.llm.evalModel }, r)
-    const out = followUpSchema.safeParse(r.value)
-    if (!out.success) return { failed: true }
-    // Progress after a follow-up: the model's view, checked against the answer itself. An answer that adds
-    // almost nothing new is "no change" whatever the model says; when the model gives no usable value, the
-    // share of new content decides.
-    const fresh = novelty(s.latest, s.rounds.map((x) => x.answer))
-    const progress = s.rounds.length === 0 ? 'first' : fresh < 0.15 ? 'no_change' : out.data.progress === 'first' ? (fresh >= 0.3 ? 'improved' : 'no_change') : out.data.progress
-    return { out: { ...out.data, progress }, modelId: r.modelId }
-  } catch {
-    return { failed: true }
-  }
+  const r = await d.ctx.llm.followUp({ title: d.iv.title, question: { text: d.q.text, competency: d.q.competency, keyPoints: d.q.keyPoints }, transcript, round: s.rounds.length, language: d.language, jobSkills: [...new Set(d.iv.questions.map((x) => x.competency))] })
+  await recordLlmCall(d.ctx, { tenantId: d.iv.tenantId, interviewId: d.iv.interviewId, purpose: 'follow_up', pricedModel: d.ctx.llm.evalModel }, r)
+  const out = followUpSchema.safeParse(r.value)
+  if (!out.success) throw new Error('Follow-up assessment returned an invalid response')
+  // Progress after a follow-up: the model's view, checked against the answer itself. An answer that adds
+  // almost nothing new is "no change" whatever the model says; when the model gives no usable value, the
+  // share of new content decides.
+  const fresh = novelty(s.latest, s.rounds.map((x) => x.answer))
+  const progress = s.rounds.length === 0 ? 'first' : fresh < 0.15 ? 'no_change' : out.data.progress === 'first' ? (fresh >= 0.3 ? 'improved' : 'no_change') : out.data.progress
+  return { out: { ...out.data, progress }, modelId: r.modelId, failed: false }
 }
 
 /** Conditional edge: is another question needed, and allowed? */
 function nextStep(s: S): 'askFollowUp' | 'finish' | typeof END {
-  if (s.failed || !s.out) return END
+  if (s.failed || !s.out) throw new Error('Follow-up assessment is unavailable; the answer must remain open')
   if (s.out.assessment === 'complete') return 'finish'
   if (s.rounds.length > 0 && s.out.progress === 'no_change') return 'finish'
   if (s.asked.length >= MAX_FOLLOW_UPS) return 'finish'
@@ -158,29 +179,22 @@ function finish(s: S, config: LangGraphRunnableConfig): Partial<S> {
   const d = deps(config)
   const out = s.out!
   const stop: FollowUpRound['stop'] = out.assessment === 'complete' ? 'complete' : s.rounds.length > 0 && out.progress === 'no_change' ? 'no_progress' : 'limit'
-  return { done: true, rounds: [round(d, s, { assessment: out.assessment, progress: out.progress, gaps: out.gaps, reason: out.reason, question: null, stop, modelId: s.modelId })] }
+  return { done: true, consumedSeq: s.latestSeq, rounds: [round(d, s, { assessment: out.assessment, progress: out.progress, gaps: out.gaps, reason: out.reason, question: null, stop, modelId: s.modelId })] }
 }
 
-const FALLBACK: Record<'partial' | 'wrong' | 'off_topic', string[]> = {
-  partial: ['Could you go a little deeper on that, for example with a specific situation from your own work?', 'What would you do next, and why?'],
-  wrong: ['Could you walk me through your reasoning on that once more, step by step?', 'How would you check that this works?'],
-  off_topic: ['Let me ask that again in a different way: how would you approach the question I asked?', 'Which part of the question would you start with?'],
-}
-
-/**
- * One short, neutral question that does not repeat an earlier one and does not give away a key point;
- * otherwise a fixed wording is used.
- */
+/** Keep the model's follow-up connected to the answer; use a grounded fallback if its turn is generic. */
 function askFollowUp(s: S, config: LangGraphRunnableConfig): Partial<S> {
   const d = deps(config)
   const out = s.out!
   const kind = out.assessment as 'partial' | 'wrong' | 'off_topic'
   const q = out.followUp?.trim() ?? ''
-  const leaks = revealsKeyPoint(q, d.q.keyPoints, d.q.text)
+  const candidateAnswers = [...s.rounds.map((r) => r.answer), s.latest]
+  const leaks = revealsKeyPoint(q, d.q.keyPoints, d.q.text, candidateAnswers)
   const repeats = s.asked.some((a) => a.toLowerCase() === q.toLowerCase())
-  const ok = q.length >= 10 && q.length <= 300 && q.includes('?') && !leaks && !repeats && (d.language !== 'en' || !JUDGING.test(q))
-  const question = ok ? q : FALLBACK[kind][Math.min(s.asked.length, 1)]!
-  return { ask: question, asked: [...s.asked, question], rounds: [round(d, s, { assessment: out.assessment, progress: out.progress, gaps: out.gaps, reason: out.reason, question, stop: null, modelId: s.modelId })] }
+  const questionCount = (q.match(/\?/g) ?? []).length
+  const ok = q.length >= 10 && q.length <= 300 && questionCount === 1 && referencesLatestAnswer(q, s.latest) && !leaks && !repeats && (d.language !== 'en' || !JUDGING.test(q))
+  const question = ok ? q : contextualFallback(s, d, kind)
+  return { ask: question, asked: [...s.asked, question], consumedSeq: s.latestSeq, rounds: [round(d, s, { assessment: out.assessment, progress: out.progress, gaps: out.gaps, reason: out.reason, question, stop: null, modelId: s.modelId })] }
 }
 
 const builder = new StateGraph(State)

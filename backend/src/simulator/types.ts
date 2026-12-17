@@ -84,8 +84,8 @@ export const scenarioSchema = z.object({
       /** Drop (never deliver) these 1-based event indexes for the first interview. */
       dropIndexes: z.array(z.number().int()).default([]),
     })
-    .default({}),
+    .default({ shuffle: false, delayAll: false, dropIndexes: [] }),
   steps: z.array(stepSchema),
-  expected: z.record(z.unknown()),
+  expected: z.record(z.string(), z.unknown()),
 })
 export type Scenario = z.infer<typeof scenarioSchema>

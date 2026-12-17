@@ -173,6 +173,8 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
     ? 'Noted — one moment…'
     : s.speaking
       ? 'HIRENZO is speaking'
+      : s.candidateThinking
+        ? 'Take your time — I’m listening'
       : !micOn
         ? 'Your mic is muted — unmute to answer'
         : listening
@@ -214,12 +216,12 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
       <RoomBanners banners={banners} />
 
       <div className="flex min-h-0 flex-1">
-        <main className="min-h-0 flex-1 overflow-y-auto p-2 sm:p-3">
-          <section className="flex min-h-full w-full flex-col items-center rounded-3xl bg-surface p-2 text-center shadow-sm ring-1 ring-border sm:p-3">
+        <main className="min-h-0 flex-1 overflow-hidden p-2 sm:p-3" data-testid="interview-main">
+          <section className="flex h-full min-h-0 w-full flex-col items-center overflow-hidden rounded-3xl bg-surface p-2 text-center shadow-sm ring-1 ring-border">
             {/* The video call: the interviewer and you, split by a thin white line. */}
-            <div className="grid min-h-[max(22rem,calc(100dvh-20rem))] w-full flex-1 grid-cols-2 gap-[3px] rounded-[22px] bg-white p-[3px] shadow-[0_30px_70px_-34px_rgb(0_0_0/0.55)] ring-1 ring-black/10 max-sm:grid-cols-1 max-sm:grid-rows-2 sm:rounded-[30px]">
+            <div className="grid h-[min(25rem,calc(100dvh-20rem))] w-full max-w-[min(50rem,calc(200dvh-40rem))] grid-cols-2 gap-3" data-testid="participant-grid">
               {session.channel === 'avatar' ? (
-                <div className="relative h-full overflow-hidden rounded-l-[19px] bg-[#1a1a1a] max-sm:rounded-none max-sm:rounded-t-[19px] sm:rounded-l-[27px]">
+                <div className="relative h-full min-h-0 w-full overflow-hidden rounded-2xl bg-[#1a1a1a]">
                   <Avatar3D state={s.speaking ? 'speaking' : s.thinking ? 'thinking' : 'listening'} onDriver={(d) => (avatarDriver.current = d)} fallback={<InterviewerStage state={stageState} stage className="h-full" />} />
                 </div>
               ) : (
@@ -229,12 +231,12 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
                   words={s.speaking ? caption.split(/\s+/).filter(Boolean).length : 0}
                   speechText={s.speaking ? caption : ''}
                   stage
-                  className="aspect-auto h-full rounded-none rounded-l-[19px] shadow-none max-sm:rounded-none max-sm:rounded-t-[19px] sm:rounded-l-[27px]"
+                  className="h-full w-full rounded-2xl shadow-none"
                 />
               )}
 
               {/* You. */}
-              <div className="relative h-full overflow-hidden rounded-r-[19px] bg-[#1a1a1a] max-sm:rounded-none max-sm:rounded-b-[19px] sm:rounded-r-[27px]" data-testid="camera-tile">
+              <div className="relative h-full min-h-0 w-full overflow-hidden rounded-2xl bg-[#1a1a1a]" data-testid="camera-tile">
                 {cameraOn && media.stream ? (
                   <VideoPreview stream={media.stream} className="absolute inset-0" />
                 ) : (
@@ -265,7 +267,7 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
             </div>
 
             {/* What the interviewer says; the question stays on screen once asked. */}
-            <p className="mt-4 max-w-5xl text-lg leading-snug font-medium text-pretty break-words text-ink sm:text-[1.35rem]" data-testid="question-text" data-question-id={question.questionId}>
+            <p className="mt-2 max-h-20 max-w-5xl shrink-0 overflow-y-auto overscroll-contain px-2 text-lg leading-snug font-medium text-pretty break-words text-ink sm:text-[1.35rem]" data-testid="question-text" data-question-id={question.questionId}>
               {s.thinking && !s.speaking ? 'Noted — one moment…' : caption}
               {s.speaking && <span className="ml-0.5 inline-block h-[1.05em] w-0.5 translate-y-[0.15em] animate-pulse bg-ink align-baseline" aria-hidden />}
             </p>
@@ -295,8 +297,8 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
                 <button type="button" onClick={() => void submit(true)} className="font-semibold text-link hover:underline">Skip question</button>
               </p>
             )}
-            {answerError && (
-              <p role="alert" className="mt-2 rounded-full bg-danger-soft px-3 py-1.5 text-xs font-medium text-danger">{answerError}</p>
+            {(answerError || s.decisionError || s.speechError) && (
+              <p role="alert" className="mt-2 rounded-full bg-danger-soft px-3 py-1.5 text-xs font-medium text-danger">{answerError ?? s.decisionError ?? s.speechError}</p>
             )}
 
             {/* What HIRENZO heard — read-only, voice only. */}
@@ -316,34 +318,36 @@ export function InterviewRoom({ api, session, language, media, onFinished, onNot
               )}
             </div>
 
-            <div className="mt-2.5 flex shrink-0 flex-wrap items-center justify-center gap-2">
-              <Button variant={micOn ? 'secondary' : 'danger'} onClick={() => setMicOn((m) => !m)} aria-pressed={!micOn}>
-                {micOn ? <Mic aria-hidden /> : <MicOff aria-hidden />}
-                {micOn ? 'Mute' : 'Unmute'}
-              </Button>
-              {s.speaking ? (
-                <Button variant="ghost" onClick={() => tts.cancel()}>
-                  <SkipForward aria-hidden />
-                  Answer now
-                </Button>
-              ) : (
-                <Button variant="ghost" onClick={s.replay} disabled={submitting || s.thinking}>
-                  <RotateCcw aria-hidden />
-                  Repeat
-                </Button>
-              )}
-              <Button variant="ghost" onClick={() => s.setInterviewerVoice(!s.interviewerVoice)} aria-label={s.interviewerVoice ? 'Turn interviewer voice off' : 'Turn interviewer voice on'}>
-                {s.interviewerVoice ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
-              </Button>
-              <Button onClick={() => void submit()} disabled={submitting || interviewerBusy || !settled} aria-label={question.ordinal === s.total ? 'Submit final answer' : 'Submit answer'} aria-keyshortcuts="Control+Enter">
-                {submitting ? <Loader2 aria-hidden className="animate-spin" /> : <Check aria-hidden />}
-                Next
-              </Button>
-            </div>
           </section>
         </main>
         <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} history={s.history} />
       </div>
+      <footer className="z-10 flex shrink-0 justify-center border-t border-border bg-surface/95 px-3 py-2 shadow-[0_-8px_24px_-20px_rgba(0,0,0,0.5)] backdrop-blur-xl sm:px-6">
+        <div className="flex w-full max-w-3xl flex-wrap items-center justify-center gap-2">
+          <Button variant={micOn ? 'secondary' : 'danger'} onClick={() => setMicOn((m) => !m)} aria-pressed={!micOn}>
+            {micOn ? <Mic aria-hidden /> : <MicOff aria-hidden />}
+            {micOn ? 'Mute' : 'Unmute'}
+          </Button>
+          {s.speaking ? (
+            <Button variant="ghost" onClick={() => tts.cancel()}>
+              <SkipForward aria-hidden />
+              Answer now
+            </Button>
+          ) : (
+            <Button variant="ghost" onClick={s.replay} disabled={submitting || s.thinking}>
+              <RotateCcw aria-hidden />
+              Repeat
+            </Button>
+          )}
+          <Button variant="ghost" onClick={() => s.setInterviewerVoice(!s.interviewerVoice)} aria-label={s.interviewerVoice ? 'Turn interviewer voice off' : 'Turn interviewer voice on'}>
+            {s.interviewerVoice ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
+          </Button>
+          <Button onClick={() => void submit()} disabled={submitting || interviewerBusy || !settled} aria-label={question.ordinal === s.total ? 'Submit final answer' : 'Submit answer'} aria-keyshortcuts="Control+Enter">
+            {submitting ? <Loader2 aria-hidden className="animate-spin" /> : <Check aria-hidden />}
+            Next
+          </Button>
+        </div>
+      </footer>
       <Dialog open={exitOpen} onOpenChange={setExitOpen}>
         <DialogContent>
           <DialogHeader>

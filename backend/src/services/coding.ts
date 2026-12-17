@@ -4,6 +4,7 @@ import { requireInterviewAccess, requireUser } from '../auth/auth.ts'
 import type { CodingQuestion, CodingRoundDoc, CodingSubmissionDoc, CodingTestCase } from '../db/types.ts'
 import { newId } from '../domain/ids.ts'
 import { codingProblemsSchema, codingReviewSchema, stripSections, type CodingProblem } from '../llm/coding.ts'
+import { audit } from './audit.ts'
 import { recordLlmCall } from './costs.ts'
 import { LANGUAGES, languageLabel, RUN_TIMEOUT_MS, runCode, runnableLanguages, RunnerUnavailableError, sameOutput, STARTERS, codeRunner, type CodeLanguage, type RunOutput } from './codeRunner.ts'
 
@@ -320,7 +321,52 @@ export async function getCodingResult(ctx: AppContext, p: Principal, interviewId
     attempts,
     questions: r.questions.map((q) => {
       const b = best.get(q.questionId)
-      return { questionId: q.questionId, position: q.position, title: q.title, difficulty: q.difficulty, topic: q.topic, statement: q.statement, totalTests: q.tests.length, best: b ? { language: b.language, code: b.code, passed: b.passed, total: b.total, status: b.status } : null }
+      return {
+        questionId: q.questionId,
+        position: q.position,
+        title: q.title,
+        difficulty: q.difficulty,
+        topic: q.topic,
+        statement: q.statement,
+        totalTests: q.tests.length,
+        tests: q.tests.map((test) => ({ ...test })),
+        best: b ? { language: b.language, code: b.code, passed: b.passed, total: b.total, status: b.status } : null,
+      }
     }),
   }
+}
+
+/** Recruiters may tune visible and hidden tests until the candidate starts the coding round. */
+export async function updateCodingTests(
+  ctx: AppContext,
+  p: Principal,
+  correlationId: string,
+  interviewId: string,
+  input: { questions: { questionId: string; tests: CodingTestCase[] }[] },
+) {
+  requireUser(p, ['admin', 'recruiter'])
+  const round = await ctx.cols.codingRounds.findOne({ tenantId: p.tenantId, interviewId }, hide)
+  if (!round) throw notFound('Coding round')
+  if (round.startedAt || !['ready'].includes(round.status)) {
+    throw new AppError(409, 'coding_tests_locked', 'Test cases can only be edited while the coding round is ready and before the candidate starts.')
+  }
+  const testsByQuestion = new Map(input.questions.map((q) => [q.questionId, q.tests]))
+  if (testsByQuestion.size !== round.questions.length || round.questions.some((q) => !testsByQuestion.has(q.questionId))) {
+    throw new AppError(400, 'invalid_test_cases', 'Include the test cases for every coding problem.')
+  }
+  const questions = round.questions.map((question) => {
+    const tests = testsByQuestion.get(question.questionId)!
+    if (tests.length < 2 || tests.length > 30 || !tests.some((test) => test.visible) || !tests.some((test) => !test.visible)) {
+      throw new AppError(400, 'invalid_test_cases', 'Each problem needs 2–30 test cases, including at least one visible and one hidden case.')
+    }
+    return { ...question, tests }
+  })
+  const now = ctx.now()
+  const updated = await ctx.cols.codingRounds.updateOne(
+    { tenantId: p.tenantId, interviewId, status: 'ready', startedAt: null },
+    { $set: { questions, updatedAt: now } },
+  )
+  if (!updated.matchedCount) throw new AppError(409, 'coding_tests_locked', 'The coding round has already started.')
+  await audit(ctx, p, correlationId, { action: 'coding.test_cases_updated', resourceType: 'interview', resourceId: interviewId, interviewId, metadata: { questions: questions.length, testCases: questions.reduce((n, q) => n + q.tests.length, 0) } })
+  return getCodingResult(ctx, p, interviewId)
 }
